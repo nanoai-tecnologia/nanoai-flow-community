@@ -4,7 +4,12 @@ function scalar(value) {
   if (trimmed === 'false') return false;
   if (trimmed === 'null') return null;
   if (/^-?\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed);
-  return trimmed.replace(/^[']|[']$/g, '').replace(/^[\"]|[\"]$/g, '');
+  // Só desaspa quando início E fim são a MESMA aspa (valor totalmente citado).
+  // Não remover aspas soltas — quebraria comandos como: node -e "..." (aspas internas).
+  if (trimmed.length >= 2 && ((trimmed.startsWith("'") && trimmed.endsWith("'")) || (trimmed.startsWith('"') && trimmed.endsWith('"')))) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed;
 }
 
 function meaningful(raw) {
