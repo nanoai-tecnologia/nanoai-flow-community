@@ -6,9 +6,14 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-07-21
+
 ### Added
 - Licença **Apache-2.0** (`LICENSE` + `NOTICE`).
 - Pipeline de **release público** (`.github/workflows/release.yml`): tag `vX.Y.Z` → testes → gates → `npm pack` → checksums SHA-256 → GitHub Release.
+
+### Changed
+- Repositório enxuto: artefatos gerados (`ACCEPTANCE`/`TRACE`/`START`/`OVERVIEW`/`ONBOARDING`) e projeções de IDE deixam de ser versionados (regeneráveis via `nanoctl`/`emit`).
 
 ## [1.3.0] - 2026-07-17
 
