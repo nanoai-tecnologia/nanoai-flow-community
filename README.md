@@ -10,7 +10,7 @@ Edição **gratuita** e **open-core**. Objetivo: permitir que um desenvolvedor o
 
 - Instalação em um projeto e uso **local/offline**.
 - Detecção básica de stack.
-- **Uma** skill básica de workflow (`nano-project-workflow`).
+- **Múltiplas skills** (a Community é multi-skill), começando pela seed `nano-project-workflow`. O diferencial Pro é o *conteúdo* das skills avançadas (que vivem no overlay privado), não a quantidade.
 - Policies essenciais de qualidade e segurança; hooks básicos.
 - **Fluxo mínimo:** `init` → `start` → `check` → `accept` → `receipt`.
 - **Gates essenciais:** tamanho de arquivo, tamanho de função, coverage, lint/testes configurados, secret-scan, bloqueio de `no-verify`, exigência de receipt.
