@@ -1,40 +1,34 @@
 # Nano AI Code — Community
 
-Edição **gratuita** e **open-core** do Nano AI Code: uma camada instalável de metodologia, skills, instruções, hooks, policies, gates, contratos, receipts e configuração de agentes. **Não é um sistema web.**
+Edição **gratuita** e **open-core**. Objetivo: permitir que um desenvolvedor ou pequeno time **experimente o método básico** da Nano AI Code, localmente, em um projeto. **Não é um sistema web.**
 
-> Estado: **scaffold** (Fase 0/1 do plano de migração). O código-fonte real ainda vive no kernel `nano-flow`. A migração para cá (Fase 2) será incremental, mantendo a suíte verde e sem enfraquecer nenhum guardrail. Ver `nano-flow/docs/community-professional-audit/10-migration-plan.md`.
+> Regra (ADR 0004): **Community demonstra e permite usar o método básico em um projeto. Professional transforma o método em operação de squad e empresa.**
+>
+> Estado: **scaffold** (pré-migração). O código-fonte real ainda vive no kernel `nano-flow`; a migração para cá é incremental. Ver `nano-flow/docs/community-professional-audit/10-migration-plan.md`.
 
-## O que entra aqui (SHARED_CORE + COMMUNITY)
+## Inclui (oferta Community)
 
-Estrutura-alvo (a ser populada na migração):
+- Instalação em um projeto e uso **local/offline**.
+- Detecção básica de stack.
+- **Uma** skill básica de workflow (`nano-project-workflow`).
+- Policies essenciais de qualidade e segurança; hooks básicos.
+- **Fluxo mínimo:** `init` → `start` → `check` → `accept` → `receipt`.
+- **Gates essenciais:** tamanho de arquivo, tamanho de função, coverage, lint/testes configurados, secret-scan, bloqueio de `no-verify`, exigência de receipt.
+- Um papel genérico de desenvolvedor.
+- MCP **local do próprio core**; integração com Claude Code e agentes compatíveis.
+- `doctor --basic` (instalação válida, policies presentes, hooks instalados, comandos configurados, gates aprovados, receipt existente).
+- Superfície de comandos: `init`, `detect`, `emit`, `sync`, `start`, `check`, `accept`, `receipt`, `hooks install`, `doctor --basic`, `mcp`.
+- Packs por stack **básicos**: `generic`, JavaScript/TypeScript básico, Python básico (comandos padrão, testes, lint, coverage, limites, regras universais).
+- Documentação comunitária; atualizações públicas. **Sem suporte comercial.**
 
-```
-nanoai-flow-community
-├── bin/                    # CLI nanoctl (SHARED_CORE)
-├── src/
-│   ├── cli/                # dispatcher + parser
-│   └── core/               # kernel determinístico (config/policy/commands/runner/checks, init/emit/sync, gates, MCP)
-├── .nano/model/            # fonte única: rules.md + skills essenciais (nano-project-workflow)
-├── contracts/              # contratos públicos
-├── schemas/                # schemas distribuídos
-├── examples/               # projetos demonstrativos
-├── docs/                   # documentação e guias
-└── tests/                  # suíte
-```
+## NÃO inclui (é Professional)
 
-## Funcionalidades (todas gratuitas)
+Metabase · PostgreSQL analítico · Intelligence MCP · telemetria centralizada · dashboards · relatórios executivos · `doctor` empresarial completo · `overview`/`assess`/`onboarding`/`bench`/`trace` avançados · gestão multi-squad · papéis especializados · policies organizacionais · packs avançados por stack · change requests remotos · benchmarks · análise histórica · atualização privada/assinada · treinamento/implantação · suporte/SLA.
 
-- Instalação local (`nanoctl init`), detecção de stack, `doctor` (maturidade).
-- SDD: spec, ADR, work-item, milestone, worktree.
-- Gates fundamentais: tamanho de arquivo/função, secret-scan, prompt-injection, debug, contracts, spec-link, branch, coverage.
-- Guardrails: aceite no-bypass, hooks (Stop/PreToolUse, pre-commit/pre-push), block `no-verify`, proteção de guardrails.
-- Receipts locais (evidência portátil), MCP `nano-flow` + file-ops sandboxed.
-- Integração básica com agentes (Claude Code, Codex, Cursor, Copilot, Windsurf, Zed, JetBrains).
+## Nota de arquitetura
 
-## O que NÃO entra (fica no Professional)
-
-Telemetria centralizada, PostgreSQL analítico, Metabase, relatórios executivos, policies organizacionais/gates avançados, gestão multi-squad, atualização privada assinada, auditoria avançada, suporte. Ver `nanoai-flow-professional`.
+Alguns motores (`scope`, `neutrality`, `observability`) permanecem no SHARED_CORE por acoplamento ao `check`, mas **não são ofertados, documentados nem emitidos** na Community — a configuração avançada, a gestão e os serviços são exclusivos do Professional (ver `nano-flow/docs/adr/0004`).
 
 ## Licença
 
-A definir no lançamento (candidatas: MIT/Apache-2.0). Ver `nano-flow/docs/community-professional-audit/11-open-questions.md`. Enquanto privado, não redistribuir.
+A definir no lançamento (MIT/Apache-2.0 candidatas). Enquanto privado, não redistribuir.
