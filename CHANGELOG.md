@@ -12,4 +12,4 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [1.3.0] - 2026-07-17
 
-- Kernel funcional, zero-token, local-first, MCP-first: neutralidade verificável, observabilidade declarativa, rastreabilidade, aceite no-bypass, receipts portáteis, adapters opt-in e segurança de paths. Detalhe em `RELEASE_NOTES.md`.
+- Kernel funcional, zero-token, local-first, MCP-first: neutralidade verificável, observabilidade declarativa, rastreabilidade, aceite no-bypass, receipts portáteis, adapters opt-in e segurança de paths.

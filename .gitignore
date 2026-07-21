@@ -4,3 +4,30 @@ node_modules/
 *.vsix
 *.tgz
 .nano/receipts/
+
+# Relatorios gerados pelo nanoctl (regeneraveis, nao versionar)
+ACCEPTANCE.json
+ACCEPTANCE.md
+TRACE.json
+TRACE.md
+START.json
+START.md
+OVERVIEW.md
+ONBOARDING.md
+MIGRATION.md
+BENCH.md
+
+# Projecoes de IDE geradas por `nanoctl emit` (fonte unica: .nano/model)
+.agent/
+.agents/
+.claude/
+.codex/
+.cursor/
+.junie/
+.vscode/
+.windsurf/
+.rules
+
+# Docs ficam no umbrella; Community mantem apenas README/CHANGELOG/LICENSE/NOTICE
+QUICKSTART.md
+RELEASE_NOTES.md

@@ -1,4 +1,0 @@
-# Codex CLI lê config global (~/.codex/config.toml). Copie este bloco para lá.
-[mcp_servers.nano-flow]
-command = "nanoctl"
-args = ["mcp"]

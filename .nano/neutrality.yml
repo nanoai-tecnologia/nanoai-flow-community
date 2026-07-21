@@ -4,7 +4,6 @@ scan_paths:
   - package.json
   - package-lock.json
   - README.md
-  - RELEASE_NOTES.md
   - src
   - extension
   - schemas
