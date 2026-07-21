@@ -30,7 +30,7 @@
 
 ## Como usar
 
-Requer **Node.js ≥ 18.17**.
+Requer **Node.js ≥ 20**.
 
 ```bash
 # instalar a CLI
