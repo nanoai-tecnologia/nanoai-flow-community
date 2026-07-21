@@ -1,0 +1,7 @@
+name: Implementar feature com TDD
+steps:
+  - inspect_project
+  - create_test
+  - implement
+  - run_check
+  - generate_receipt

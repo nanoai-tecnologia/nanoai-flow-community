@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "nano-flow": {
+      "command": "nanoctl",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}

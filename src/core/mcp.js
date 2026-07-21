@@ -1,0 +1,62 @@
+import { toolList, callTool } from './mcp-tools.js';
+
+export { toolList, callTool };
+
+const SUPPORTED_PROTOCOLS = new Set(['2024-11-05', '2025-03-26', '2025-06-18']);
+const LATEST_PROTOCOL = '2025-06-18';
+
+function content(data) {
+  return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+}
+
+function serverInfo(requested) {
+  const protocolVersion = SUPPORTED_PROTOCOLS.has(requested) ? requested : LATEST_PROTOCOL;
+  return { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'nano-flow', version: '1.3.0' } };
+}
+
+async function callToolResult(root, params) {
+  try {
+    return content(await callTool(root, params.name, params.arguments));
+  } catch (error) {
+    return { content: [{ type: 'text', text: String(error?.message ?? error) }], isError: true };
+  }
+}
+
+export async function dispatch(root, request) {
+  if (request.method === 'initialize') return serverInfo(request.params?.protocolVersion);
+  if (request.method === 'ping') return {};
+  if (request.method === 'tools/list') return { tools: toolList() };
+  if (request.method === 'tools/call') return callToolResult(root, request.params);
+  const error = new Error(`Method not found: ${request.method}`);
+  error.code = -32601;
+  throw error;
+}
+
+function reply(id, payload) {
+  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, ...payload }) + '\n');
+}
+
+async function handleLine(root, line) {
+  if (!line.trim()) return;
+  let request;
+  try { request = JSON.parse(line); } catch { return; }
+  const notification = request.id === undefined || request.id === null;
+  try {
+    const result = await dispatch(root, request);
+    if (!notification) reply(request.id, { result });
+  } catch (error) {
+    if (!notification) reply(request.id, { error: { code: error.code ?? -32000, message: error.message } });
+  }
+}
+
+export function startMcp(root) {
+  process.stdin.setEncoding('utf8');
+  let buffer = '';
+  let queue = Promise.resolve();
+  process.stdin.on('data', (chunk) => {
+    buffer += chunk;
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+    for (const line of lines) queue = queue.then(() => handleLine(root, line));
+  });
+}

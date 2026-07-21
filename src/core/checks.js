@@ -1,0 +1,167 @@
+import path from 'node:path';
+import { readText, listFiles, exists } from './fs.js';
+import { readQuality, readSecurity, readArchitecture, numericRule, ruleEnabled, isCodeFile } from './policy.js';
+import { runCommand } from './runner.js';
+import { listCommands } from './commands.js';
+import { secretScan, debugScan, injectionScan } from './scan.js';
+import { contractsGate, specLinkGate, agentsGate, branchGate } from './governance.js';
+import { readBaseline, applyBaseline, writeBaseline, violationSignatures } from './baseline.js';
+import { checkScope } from './scope.js';
+import { doctorScore } from './doctor.js';
+import { trace } from './trace.js';
+import { accept } from './accept.js';
+import { analyzeFileFunctions } from './analyzers/index.js';
+import { neutralityGate } from './neutrality.js';
+import { observability } from './observability.js';
+
+async function checkFile(root, file, maxFile, maxFn) {
+  const text = await readText(file);
+  const rel = path.relative(root, file);
+  const checks = [];
+  const lines = text.split(/\r?\n/).length;
+  if (lines > maxFile) checks.push({ name: `file:${rel}`, status: 'failed', message: `${lines} linhas`, confidence: 'exact' });
+  for (const fail of analyzeFileFunctions(file, text, maxFn)) checks.push(functionFailure(rel, fail));
+  return checks;
+}
+
+function functionFailure(rel, fail) {
+  return { name: `function:${rel}:${fail.line}`, status: 'failed', message: `${fail.length} linhas`, confidence: fail.confidence, analyzer: fail.analyzer };
+}
+
+async function staticChecks(root, quality) {
+  const maxFile = numericRule(quality, 'max_file_lines', 300);
+  const maxFn = numericRule(quality, 'max_function_lines', 20);
+  const files = (await listFiles(root)).filter(isCodeFile);
+  const checks = [];
+  for (const file of files) checks.push(...await checkFile(root, file, maxFile, maxFn));
+  return checks;
+}
+
+function summary(name, checks, prefix) {
+  return { name, status: checks.some((check) => check.name.startsWith(prefix) && check.status === 'failed') ? 'failed' : 'passed' };
+}
+
+function secretAllowlist(security) {
+  const rule = security?.rules?.secret_scan;
+  return Array.isArray(rule?.allowlist) ? rule.allowlist : [];
+}
+
+async function policyGates(root, quality, security, architecture) {
+  const checks = [];
+  if (ruleEnabled(security, 'secret_scan', true)) checks.push(await secretScan(root, secretAllowlist(security)));
+  if (ruleEnabled(quality, 'no_debug_code', true)) checks.push(await debugScan(root));
+  if (ruleEnabled(security, 'prompt_injection_scan', true)) checks.push(await injectionScan(root));
+  checks.push(await contractsGate(root));
+  checks.push(await specLinkGate(root, architecture));
+  checks.push(await agentsGate(root));
+  checks.push(await branchGate(root, architecture));
+  checks.push(await neutralityGate(root));
+  const operations = await observability(root);
+  checks.push({ name: 'operations:observability', status: operations.status === 'failed' ? 'failed' : 'passed', report: operations });
+  return checks;
+}
+
+async function capabilityChecks(root, options) {
+  const common = { input: options.traceInput, inputPath: options.inputPath, optional: true, write: Boolean(options.writeCapabilityReports) };
+  const doctor = await doctorScore(root);
+  const traceReport = await trace(root, common);
+  const acceptReport = await accept(root, { ...common, runTests: !options.skipProjectCommands });
+  const observabilityReport = await observability(root);
+  const checks = [
+    { name: 'capability:doctor', status: doctor.score === 100 ? 'passed' : 'warning', score: doctor.score, level: doctor.level, missing: doctor.missing },
+    { name: 'capability:trace', status: traceReport.status, summary: traceReport.summary, gaps: traceReport.gaps },
+    { name: 'capability:accept', status: acceptReport.status, summary: acceptReport.summary, gaps: acceptReport.gaps },
+    { name: 'capability:observability', status: observabilityReport.status === 'failed' ? 'failed' : 'passed', findings: observabilityReport.findings }
+  ];
+  return { checks, capabilities: { doctor, trace: traceReport, accept: acceptReport, observability: observabilityReport } };
+}
+
+async function catalogGate(root, options, name, gateName, checks) {
+  if (options.skipProjectCommands) return;
+  const commands = await listCommands(root);
+  if (!commands[name]) return;
+  const result = await runCommand(root, name);
+  checks.push({ name: gateName, status: result.ok ? 'passed' : 'failed', message: result.ok ? undefined : `comando ${name} falhou (exit ${result.code})` });
+}
+
+async function scopeGate(root, options, checks) {
+  if (!options.role) return;
+  try {
+    const result = await checkScope(root, options.role, options.base);
+    checks.push({ name: `agents:scope:${options.role}`, status: result.status, violations: result.violations });
+  } catch (error) {
+    checks.push({ name: `agents:scope:${options.role}`, status: 'failed', message: error.message });
+  }
+}
+
+async function coverageGate(root, quality, options, checks) {
+  if (options.skipProjectCommands || !quality?.rules?.min_coverage?.enabled) return;
+  const commands = await listCommands(root);
+  if (!commands.coverage) {
+    checks.push({ name: 'quality:coverage', status: 'failed', message: 'policy min_coverage ativa, mas catálogo não tem comando "coverage"' });
+    return;
+  }
+  const result = await runCommand(root, 'coverage');
+  checks.push({ name: 'quality:coverage', status: result.ok ? 'passed' : 'failed', message: result.ok ? undefined : `comando coverage falhou (exit ${result.code})` });
+}
+
+async function initialChecks(root, quality, security, architecture, capabilities) {
+  const baseline = await readBaseline(root);
+  const staticViolations = applyBaseline(await staticChecks(root, quality), baseline);
+  const policies = await policyGates(root, quality, security, architecture);
+  const protectedNames = new Set(['architecture:neutrality', 'operations:observability']);
+  const regularPolicies = policies.filter((check) => !protectedNames.has(check.name));
+  const protectedPolicies = policies.filter((check) => protectedNames.has(check.name));
+  return [
+    ...capabilities.checks,
+    summary('static:file-lines', staticViolations, 'file:'),
+    summary('static:function-lines', staticViolations, 'function:'),
+    ...staticViolations.filter((check) => check.status === 'failed'),
+    ...applyBaseline(regularPolicies, baseline),
+    ...protectedPolicies
+  ];
+}
+
+async function appendExecutionGates(root, quality, options, checks) {
+  const projectReady = await exists(path.join(root, '.nano/project.yml'));
+  checks.push({ name: 'nano:project', status: projectReady ? 'passed' : 'failed' });
+  await scopeGate(root, options, checks);
+  if (!options.skipProjectCommands && projectReady) await runProjectCommand(root, options, checks);
+  await coverageGate(root, quality, options, checks);
+  await catalogGate(root, options, 'audit', 'security:dependencies', checks);
+  await catalogGate(root, options, 'e2e', 'quality:e2e-smoke', checks);
+  if (!options.skipProjectCommands) {
+    const report = await observability(root, { run: true });
+    checks.push({ name: 'operations:observability-evidence', status: report.status === 'failed' ? 'failed' : 'passed', report });
+  }
+}
+
+function checkResult(capabilities, checks) {
+  const failed = checks.some((check) => check.status === 'failed');
+  return { schemaVersion: '1.0', status: failed ? 'failed' : 'passed', exitCode: failed ? 1 : 0, capabilities: capabilities.capabilities, checks };
+}
+
+export async function runCheck(root, options = {}) {
+  const quality = await readQuality(root);
+  const security = await readSecurity(root);
+  const architecture = await readArchitecture(root);
+  const capabilities = await capabilityChecks(root, options);
+  const checks = await initialChecks(root, quality, security, architecture, capabilities);
+  await appendExecutionGates(root, quality, options, checks);
+  return checkResult(capabilities, checks);
+}
+
+export async function createBaseline(root) {
+  const check = await runCheck(root, { skipProjectCommands: true });
+  const existing = await readBaseline(root);
+  return writeBaseline(root, [...(existing ?? []), ...violationSignatures(check.checks)]);
+}
+
+async function runProjectCommand(root, options, checks) {
+  try {
+    const result = await runCommand(root, options.command ?? 'check');
+    checks.push({ name: 'commands:check', status: result.ok ? 'passed' : 'failed', result });
+  } catch (error) {
+    checks.push({ name: 'commands:check', status: 'failed', message: error.message });
+  }
+}

@@ -1,4 +1,6 @@
 node_modules/
+.worktrees/
 .env
-*.log
+*.vsix
+*.tgz
 .nano/receipts/

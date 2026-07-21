@@ -1,0 +1,11 @@
+rules:
+  block_destructive_commands:
+    enabled: true
+  block_no_verify:
+    enabled: true
+  require_human_for_deploy:
+    enabled: true
+  secret_scan:
+    enabled: true
+  prompt_injection_scan:
+    enabled: true

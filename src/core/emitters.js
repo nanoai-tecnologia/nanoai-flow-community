@@ -1,0 +1,190 @@
+import path from 'node:path';
+import { readText, readBytes, writeText, writeBytes, exists } from './fs.js';
+import { detectStacksDetailed } from './stacks.js';
+import { claudeHookTarget, codexHookTarget, gateScriptTargets } from './cc-hooks.js';
+import { readSkills } from './skills.js';
+
+const MODEL_DIR = (root) => path.join(root, '.nano', 'model');
+
+export const DEFAULT_RULES = `# Instruções AI-First
+
+Este projeto usa **Nano Flow**. O contrato operacional vive em \`.nano/\` e as ferramentas MCP \`nano_*\` (server \`nano-flow\`) são o caminho oficial para operar o projeto.
+
+> Fonte única: este texto vem de \`.nano/model/rules.md\`. Edite lá e rode \`nanoctl emit\` para propagar a todos os IDEs sem drift.
+
+## Regras obrigatórias
+
+1. **Nunca invente comandos de build/test/lint.** Consulte o catálogo com \`nano_list_commands\` e execute via \`nano_run_command\`.
+2. **Toda alteração de código termina com validação.** Rode \`nano_run_check\`; check falhando = tarefa não concluída.
+3. **Antes de escrever código, rode o gate de entrada.** \`nano_start\` com o id da issue: ele diz se ela está pronta (DoR) e emite o protocolo do que fazer no board. Issue não pronta = resolva o blocker antes; não comece.
+4. **Toda tarefa concluída gera evidência.** Rode \`nano_generate_receipt\`; sem receipt a tarefa não está pronta.
+5. **Respeite \`.nano/policies/\` e \`.nano/permissions.yml\`.** Em conflito entre pedido e policy, aponte antes de agir.
+6. **Merge/deploy em produção é humano.** Agentes abrem, revisam e corrigem PRs, mas não mergeiam produção.
+7. **Trabalho paralelo exige coordenação umbrella.** Use uma issue, branch, worktree e responsabilidade por executor. Worktree separa checkout, índice e HEAD; não isola refs Git, portas, bancos, containers, filas ou credenciais.
+
+## Fluxo padrão (SDD)
+
+1. \`nano_inspect_project\` — entender antes de mexer.
+2. **Spec antes do código:** \`nano_create_spec\`; preencha \`specs/NNN-slug/\` e mantenha o ExecPlan vivo quando a mudança for complexa.
+3. Decisão técnica relevante? \`nano_create_adr\`.
+4. Tarefa grande? \`nano_create_work_item\` (com \`spec\`) + \`nano_decompose_work_item\`.
+5. **Gate de entrada:** \`nano_start\` — só comece a codar com a issue pronta e o card movido.
+6. Em trabalho paralelo, crie a worktree com \`nano_create_worktree\` e coordene recursos externos.
+7. Implementar respeitando runbooks e o escopo de \`.nano/agents/\`.
+8. \`nano_run_check\` → \`nano_accept\` → \`nano_generate_receipt\`.
+
+O ciclo é simétrico: \`nano_trace\` (planejamento) → \`nano_start\` (entrada/DoR) → \`nano_accept\` (saída/DoD). O kernel nunca escreve no board: ele emite o protocolo e você executa.
+`;
+
+export async function readModel(root) {
+  const file = path.join(MODEL_DIR(root), 'rules.md');
+  return (await exists(file)) ? readText(file) : DEFAULT_RULES;
+}
+
+function skillTargets(prefix, skills) {
+  return skills.flatMap((skill) => skill.files.map((file) => ({
+    file: `${prefix}/${skill.name}/${file.relative}`, content: file.content
+  })));
+}
+
+function claudeTargets(rules, skills) {
+  return [{ file: 'CLAUDE.md', content: rules }, claudeHookTarget(), ...skillTargets('.claude/skills', skills)];
+}
+
+function agentsTargets(rules, skills) {
+  return [{ file: 'AGENTS.md', content: rules }, ...skillTargets('.agents/skills', skills)];
+}
+
+function codexTargets(rules, skills) {
+  return [{ file: 'AGENTS.md', content: rules }, codexHookTarget(), ...skillTargets('.agents/skills', skills)];
+}
+
+function criticalSection(rules) {
+  return rules.match(/## Regras obrigatórias\n[\s\S]*?(?=\n## |$)/)?.[0]?.trim() ?? null;
+}
+
+function scopeContent(rules, dir, rootFile) {
+  const critical = criticalSection(rules);
+  if (!critical) return null;
+  return [
+    `# Contexto local — ${dir}`,
+    critical,
+    `> Escopo local: regras críticas duplicadas da raiz. Contexto completo: releia o \`${rootFile}\` da raiz.`,
+    '> Entrega exige `nano_run_check` verde e `nano_generate_receipt`.',
+    '> Fonte única: `.nano/model/rules.md` — edite lá e rode `nanoctl emit`.'
+  ].join('\n\n') + '\n';
+}
+
+async function scopeTargets(root, rules, fileName) {
+  const detailed = await detectStacksDetailed(root);
+  return detailed
+    .filter((entry) => entry.dir !== '.')
+    .map((entry) => ({ file: `${entry.dir}/${fileName}`, content: scopeContent(rules, entry.dir, fileName), createOnly: true }))
+    .filter((target) => target.content);
+}
+
+function cursorTarget(rules) {
+  const front = '---\ndescription: Regras AI-First do projeto\nglobs: ["**/*"]\nalwaysApply: true\n---\n\n';
+  return [{ file: '.cursor/rules/nano.mdc', content: front + rules }];
+}
+
+const EMITTERS = {
+  codex: (rules, skills) => codexTargets(rules, skills),
+  claude: (rules, skills) => claudeTargets(rules, skills),
+  cursor: (rules) => cursorTarget(rules),
+  copilot: (rules) => [{ file: '.github/copilot-instructions.md', content: rules }],
+  agents: (rules, skills) => agentsTargets(rules, skills),
+  windsurf: (rules) => [{ file: '.windsurf/rules/nano.md', content: rules }],
+  zed: (rules) => [{ file: '.rules', content: rules }],
+  jetbrains: (rules) => [{ file: '.junie/guidelines.md', content: rules }]
+};
+
+export const IDE_MARKERS = {
+  claude: 'CLAUDE.md', codex: '.codex', cursor: '.cursor', copilot: '.github/copilot-instructions.md', agents: 'AGENTS.md',
+  windsurf: '.windsurf', zed: '.rules', jetbrains: '.junie'
+};
+
+export async function customEmitters(root) {
+  const file = path.join(root, '.nano', 'emitters.json');
+  if (!(await exists(file))) return {};
+  const parsed = JSON.parse(await readText(file));
+  const map = {};
+  for (const item of Array.isArray(parsed) ? parsed : []) {
+    if (item?.id && item?.file) map[item.id] = (rules) => [{ file: item.file, content: rules }];
+  }
+  return map;
+}
+
+async function allEmitters(root) {
+  return { ...EMITTERS, ...(await customEmitters(root)) };
+}
+
+export async function detectIdes(root) {
+  const found = [];
+  for (const [ide, marker] of Object.entries(IDE_MARKERS)) {
+    if (await exists(path.join(root, marker))) found.push(ide);
+  }
+  return found.length ? found : ['agents'];
+}
+
+function selectIdes(requested, detected, emitters) {
+  if (!requested || requested === 'auto') return [...new Set([...detected, ...Object.keys(emitters).filter((id) => !EMITTERS[id])])];
+  if (requested === 'all') return Object.keys(emitters);
+  const list = requested.split(',').map((value) => value.trim()).filter((value) => emitters[value]);
+  if (!list.length) throw new Error(`IDE inválido: ${requested}. Use: ${Object.keys(emitters).join(', ')}, all, auto`);
+  return list;
+}
+
+async function planTargets(root, ides, emitters) {
+  const rules = await readModel(root);
+  const skills = await readSkills(MODEL_DIR(root));
+  const targets = [];
+  for (const ide of ides) {
+    for (const target of emitters[ide](rules, skills)) targets.push({ ide, ...target });
+  }
+  if (ides.includes('claude')) {
+    for (const target of await scopeTargets(root, rules, 'CLAUDE.md')) targets.push({ ide: 'claude', ...target });
+  }
+  if (ides.some((ide) => ['agents', 'codex'].includes(ide))) {
+    for (const target of await scopeTargets(root, rules, 'AGENTS.md')) targets.push({ ide: 'agents', ...target });
+  }
+  if (ides.some((ide) => ['claude', 'agents', 'codex'].includes(ide))) {
+    for (const target of gateScriptTargets()) targets.push({ ide: 'shared', ...target });
+  }
+  return [...new Map(targets.map((target) => [target.file, target])).values()];
+}
+
+async function targetChange(root, target) {
+  const full = path.join(root, target.file);
+  const current = (await exists(full)) ? await readBytes(full) : null;
+  if (current === null) return { ...target, action: 'create' };
+  const expected = Buffer.isBuffer(target.content) ? target.content : Buffer.from(target.content);
+  if (current.equals(expected) || target.createOnly) return { ...target, action: 'unchanged' };
+  return { ...target, action: 'update' };
+}
+
+async function writeTarget(root, target) {
+  const file = path.join(root, target.file);
+  if (Buffer.isBuffer(target.content)) return writeBytes(file, target.content);
+  return writeText(file, target.content);
+}
+
+export async function emit(root, options = {}) {
+  const emitters = await allEmitters(root);
+  const ides = selectIdes(options.ide, await detectIdes(root), emitters);
+  const planned = await Promise.all((await planTargets(root, ides, emitters)).map((target) => targetChange(root, target)));
+  const writes = planned.filter((target) => target.action !== 'unchanged');
+  if (!options.dryRun) {
+    for (const target of writes) await writeTarget(root, target);
+  }
+  return {
+    ides,
+    dryRun: Boolean(options.dryRun),
+    changes: planned.map(({ ide, file, action }) => ({ ide, file, action }))
+  };
+}
+
+export async function seedModel(root) {
+  await writeText(path.join(MODEL_DIR(root), 'rules.md'), DEFAULT_RULES);
+  return { file: path.join(MODEL_DIR(root), 'rules.md') };
+}

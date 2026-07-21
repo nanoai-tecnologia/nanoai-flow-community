@@ -1,0 +1,19 @@
+milestones:
+  - id: M01
+    title: Kernel Core v1
+    issues:
+      - CLI init/check/receipt
+      - Runtime HTTP
+      - MCP stdio
+  - id: M02
+    title: IDE Autopilot
+    issues:
+      - VS Code extension painel
+      - Runtime task progress
+      - Permissions UI
+  - id: M03
+    title: Provider adapters
+    issues:
+      - GitHub complete
+      - GitLab complete
+      - Bitbucket complete

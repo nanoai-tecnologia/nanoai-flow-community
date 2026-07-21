@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "1.0",
+  "provider": "local",
+  "repository": {
+    "name": "meu-projeto"
+  },
+  "baseSha": null,
+  "headSha": null,
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "text": "Descreva o requisito"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "MVP",
+      "state": "open",
+      "issueIds": [
+        "1"
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "1",
+      "title": "Implementar requisito",
+      "state": "open",
+      "column": "Planning",
+      "milestone": "M1",
+      "requirementIds": [
+        "REQ-1"
+      ],
+      "labels": [
+        "type:feature"
+      ],
+      "assignees": [],
+      "columnHistory": [
+        "Planning"
+      ],
+      "changeRequests": [],
+      "acceptanceCriteria": [
+        {
+          "id": "CA-1",
+          "text": "Critério verificável",
+          "checked": false,
+          "testCommandRef": "test"
+        }
+      ]
+    }
+  ],
+  "workflow": {
+    "sequence": [
+      "Planning",
+      "Doing",
+      "Review",
+      "Done"
+    ],
+    "requiredLabels": [
+      "type:feature"
+    ],
+    "doingStates": [
+      "doing"
+    ],
+    "doneStates": [
+      "done",
+      "closed",
+      "merged"
+    ],
+    "branchPattern": "^(feat|fix|chore|hotfix)/"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "1.0",
+  "provider": "github",
+  "repository": {
+    "name": "nano-flow"
+  },
+  "baseSha": "273cdd510def63e63227e5e67d117bbee932cb92",
+  "headSha": "0f67bc5123fbb4ab21dd798469a0d23023b44470",
+  "requirements": [
+    {
+      "id": "REQ-PORTABLE-CONTEXT",
+      "text": "Projetos inicializados pelo kernel devem receber contexto executável portátil entre hosts."
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M13",
+      "title": "Kernel v1.3",
+      "state": "open",
+      "issueIds": ["5"]
+    }
+  ],
+  "issues": [
+    {
+      "id": "5",
+      "title": "Kernel v1.3: contexto executável portátil para projetos AI-first",
+      "state": "open",
+      "column": "Doing",
+      "milestone": "M13",
+      "requirementIds": ["REQ-PORTABLE-CONTEXT"],
+      "labels": ["type:feature"],
+      "assignees": ["maintainer"],
+      "columnHistory": ["Planning", "Ready", "Doing"],
+      "started": true,
+      "changeRequests": [],
+      "acceptanceCriteria": [
+        {
+          "id": "CA-PORTABLE-CONTEXT",
+          "text": "Todos os critérios executáveis da spec 002 passam no check composto.",
+          "checked": true,
+          "testCommandRef": "check"
+        }
+      ]
+    }
+  ],
+  "workflow": {
+    "sequence": ["Planning", "Ready", "Doing", "Review", "Done"],
+    "requiredLabels": ["type:feature"],
+    "doingStates": ["doing"],
+    "doneStates": ["done", "closed", "merged"],
+    "branchPattern": "^(feat|fix|chore|hotfix)/"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "1.0",
+  "provider": "local",
+  "repository": { "name": "nano-flow" },
+  "requirements": [
+    { "id": "REQ-NEUTRAL", "text": "Identidade, defaults e gates devem permanecer agnósticos." },
+    { "id": "REQ-OBS", "text": "Observabilidade deve ser responsabilidade comprovável do projeto, sem fornecedor embutido." }
+  ],
+  "milestones": [
+    { "id": "M2", "title": "Nano Flow agnóstico", "state": "open", "issueIds": ["6"] }
+  ],
+  "issues": [
+    {
+      "id": "6",
+      "title": "Neutralidade total e observabilidade declarativa",
+      "state": "open",
+      "column": "Doing",
+      "milestone": "M2",
+      "requirementIds": ["REQ-NEUTRAL", "REQ-OBS"],
+      "labels": ["type:feature"],
+      "assignees": ["maintainer"],
+      "columnHistory": ["Planning", "Ready", "Doing"],
+      "changeRequests": [],
+      "acceptanceCriteria": [
+        { "id": "CA-NEUTRALITY", "text": "Identidade nano-flow, defaults neutros e gate de neutralidade passam.", "checked": true, "testCommandRef": "static" },
+        { "id": "CA-OBSERVABILITY", "text": "Contrato e capability de observabilidade agnóstica passam.", "checked": true, "testCommandRef": "observability" }
+      ]
+    }
+  ],
+  "workflow": {
+    "sequence": ["Planning", "Ready", "Doing", "Review", "Done"],
+    "requiredLabels": ["type:feature"],
+    "doingStates": ["doing"],
+    "doneStates": ["done", "closed", "merged"],
+    "branchPattern": "^(feat|fix|chore|hotfix)/"
+  }
+}

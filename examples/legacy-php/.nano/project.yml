@@ -1,0 +1,17 @@
+project:
+  name: legacy-php
+  type: backend
+  profile: startup
+  stack_defined_by: project
+stack:
+  mode: custom
+  languages:
+    - php
+  framework: legacy
+  package_manager: composer
+commands:
+  source: .nano/commands.yml
+scm:
+  provider: local
+ci:
+  provider: local

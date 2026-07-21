@@ -1,0 +1,61 @@
+{
+  "name": "nano-flow-vscode",
+  "displayName": "Nano Flow",
+  "version": "1.3.0",
+  "private": true,
+  "publisher": "nano",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "scripts": {
+    "package": "vsce package --allow-missing-repository --skip-license"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "nano.init",
+        "title": "Nano: Prepare Project"
+      },
+      {
+        "command": "nano.doctor",
+        "title": "Nano: Doctor"
+      },
+      {
+        "command": "nano.check",
+        "title": "Nano: Run Check"
+      },
+      {
+        "command": "nano.receipt",
+        "title": "Nano: Generate Receipt"
+      },
+      {
+        "command": "nano.runtime",
+        "title": "Nano: Start Runtime"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "nano",
+          "title": "Nano",
+          "icon": "resources/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "nano": [
+        {
+          "id": "nano.overview",
+          "name": "Overview"
+        }
+      ]
+    }
+  }
+}

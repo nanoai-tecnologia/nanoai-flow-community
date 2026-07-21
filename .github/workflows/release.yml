@@ -1,0 +1,47 @@
+name: Release (Community)
+
+# Canal público da Community (ADR 0005 Q12): dispara ao empurrar uma tag vX.Y.Z.
+# Valida, empacota, gera checksums e cria a GitHub Release com os artefatos.
+# Publicação no npm NÃO acontece aqui (pacote é private até o flip de lançamento).
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test suite
+        run: npm test
+
+      - name: Deterministic kernel gates
+        run: node ./bin/nanoctl.js check --skip-project-commands
+
+      - name: Pack tarball
+        run: npm pack
+
+      - name: Generate checksums
+        run: sha256sum *.tgz > checksums.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            *.tgz checksums.txt \
+            --title "${{ github.ref_name }}" \
+            --generate-notes \
+            --verify-tag

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0",
+  "capability": "start",
+  "configured": true,
+  "status": "passed",
+  "ready": true,
+  "issue": {
+    "id": "6",
+    "title": "Neutralidade total e observabilidade declarativa",
+    "state": "open",
+    "column": "Ready"
+  },
+  "protocol": "Issue 6 pronta. Antes de codar, execute no board:\n1. mova Ready → Doing\n2. assine a issue (assignee = você)\n3. cumpra os critérios de aceite:\n- [ ] CA-NEUTRALITY: Identidade nano-flow, defaults neutros e gate de neutralidade passam.\n- [ ] CA-OBSERVABILITY: Contrato e capability de observabilidade agnóstica passam.\n\nAo terminar, valide a saída com nano_accept (gate DoD).",
+  "gaps": [],
+  "files": []
+}

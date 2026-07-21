@@ -1,0 +1,6 @@
+name: Corrigir CI
+steps:
+  - read_pipeline_logs
+  - make_minimal_patch
+  - run_check
+  - generate_receipt

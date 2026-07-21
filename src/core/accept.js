@@ -1,0 +1,127 @@
+import { loadTraceInput, TRACE_SCHEMA_VERSION } from './trace-input.js';
+import { runAcceptanceCommand } from './acceptance-runner.js';
+import { writeJsonReport, writeMarkdownReport, statusFromGaps } from './report.js';
+
+const gap = (kind, severity, entityId, message, evidence = {}) => ({ kind, severity, entityId, message, evidence });
+const lower = (value) => String(value ?? '').toLowerCase();
+
+function isDone(issue, workflow) {
+  return workflow.doneStates.includes(lower(issue.state)) || workflow.doneStates.includes(lower(issue.column));
+}
+
+function isDoing(issue, workflow) {
+  return workflow.doingStates.includes(lower(issue.state)) || workflow.doingStates.includes(lower(issue.column));
+}
+
+function historyColumns(issue) {
+  return issue.columnHistory.map((event) => typeof event === 'string' ? event : event?.column ?? event?.to ?? event?.state).filter(Boolean);
+}
+
+function skippedWorkflow(issue, sequence) {
+  if (!sequence.length) return [];
+  const positions = new Map(sequence.map((column, index) => [lower(column), index]));
+  const columns = historyColumns(issue);
+  const gaps = [];
+  for (let current = 1; current < columns.length; current += 1) {
+    const before = positions.get(lower(columns[current - 1]));
+    const after = positions.get(lower(columns[current]));
+    if (before !== undefined && after !== undefined && after > before + 1) gaps.push(gap('skipped-workflow', 'blocker', issue.id, `Workflow pulado: ${columns[current - 1]} → ${columns[current]}.`, { from: columns[current - 1], to: columns[current] }));
+  }
+  return gaps;
+}
+
+function branchRegex(pattern) {
+  try { return new RegExp(pattern); } catch { return /^(feat|fix|chore|hotfix)\//; }
+}
+
+async function criterionEvidence(root, issue, options) {
+  const evidence = [];
+  for (const criterion of issue.acceptanceCriteria) {
+    if (!criterion.checked) continue;
+    const result = await runAcceptanceCommand(root, criterion.testCommandRef, { execute: options.runTests !== false });
+    evidence.push({ criterionId: criterion.id, text: criterion.text, ...result });
+  }
+  return evidence;
+}
+
+function changeRequestGaps(issue, input, closed) {
+  const gaps = [];
+  if (closed && !issue.changeRequests.length) gaps.push(gap('closed-without-change-request', 'high', issue.id, 'Issue fechada sem change request vinculada.'));
+  const offPattern = issue.changeRequests.filter((change) => change.sourceBranch && !branchRegex(input.workflow.branchPattern).test(change.sourceBranch));
+  if (offPattern.length) gaps.push(gap('change-request-off-pattern', 'high', issue.id, 'Change request fora da convenção de branch.', { changeRequests: offPattern.map((item) => ({ id: item.id, sourceBranch: item.sourceBranch })) }));
+  const merged = issue.changeRequests.some((change) => lower(change.state) === 'merged');
+  if (closed && issue.changeRequests.length && !merged) gaps.push(gap('closed-with-unmerged-change-request', 'blocker', issue.id, 'Issue fechada sem change request mergeada.', { states: issue.changeRequests.map((change) => ({ id: change.id, state: change.state })) }));
+  return gaps;
+}
+
+function workflowStateGaps(issue, input, closed, doing, started) {
+  const gaps = [];
+  if (closed && issue.column && !input.workflow.doneStates.includes(lower(issue.column))) gaps.push(gap('stale-column', 'high', issue.id, 'Issue concluída permanece fora de uma coluna final.', { column: issue.column }));
+  if (started && !issue.assignees.length) gaps.push(gap('started-without-assignee', 'high', issue.id, 'Trabalho iniciado sem responsável atribuído.'));
+  if (started && !doing && !closed) gaps.push(gap('started-not-in-doing', 'high', issue.id, 'Há sinal de trabalho iniciado, mas o status não está em andamento.', { state: issue.state, column: issue.column }));
+  if (closed && !issue.acceptanceCriteria.length) gaps.push(gap('no-criteria', 'high', issue.id, 'Issue fechada sem critérios de aceite verificáveis.'));
+  return gaps;
+}
+
+function structuralGaps(issue, input) {
+  const closed = isDone(issue, input.workflow);
+  const doing = isDoing(issue, input.workflow);
+  const history = historyColumns(issue).map(lower);
+  const started = closed || issue.started || issue.changeRequests.length > 0 || doing || history.some((column) => input.workflow.doingStates.includes(column));
+  const pending = issue.acceptanceCriteria.filter((criterion) => !criterion.checked);
+  const gaps = [];
+  if (closed && pending.length) gaps.push(gap('closed-with-pending', 'blocker', issue.id, 'Issue fechada com critérios de aceite pendentes.', { criterionIds: pending.map((criterion) => criterion.id) }));
+  return [...gaps, ...changeRequestGaps(issue, input, closed), ...workflowStateGaps(issue, input, closed, doing, started), ...skippedWorkflow(issue, input.workflow.sequence)];
+}
+
+function renderMarkdown(report) {
+  const lines = ['# ACCEPTANCE — Gate de aceite', '', `Status: **${report.status}**`, `Issues avaliadas: **${report.summary.issueCount}**`, `Critérios verificados: **${report.summary.verifiedCriteria}/${report.summary.checkedCriteria}**`, `Referências declaradas: **${report.summary.declaredCriteria}**`, `Gaps: **${report.summary.gapCount}**`, '', '## Gaps'];
+  if (!report.gaps.length) lines.push('', '- Nenhum falso sinal de conclusão encontrado.');
+  for (const item of report.gaps) lines.push('', `- **${item.severity.toUpperCase()} · ${item.kind} · ${item.entityId}** — ${item.message}`);
+  lines.push('', '## Evidências de critérios');
+  if (!report.evidence.length) lines.push('', '- Nenhum critério marcado com referência de teste.');
+  for (const item of report.evidence) lines.push('', `- **${item.issueId}/${item.criterionId}** — ${item.status} · \`${item.commandRef ?? 'sem referência'}\``);
+  lines.push('', '## Contrato', '', `Schema: \`${report.schemaVersion}\``, '', 'O Markdown é uma projeção humana. `ACCEPTANCE.json` é a fonte de verdade.');
+  return lines.join('\n');
+}
+
+async function evaluateIssue(root, issue, input, options) {
+  const gaps = structuralGaps(issue, input);
+  const evidence = (await criterionEvidence(root, issue, options)).map((result) => ({ issueId: issue.id, ...result }));
+  for (const result of evidence) {
+    if (!result.ok) gaps.push(gap('acceptance-unverified', 'blocker', issue.id, `Critério marcado sem evidência executável: ${result.criterionId}.`, { criterionId: result.criterionId, status: result.status, commandRef: result.commandRef }));
+  }
+  return { gaps, evidence };
+}
+
+async function evaluateIssues(root, input, options) {
+  const results = [];
+  for (const issue of input.issues) results.push(await evaluateIssue(root, issue, input, options));
+  return results;
+}
+
+function buildAcceptReport(input, gaps, evidence) {
+  const checked = input.issues.flatMap((issue) => issue.acceptanceCriteria).filter((criterion) => criterion.checked).length;
+  const verified = evidence.filter((item) => item.status === 'verified').length;
+  const declared = evidence.filter((item) => item.status === 'declared').length;
+  return {
+    schemaVersion: TRACE_SCHEMA_VERSION, capability: 'accept', configured: true, status: statusFromGaps(gaps),
+    provider: input.provider, repository: input.repository, baseSha: input.baseSha, headSha: input.headSha,
+    summary: { issueCount: input.issues.length, checkedCriteria: checked, verifiedCriteria: verified, declaredCriteria: declared, gapCount: gaps.length },
+    gaps, evidence
+  };
+}
+
+async function writeAcceptReport(root, report, options) {
+  await writeJsonReport(root, options.jsonFile ?? 'ACCEPTANCE.json', report);
+  await writeMarkdownReport(root, options.markdownFile ?? 'ACCEPTANCE.md', renderMarkdown(report));
+}
+
+export async function accept(root, options = {}) {
+  const input = await loadTraceInput(root, options);
+  if (!input) return { schemaVersion: TRACE_SCHEMA_VERSION, capability: 'accept', configured: false, status: 'skipped', summary: { reason: 'trace-input-not-found' }, gaps: [], evidence: [] };
+  const results = await evaluateIssues(root, input, options);
+  const report = buildAcceptReport(input, results.flatMap((item) => item.gaps), results.flatMap((item) => item.evidence));
+  if (options.write !== false) await writeAcceptReport(root, report, options);
+  return report;
+}

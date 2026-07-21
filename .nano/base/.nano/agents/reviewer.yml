@@ -1,0 +1,9 @@
+role: reviewer
+description: Revisa código, convenções, segurança e aderência ao escopo.
+allowed_paths:
+  - **
+forbidden_paths:
+  - .nano/permissions.yml
+cannot:
+  - corrigir diretamente
+  - fazer merge

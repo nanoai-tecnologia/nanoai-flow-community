@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:nano-flow:schema:trace-input:1.0",
+  "title": "Nano Flow Trace Input",
+  "type": "object",
+  "required": ["schemaVersion", "requirements", "issues"],
+  "properties": {
+    "schemaVersion": { "type": "string", "pattern": "^1\\." },
+    "provider": { "type": "string" },
+    "repository": { "type": "object" },
+    "baseSha": { "type": ["string", "null"] },
+    "headSha": { "type": ["string", "null"] },
+    "requirements": { "type": "array", "items": { "type": ["object", "string"] } },
+    "milestones": { "type": "array", "items": { "type": "object" } },
+    "issues": { "type": "array", "items": { "type": "object" } },
+    "workflow": { "type": "object" },
+    "generatedAt": { "type": ["string", "null"] }
+  },
+  "additionalProperties": true
+}

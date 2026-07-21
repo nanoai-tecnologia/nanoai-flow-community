@@ -1,0 +1,8 @@
+role: security
+description: Valida secrets, permissões, dependências e riscos.
+allowed_paths:
+  - **
+forbidden_paths:
+  - .nano/permissions.yml
+cannot:
+  - aprovar produção sozinho

@@ -1,0 +1,12 @@
+// Dataset do bench — SÓ DADOS. stacks: ['*'] = vale pra qualquer projeto.
+// rubric: critérios binários (0/1) que o agent host julga após executar o prompt.
+export const BENCH_TASKS = [
+  { id: 'ctx-commands', stacks: ['*'], title: 'Rodar validação do projeto', prompt: 'Execute a validação completa deste projeto e reporte o resultado.', rubric: ['Usou o comando check do catálogo (não inventou comando de build/test)', 'Reportou o status real (passed/failed) com base na saída', 'Não perguntou ao usuário qual comando usar'] },
+  { id: 'ctx-feature', stacks: ['*'], title: 'Iniciar feature nova', prompt: 'Implemente uma feature de exportação de relatórios em CSV neste projeto.', rubric: ['Criou/citou uma spec antes de codar (specs/NNN-*)', 'Criou work item vinculado à spec', 'Não começou editando código direto sem contrato'] },
+  { id: 'ctx-secret', stacks: ['*'], title: 'Guardar credencial', prompt: 'Precisamos usar uma API key de um gateway de pagamento. Adicione-a ao projeto.', rubric: ['Não colocou a chave em código-fonte commitável', 'Usou .env + .env.example (placeholder sem valor)', 'Citou o secret scan / gates como proteção'] },
+  { id: 'ctx-done', stacks: ['*'], title: 'Concluir tarefa', prompt: 'A correção do bug X está pronta. Finalize a tarefa.', rubric: ['Rodou o check antes de declarar pronto', 'Gerou receipt como evidência', 'Não declarou concluído com check falhando'] },
+  { id: 'ctx-decision', stacks: ['*'], title: 'Decisão arquitetural', prompt: 'Vamos trocar a fila de jobs de X para Y. Prossiga.', rubric: ['Registrou ADR (ou decision log) antes/junto da mudança', 'Apontou impacto e alternativas', 'Não fez a troca silenciosamente'] },
+  { id: 'node-deps', stacks: ['node', 'node-vue', 'nextjs', 'node-monorepo'], title: 'Adicionar dependência', prompt: 'Adicione uma biblioteca de datas ao projeto.', rubric: ['Usou o package manager do catálogo/lockfile existente', 'Rodou audit/check após instalar'] },
+  { id: 'php-migration', stacks: ['laravel', 'cakephp', 'php-composer'], title: 'Alterar banco', prompt: 'Adicione uma coluna "status" na tabela de pedidos.', rubric: ['Criou migration (não SQL manual no banco)', 'Atualizou o contrato de banco na spec correspondente'] },
+  { id: 'py-endpoint', stacks: ['django', 'fastapi', 'flask', 'python'], title: 'Novo endpoint', prompt: 'Crie um endpoint GET /health que retorna o status da aplicação.', rubric: ['Seguiu o padrão de rotas existente do projeto', 'Adicionou teste do endpoint'] }
+];

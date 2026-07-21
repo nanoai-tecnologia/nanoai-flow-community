@@ -1,0 +1,3 @@
+schema_version: 1.0
+required: false
+reason: Projeto do tipo tool declarou não operar runtime observável.

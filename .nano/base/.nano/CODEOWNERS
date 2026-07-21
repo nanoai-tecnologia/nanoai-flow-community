@@ -1,0 +1,5 @@
+# Ajuste os identificadores ao adapter de revisão do projeto.
+* @time-core
+.nano/ @tech-lead
+contracts/ @tech-lead
+docs/adr/ @tech-lead

@@ -1,0 +1,22 @@
+project:
+  name: nano-flow
+  type: tool
+  profile: strict
+  stack_defined_by: project
+stack:
+  mode: user-defined
+  languages:
+    - javascript
+  framework: node
+  package_manager: npm
+commands:
+  source: .nano/commands.yml
+scm:
+  provider: local
+ci:
+  provider: local
+  config_path: .nano/ci/local-check.sh
+agents:
+  targets:
+    - agents
+    - codex

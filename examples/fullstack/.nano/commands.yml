@@ -1,0 +1,16 @@
+commands:
+  lint:
+    command: echo lint
+    safe: true
+  test:
+    command: echo test
+    safe: true
+  build:
+    command: echo build
+    safe: true
+  check:
+    safe: true
+    composed_of:
+      - lint
+      - test
+      - build

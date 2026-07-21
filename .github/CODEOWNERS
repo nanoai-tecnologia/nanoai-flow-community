@@ -1,0 +1,6 @@
+# Áreas críticas exigem revisão humana. Ajuste os handles do seu time.
+* @time-core
+.github/ @tech-lead
+.nano/ @tech-lead
+contracts/ @tech-lead
+docs/adr/ @tech-lead

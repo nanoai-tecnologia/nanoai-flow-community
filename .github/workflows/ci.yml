@@ -1,0 +1,38 @@
+name: Kernel CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+      - 'fix/**'
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [18, 20, 22]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Test suite
+        run: npm test
+
+      - name: Deterministic kernel gates
+        run: node ./bin/nanoctl.js check --skip-project-commands
+
+      - name: Package smoke
+        run: npm pack --dry-run

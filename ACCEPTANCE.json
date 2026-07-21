@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "1.0",
+  "capability": "accept",
+  "configured": true,
+  "status": "passed",
+  "provider": "local",
+  "repository": {
+    "name": "nano-flow"
+  },
+  "baseSha": null,
+  "headSha": null,
+  "summary": {
+    "issueCount": 1,
+    "checkedCriteria": 2,
+    "verifiedCriteria": 2,
+    "declaredCriteria": 0,
+    "gapCount": 0
+  },
+  "gaps": [],
+  "evidence": [
+    {
+      "issueId": "6",
+      "criterionId": "CA-NEUTRALITY",
+      "text": "Identidade nano-flow, defaults neutros e gate de neutralidade passam.",
+      "status": "verified",
+      "ok": true,
+      "commandRef": "static",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false
+    },
+    {
+      "issueId": "6",
+      "criterionId": "CA-OBSERVABILITY",
+      "text": "Contrato e capability de observabilidade agnóstica passam.",
+      "status": "verified",
+      "ok": true,
+      "commandRef": "observability",
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false
+    }
+  ]
+}

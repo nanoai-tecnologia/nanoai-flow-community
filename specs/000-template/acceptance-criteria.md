@@ -1,0 +1,3 @@
+# Critérios de aceite — template
+
+- [ ] 

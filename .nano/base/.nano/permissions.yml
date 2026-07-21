@@ -1,0 +1,18 @@
+agent:
+  mode: autopilot
+autonomy:
+  can_read: true
+  can_write: true
+  can_run_safe_tasks: true
+  can_create_branch: true
+  can_commit: true
+  can_open_change_request: true
+human_approval_required:
+  - deploy_production
+  - reset_database
+  - delete_database
+  - force_push
+  - modify_guardrails
+required_before_done:
+  - run_check
+  - generate_receipt

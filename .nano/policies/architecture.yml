@@ -1,0 +1,11 @@
+architecture:
+  mode: project-defined
+rules:
+  preserve_current_structure:
+    enabled: true
+  no_large_files:
+    enabled: true
+  require_spec_link:
+    enabled: true
+  branch_convention:
+    enabled: true

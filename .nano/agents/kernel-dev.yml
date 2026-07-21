@@ -1,0 +1,10 @@
+role: kernel-dev
+description: Desenvolve o núcleo do Nano Flow.
+allowed_paths:
+  - src/**
+  - tests/**
+  - bin/**
+forbidden_paths:
+  - .nano/permissions.yml
+cannot:
+  - publicar release sem receipt

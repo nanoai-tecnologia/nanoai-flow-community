@@ -1,0 +1,10 @@
+schema_version: 1.0
+required: true
+owner: nano-flow-maintainers
+signals:
+  - health
+  - logs
+verification:
+  command_ref: observability
+runbooks:
+  - .nano/runbooks/observability.md

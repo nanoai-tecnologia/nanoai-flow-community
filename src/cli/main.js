@@ -1,0 +1,169 @@
+import { parseArgs } from './args.js';
+import { detectProject } from '../core/detect.js';
+import { initProject } from '../core/init.js';
+import { listCommands } from '../core/commands.js';
+import { runCommand } from '../core/runner.js';
+import { runCheck, createBaseline } from '../core/checks.js';
+import { generateReceipt } from '../core/receipt.js';
+import { startRuntime } from '../core/runtime.js';
+import { startMcp } from '../core/mcp.js';
+import { renderCi } from '../core/ci.js';
+import { createWorkItem, decomposeWorkItem } from '../core/work-items.js';
+import { createChangeRequest } from '../core/scm.js';
+import { createSpec, listSpecs } from '../core/specs.js';
+import { createAdr } from '../core/adr.js';
+import { createWorktree } from '../core/git.js';
+import { installHooks } from '../core/hooks.js';
+import { checkScope, listRoles } from '../core/scope.js';
+import { createMilestone, createBrief, appendDecision, reviewChangeRequest } from '../core/artifacts.js';
+import { scaffoldRepo } from '../core/scaffold.js';
+import { doctorScore } from '../core/doctor.js';
+import { emit } from '../core/emitters.js';
+import { sync } from '../core/sync.js';
+import { watch, startDaemon } from '../core/watch.js';
+import { detectStacks, detectStacksDetailed } from '../core/stacks.js';
+import { overview } from '../core/overview.js';
+import { assess } from '../core/assess.js';
+import { onboardingScore } from '../core/onboarding.js';
+import { onboardingGuide } from '../core/onboarding-guide.js';
+import { bench } from '../core/bench.js';
+import { appendHistory } from '../core/history.js';
+import { logOverride, overrideStats } from '../core/overrides.js';
+import { watchStatus } from '../core/watch.js';
+import { writeText } from '../core/fs.js';
+import { renderHelp } from '../core/capabilities.js';
+import { start } from '../core/start.js';
+import { renderUpdateNotice } from '../core/kernel-update.js';
+import { trace } from '../core/trace.js';
+import { accept } from '../core/accept.js';
+import { observability } from '../core/observability.js';
+import { integrations } from '../core/integrations.js';
+
+function print(data) {
+  if (typeof data === 'string') console.log(data);
+  else console.log(JSON.stringify(data, null, 2));
+  return data ?? true;
+}
+
+function printWithExit(result, isOk) {
+  print(result);
+  if (!isOk(result)) process.exitCode = 1;
+  return result;
+}
+
+function checkOptions(args) {
+  return {
+    skipProjectCommands: Boolean(args['skip-project-commands']),
+    role: args.role,
+    base: args.base,
+    inputPath: args.input
+  };
+}
+
+function workItemOptions(args) {
+  return { spec: args.spec, milestone: args.milestone };
+}
+
+export async function main(argv) {
+  const args = parseArgs(argv);
+  const [cmd, sub, ...rest] = args._;
+  const root = process.cwd();
+  if (!cmd || cmd === 'help') return help();
+  const result = (await runCore(root, cmd, sub, rest, args))
+    ?? (await runSquad(root, cmd, sub, rest, args))
+    ?? (await runGovernance(root, cmd, sub, rest, args))
+    ?? (await runAnalysis(root, cmd, sub, args));
+  if (result === undefined) throw new Error(`Unknown command: ${cmd} ${sub ?? ''}`);
+  return result;
+}
+
+async function runAnalysis(root, cmd, sub, args) {
+  const opts = { deep: Boolean(args.deep), write: !args.json, inputPath: args.input };
+  if (cmd === 'start') return printWithExit(await start(root, { ...opts, issueId: sub ?? args.issue }), (result) => result.status !== 'failed');
+  if (cmd === 'stacks' && args.detailed) return print(await detectStacksDetailed(root));
+  if (cmd === 'stacks') return print((await detectStacks(root)).map(({ id, priority }) => ({ id, priority })));
+  if (cmd === 'overview') return print(await overview(root, opts));
+  if (cmd === 'assess') return print(await assess(root, opts));
+  if (cmd === 'onboarding-score') return print(await onboardingScore(root));
+  if (cmd === 'onboarding') return print(await onboardingGuide(root, opts));
+  if (cmd === 'bench') return print(await bench(root, { ...opts, stack: args.stack }));
+  if (cmd === 'observability') return printWithExit(await observability(root, { run: Boolean(args.run) }), (result) => result.status !== 'failed');
+  if (cmd === 'integrations') return printWithExit(await integrations(root, { run: Boolean(args.run), event: args.event }), (result) => result.status !== 'failed');
+  if (cmd === 'trace') return printWithExit(await trace(root, opts), (result) => result.status !== 'failed');
+  if (cmd === 'accept') return printWithExit(await accept(root, { ...opts, runTests: !args['no-tests'] }), (result) => result.status !== 'failed');
+  return undefined;
+}
+
+async function runGovernance(root, cmd, sub, rest, args) {
+  if (cmd === 'scaffold') return print(await scaffoldRepo(root));
+  if (cmd === 'hooks' && sub === 'install') return print(await installHooks(root));
+  if (cmd === 'baseline' && sub === 'create') return print(await createBaseline(root));
+  if (cmd === 'scope' && sub === 'check') return printWithExit(await checkScope(root, rest[0], args.base), (result) => result.status === 'passed');
+  if (cmd === 'scope' && sub === 'roles') return print(await listRoles(root));
+  if (cmd === 'milestone' && sub === 'create') return print(await createMilestone(root, rest.join(' ')));
+  if (cmd === 'brief' && sub === 'create') return print(await createBrief(root, rest.join(' ')));
+  if (cmd === 'decision' && sub === 'add') return print(await appendDecision(root, rest.join(' ')));
+  if (cmd === 'change-request' && sub === 'review') return print(await reviewChangeRequest(root, rest[0], args.state, args.note));
+  return undefined;
+}
+
+async function runCore(root, cmd, sub, rest, args) {
+  if (cmd === 'init') return print(await initProject(root, { ...args, dryRun: Boolean(args['dry-run']) }));
+  if (cmd === 'detect') return print(await detectProject(root));
+  if (cmd === 'doctor') return doctor(root, args);
+  if (cmd === 'commands' && sub === 'list') return print(await listCommands(root));
+  if (cmd === 'commands' && sub === 'run') return printWithExit(await runCommand(root, rest[0]), (result) => result.ok);
+  if (cmd === 'check') return printWithExit(await runCheck(root, checkOptions(args)), (result) => result.status === 'passed');
+  if (cmd === 'receipt') return printWithExit(await generateReceipt(root, checkOptions(args)), (result) => result.summary.status === 'passed');
+  if (cmd === 'runtime' && sub === 'start') return startRuntime(root, Number(args.port ?? 7844));
+  if (cmd === 'mcp') return startMcp(root) ?? true;
+  if (cmd === 'ci' && sub === 'generate') return generateCi(root, args.provider ?? 'local');
+  if (cmd === 'emit') return print(await emit(root, { ide: args.ide, dryRun: Boolean(args['dry-run']) }));
+  if (cmd === 'sync') return print(await sync(root, { apply: Boolean(args.apply), force: Boolean(args.force) }));
+  if (cmd === 'watch') return runWatch(root, sub, args);
+  if (cmd === 'override' && sub === 'add') return print(await logOverride(root, rest.join(' ')));
+  if (cmd === 'override' && sub === 'stats') return print(await overrideStats(root));
+  return undefined;
+}
+
+async function runWatch(root, sub, args) {
+  if (sub === 'status') return print(await watchStatus(root));
+  if (args.daemon) return print(startDaemon(root));
+  await watch(root, (event) => print(event));
+  return true;
+}
+
+async function runSquad(root, cmd, sub, rest, args) {
+  if (cmd === 'spec' && sub === 'create') return print(await createSpec(root, rest.join(' ')));
+  if (cmd === 'spec' && sub === 'list') return print(await listSpecs(root));
+  if (cmd === 'adr' && sub === 'create') return print(await createAdr(root, rest.join(' ')));
+  if (cmd === 'worktree' && sub === 'create') return print(await createWorktree(root, rest[0], rest[1], rest.slice(2).join(' ')));
+  if (cmd === 'work-item' && sub === 'create') return print(await createWorkItem(root, rest.join(' '), workItemOptions(args)));
+  if (cmd === 'work-item' && sub === 'decompose') return print(await decomposeWorkItem(root, rest.join(' '), workItemOptions(args)));
+  if (cmd === 'change-request' && sub === 'create') return print(await createChangeRequest(root, args.provider ?? 'local', args));
+  return undefined;
+}
+
+async function generateCi(root, provider) {
+  const file = renderCi(provider);
+  await writeText(`${root}/${file.path}`, file.content);
+  return print(file);
+}
+
+async function doctor(root, args = {}) {
+  const detected = await detectProject(root);
+  if (!detected.hasNano) return print({ node: process.version, project: detected, suggestions: ['Run: nanoctl init --yes'] });
+  const score = await doctorScore(root, { checkUpdate: Boolean(args['check-update']) });
+  const notice = renderUpdateNotice(score.update);
+  if (notice) console.log(notice);
+  if (args.save) {
+    const onboarding = await onboardingScore(root);
+    await appendHistory(root, { score: score.score, level: score.level, onboarding: onboarding.score });
+  }
+  return print({ node: process.version, project: detected, maturity: `${score.level}/5 — ${score.levelName}`, score: `${score.score}/100`, passed: `${score.passed}/${score.total}`, saved: Boolean(args.save), missing: score.missing, checks: score.checks });
+}
+
+function help() {
+  console.log(renderHelp());
+  return true;
+}

@@ -1,0 +1,11 @@
+{
+  "servers": {
+    "nano-flow": {
+      "type": "stdio",
+      "command": "nanoctl",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}

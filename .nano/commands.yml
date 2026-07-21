@@ -1,0 +1,37 @@
+commands:
+  test:
+    description: Roda testes internos.
+    command: node tools/test-suite.mjs
+    safe: true
+    timeout_seconds: 120
+  static:
+    description: Static self check sem comandos do projeto.
+    command: node ./bin/nanoctl.js check --skip-project-commands
+    safe: true
+    timeout_seconds: 120
+  check:
+    description: Validação completa do kernel.
+    safe: true
+    composed_of:
+      - test
+      - static
+  coverage:
+    description: Coverage com threshold 80 de linhas, branches e funções.
+    command: node tools/test-suite.mjs --coverage
+    safe: true
+    timeout_seconds: 300
+  audit:
+    description: Auditoria de dependências (high/critical).
+    command: npm audit --audit-level=high
+    safe: true
+    timeout_seconds: 180
+  e2e:
+    description: E2E smoke - kernel instancia projeto e exige doctor 100.
+    command: node tools/e2e-smoke.mjs
+    safe: true
+    timeout_seconds: 300
+  observability:
+    description: Prova o health contract do runtime local sem serviço externo.
+    command: node --test tests/runtime.test.js
+    safe: true
+    timeout_seconds: 120

@@ -1,0 +1,15 @@
+schema_version: 1.0
+enforce: true
+scan_paths:
+  - package.json
+  - package-lock.json
+  - README.md
+  - RELEASE_NOTES.md
+  - src
+  - extension
+  - schemas
+  - .nano/base
+forbidden_terms:
+  - company-owned-namespace
+  - vendor-specific-default
+  - private-registry.example

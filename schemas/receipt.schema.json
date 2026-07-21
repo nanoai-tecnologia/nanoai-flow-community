@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:nano-flow:schema:receipt:1.0",
+  "title": "Nano Flow Portable Receipt",
+  "type": "object",
+  "required": ["schemaVersion", "receiptId", "project", "status", "exitCode", "createdAt", "checks", "capabilities", "evidence"],
+  "properties": {
+    "schemaVersion": { "type": "string", "pattern": "^1\\." },
+    "receiptId": { "type": "string" },
+    "project": { "type": "object", "required": ["name"] },
+    "status": { "enum": ["passed", "failed"] },
+    "exitCode": { "enum": [0, 1] },
+    "createdAt": { "type": "string" },
+    "role": { "type": "string" },
+    "checks": { "type": "array" },
+    "capabilities": { "type": "object" },
+    "evidence": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": true
+}

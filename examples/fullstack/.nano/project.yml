@@ -1,0 +1,17 @@
+project:
+  name: fullstack-example
+  type: fullstack
+  profile: strict
+  stack_defined_by: user
+stack:
+  mode: user-defined
+  languages:
+    - typescript
+  framework: nextjs-nestjs
+  package_manager: pnpm
+commands:
+  source: .nano/commands.yml
+scm:
+  provider: local
+ci:
+  provider: local

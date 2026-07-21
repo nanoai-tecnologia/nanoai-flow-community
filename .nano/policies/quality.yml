@@ -1,0 +1,14 @@
+rules:
+  max_file_lines:
+    enabled: true
+    value: 220
+  max_function_lines:
+    enabled: true
+    value: 20
+  min_coverage:
+    enabled: true
+    minimum: 80
+  no_debug_code:
+    enabled: true
+  no_done_without_receipt:
+    enabled: true

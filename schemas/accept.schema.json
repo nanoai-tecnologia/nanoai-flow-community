@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:nano-flow:schema:accept:1.0",
+  "title": "Nano Flow Acceptance Report",
+  "type": "object",
+  "required": ["schemaVersion", "capability", "configured", "status", "summary", "gaps", "evidence"],
+  "properties": {
+    "schemaVersion": { "type": "string", "pattern": "^1\\." },
+    "capability": { "const": "accept" },
+    "configured": { "type": "boolean" },
+    "status": { "enum": ["passed", "failed", "skipped"] },
+    "summary": { "type": "object" },
+    "gaps": { "type": "array" },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["issueId", "criterionId", "status", "ok"],
+        "properties": {
+          "issueId": { "type": "string" },
+          "criterionId": { "type": "string" },
+          "status": { "enum": ["verified", "declared", "failed", "timeout", "missing-test", "error"] },
+          "ok": { "type": "boolean" },
+          "commandRef": { "type": ["string", "null"] },
+          "timedOut": { "type": "boolean" },
+          "exitCode": { "type": ["integer", "null"] }
+        }
+      }
+    }
+  },
+  "additionalProperties": true
+}

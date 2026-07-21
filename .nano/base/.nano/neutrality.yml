@@ -1,0 +1,4 @@
+schema_version: 1.0
+enforce: true
+scan_paths:
+  - .nano/model
