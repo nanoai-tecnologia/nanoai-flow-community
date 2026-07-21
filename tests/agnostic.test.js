@@ -22,7 +22,7 @@ test('identidade canônica é nano-flow e não exige namespace externo', async (
   assert.equal(pkg.name, '@nanoai-tecnologia/nano-flow');
   assert.ok(pkg.bin.nanoctl);
   assert.ok(pkg.bin['nano-flow']);
-  assert.match(readme, /100% agnóstico/);
+  assert.match(readme, /100% agnostic/i);
 });
 
 test('auto-detecção e init usam somente o contexto portátil agents', async () => {

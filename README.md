@@ -1,86 +1,120 @@
-# Nano AI Code — Community
+<h1 align="center">Nano AI Code — Community</h1>
 
-**Transforme qualquer repositório em um projeto agent-ready.** A Nano AI Code é uma camada instalável de metodologia, skills, instruções, hooks, policies, gates, contratos e receipts para agentes de desenvolvimento — direto no seu projeto e no seu agente.
+<p align="center"><strong>Turn any repository into an agent-ready project.</strong></p>
 
-É **zero-token** (o kernel nunca chama LLM), **100% agnóstico** (defaults locais e portáteis, sem presumir fornecedor), **local-first** e **MCP-first**. Não é um sistema web: é uma camada que vive no seu repositório.
+<p align="center">
+  <img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg">
+  <img alt="Node" src="https://img.shields.io/badge/node-%3E%3D20-brightgreen">
+  <img alt="Zero-token" src="https://img.shields.io/badge/kernel-zero--token-8A2BE2">
+  <img alt="Local-first" src="https://img.shields.io/badge/local--first-yes-success">
+  <img alt="MCP" src="https://img.shields.io/badge/MCP-first-000000">
+</p>
 
-> **Objetivo da Community:** dar a um desenvolvedor ou time o **fluxo essencial da metodologia**, funcionando localmente, de graça — do primeiro `init` ao `receipt` que comprova a entrega.
+<p align="center">
+  <b>English</b> · <a href="README.pt-BR.md">Português</a>
+</p>
 
-## Por que usar
-
-- **O agente para de inventar.** Comandos de build/test/lint vêm de um catálogo; o agente executa, não adivinha.
-- **Toda entrega tem prova.** Cada tarefa concluída gera um *receipt* portátil e auditável.
-- **Guardrails de verdade.** Gates determinísticos bloqueiam secret, `no-verify`, código sem cobertura e conclusão sem evidência.
-- **Funciona offline.** Sem conta, sem token, sem rede obrigatória.
-- **Qualquer stack, qualquer IDE.** Regras data-driven e projeção para vários agentes.
-
-## O que a Community entrega
-
-- **Instalação em um projeto** (`nanoctl init`) e uso **local e offline**.
-- **Detecção de stack** e contexto executável do projeto.
-- **Fluxo essencial (SDD):** `init` → `start` → `check` → `accept` → `receipt`.
-- **Gates fundamentais:** tamanho de arquivo e de função, cobertura, testes/lint configurados, secret-scan, bloqueio de `no-verify`, exigência de receipt.
-- **Hooks:** `pre-commit`/`pre-push` e hooks nativos do agente (Stop/PreToolUse) que rodam o `check` e protegem a branch.
-- **Multi-skill:** carregue várias skills; começa com a `nano-project-workflow`.
-- **Policies essenciais** de qualidade e segurança + um papel de desenvolvedor.
-- **MCP local do core** — o agente opera o projeto pelas tools `nano_*`.
-- **Packs por stack básicos:** `generic`, JavaScript/TypeScript e Python (comandos, testes, lint, cobertura, limites e regras universais).
-- **Multi-IDE:** Claude Code, Codex, Cursor, Copilot, Windsurf, Zed e JetBrains — a partir de uma fonte única (`nanoctl emit`).
-- **Atualizações públicas** (GitHub Releases, SemVer, checksums).
-
-## Como usar
-
-Requer **Node.js ≥ 20**.
-
-```bash
-# instalar a CLI
-npm install -g .          # (ou baixe o tarball da Release)
-nanoctl doctor            # confere a instalação
-
-# preparar um projeto
-cd seu-projeto
-nanoctl init              # cria o contrato operacional (.nano/, AGENTS.md, .mcp.json, hooks…)
-nanoctl hooks install     # instala os git hooks com os gates
-
-# o ciclo de trabalho
-nanoctl start <issue>     # gate de entrada: a tarefa está pronta para codar?
-# … você/o agente implementam …
-nanoctl check             # roda todos os gates
-nanoctl accept            # aceite: a entrega corresponde ao critério?
-nanoctl receipt           # gera a evidência portátil
-```
-
-No Claude Code (e agentes compatíveis), o `init` registra o servidor MCP `nano-flow` em `.mcp.json` — o agente descobre as tools `nano_*` automaticamente.
-
-### Comandos
-
-```text
-nanoctl init        nanoctl start        nanoctl accept
-nanoctl detect      nanoctl check        nanoctl receipt
-nanoctl emit        nanoctl doctor       nanoctl hooks install
-nanoctl sync        nanoctl mcp
-```
-
-## Exit codes
-
-`0` sucesso · `1` gate reprovado · `2` erro operacional.
-
-## Licença
-
-**Apache-2.0** — uso, modificação e distribuição livres, inclusive comerciais, preservando os avisos da licença. Ver [`LICENSE`](LICENSE) e [`NOTICE`](NOTICE).
+<p align="center">
+  <a href="#why">Why</a> ·
+  <a href="#what-you-get">Features</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#professional">Professional</a>
+</p>
 
 ---
 
-## 🚀 Nano AI Code Professional
+**Nano AI Code** is an installable layer of methodology, skills, instructions, hooks, policies, gates, contracts and receipts for AI development agents — right inside your repository and your agent. It is **zero-token** (the kernel never calls an LLM), **100% agnostic** (portable local defaults, never assumes a vendor), **local-first** and **MCP-first**. It is not a web system: it lives in your repo.
 
-Quando a metodologia deixa de ser um hábito individual e vira **operação de squad e empresa**, o **Professional** entra — instalado por cima da Community, sem fork:
+> **What the Community is for:** give a developer or team the **essential method**, running locally, for free — from the first `init` to the `receipt` that proves the delivery.
 
-- **Inteligência & métricas:** Intelligence MCP, coleta de estatísticas, **PostgreSQL analítico**, **Metabase**, dashboards e **relatórios técnicos e executivos**.
-- **Escala:** gestão **multi-squad** e **multi-repositório**, papéis especializados, **policies organizacionais** e gates avançados.
-- **Governança:** rastreabilidade completa, benchmarks, análise histórica e de maturidade, change requests remotos (GitHub/GitLab/Bitbucket).
-- **Packs avançados por stack:** Next.js, NestJS, React, Node APIs, FastAPI/Django, Spring, .NET, Go, Rust, microsserviços, monorepos, segurança e compliance.
-- **Operação:** atualizações privadas e assinadas, implantação, onboarding, **treinamento** e **suporte/SLA**.
+## Why
 
-Meça a evolução do seu time, padronize a entrega e transforme qualidade em dado.
+- **The agent stops guessing.** Build/test/lint commands come from a catalog; the agent runs them, it doesn't invent them.
+- **Every delivery has proof.** Each finished task produces a portable, auditable *receipt*.
+- **Real guardrails.** Deterministic gates block secrets, `no-verify`, code without coverage and completion without evidence.
+- **Works offline.** No account, no token, no mandatory network.
+- **Any stack, any IDE.** Data-driven rules projected to multiple agents from a single source.
 
-**Fale com a gente:** [nanoai.com.br](https://nanoai.com.br) · **[Conhecer o Professional →](https://nanoai.com.br)**
+## What you get
+
+- **Install into a project** (`nanoctl init`) with **local, offline** use.
+- **Essential SDD flow:** `init` → `start` → `check` → `accept` → `receipt`.
+- **Fundamental gates:** file & function size, coverage, tests/lint, secret-scan, `no-verify` block, receipt required.
+- **Hooks:** `pre-commit`/`pre-push` and native agent hooks (Stop/PreToolUse) that run `check` and protect the branch.
+- **Multi-skill:** load several skills; starts with `nano-project-workflow`.
+- **Essential quality & security policies** and a developer role.
+- **Local core MCP** — the agent operates the project through `nano_*` tools.
+- **Basic stack packs:** `generic`, JavaScript/TypeScript and Python.
+- **Multi-IDE:** Claude Code, Codex, Cursor, Copilot, Windsurf, Zed and JetBrains — from a single source (`nanoctl emit`).
+- **Public releases** (GitHub Releases, SemVer, checksums).
+
+## How it works
+
+```text
+  init ──▶ start ──▶  (you/agent implement)  ──▶ check ──▶ accept ──▶ receipt
+   │        │                                       │         │          │
+ contract   DoR gate                             gates      DoD gate   portable
+ in .nano/  (ready to code?)             (size, secrets,   (delivery   evidence
+                                          injection,        matches
+                                          coverage…)        criteria?)
+```
+
+The kernel proves mechanizable facts deterministically and never calls an LLM. Your agent does the reasoning; Nano AI Code defines and verifies the operational contract.
+
+## Install
+
+Requires **Node.js ≥ 20**.
+
+```bash
+npm install -g .        # or install the tarball from a Release
+nanoctl doctor          # verify the installation
+```
+
+## Quick start
+
+```bash
+cd your-project
+nanoctl init            # creates the operational contract (.nano/, AGENTS.md, .mcp.json, hooks…)
+nanoctl hooks install   # installs git hooks wired to the gates
+
+nanoctl start <issue>   # entry gate: is the task ready to code?
+# … you / the agent implement …
+nanoctl check           # run all gates
+nanoctl accept          # acceptance: does the delivery match the criteria?
+nanoctl receipt         # generate portable evidence
+```
+
+In Claude Code (and compatible agents), `init` registers the `nano-flow` MCP server in `.mcp.json` — the agent discovers the `nano_*` tools automatically.
+
+### Commands
+
+```text
+nanoctl init      nanoctl start     nanoctl accept
+nanoctl detect    nanoctl check     nanoctl receipt
+nanoctl emit      nanoctl doctor    nanoctl hooks install
+nanoctl sync      nanoctl mcp
+```
+
+**Exit codes:** `0` success · `1` gate failed · `2` operational error.
+
+## License
+
+**Apache-2.0** — free to use, modify and distribute, including commercially, keeping the license notices. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+
+---
+
+<h2 id="professional">🚀 Nano AI Code Professional</h2>
+
+When the method grows from an individual habit into a **squad and company operation**, **Professional** kicks in — installed on top of the Community, no fork:
+
+- **Intelligence & metrics:** Intelligence MCP, statistics ingestion, **analytical PostgreSQL**, **Metabase**, dashboards and **technical & executive reports**.
+- **Scale:** **multi-squad** and **multi-repository** management, specialized roles, **organizational policies** and advanced gates.
+- **Governance:** full traceability, benchmarks, historical & maturity analysis, remote change requests (GitHub/GitLab/Bitbucket).
+- **Advanced stack packs:** Next.js, NestJS, React, Node APIs, FastAPI/Django, Spring, .NET, Go, Rust, microservices, monorepos, security and compliance.
+- **Operations:** private signed updates, deployment, onboarding, **training** and **support/SLA**.
+
+Measure your team's evolution, standardize delivery, and turn quality into data.
+
+**Talk to us:** [nanoai.com.br](https://nanoai.com.br) · **[Explore Professional →](https://nanoai.com.br)**
