@@ -2,9 +2,11 @@
 
 Edição **gratuita** e **open-core**. Objetivo: permitir que um desenvolvedor ou pequeno time **experimente o método básico** da Nano AI Code, localmente, em um projeto. **Não é um sistema web.**
 
+Permanece **zero-token** (o kernel nunca chama LLM), **100% agnóstico** (defaults locais e portáteis), **local-first** e **MCP-first**.
+
 > Regra (ADR 0004): **Community demonstra e permite usar o método básico em um projeto. Professional transforma o método em operação de squad e empresa.**
 >
-> Estado: **scaffold** (pré-migração). O código-fonte real ainda vive no kernel `nano-flow`; a migração para cá é incremental. Ver `nano-flow/docs/community-professional-audit/10-migration-plan.md`.
+> A documentação geral não fica aqui: o `README` é o único doc público da Community. Guias, arquitetura e ADRs ficam no umbrella; docs de cliente, no Professional.
 
 ## Inclui (oferta Community)
 
