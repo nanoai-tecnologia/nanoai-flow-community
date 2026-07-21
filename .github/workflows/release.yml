@@ -1,8 +1,8 @@
 name: Release (Community)
 
-# Canal público da Community (ADR 0005 Q12): dispara ao empurrar uma tag vX.Y.Z.
-# Valida, empacota, gera checksums e cria a GitHub Release com os artefatos.
-# Publicação no npm NÃO acontece aqui (pacote é private até o flip de lançamento).
+# Dispara ao empurrar uma tag vX.Y.Z.
+# Valida, empacota, gera checksums, cria a GitHub Release e publica o package
+# PRIVADO no GitHub Packages (@nanoai-tecnologia/nano-flow).
 
 on:
   push:
@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   release:
@@ -23,6 +24,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@nanoai-tecnologia'
 
       - name: Test suite
         run: npm test
@@ -45,3 +48,8 @@ jobs:
             --title "${{ github.ref_name }}" \
             --generate-notes \
             --verify-tag
+
+      - name: Publish package (GitHub Packages, privado)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm publish

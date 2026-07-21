@@ -19,7 +19,7 @@ async function nanoFile(root, name, content) {
 test('identidade canônica é nano-flow e não exige namespace externo', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
-  assert.equal(pkg.name, 'nano-flow');
+  assert.equal(pkg.name, '@nanoai-tecnologia/nano-flow');
   assert.ok(pkg.bin.nanoctl);
   assert.ok(pkg.bin['nano-flow']);
   assert.match(readme, /100% agnóstico/);
