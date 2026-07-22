@@ -13,7 +13,8 @@ const dir = () => mkdtemp(path.join(tmpdir(), 'nano-contracts-'));
 
 function run(args, cwd) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [bin, ...args], { cwd });
+    // trace é oferta Professional; roda o bin como edição Professional para testar o CLI.
+    const child = spawn(process.execPath, [bin, ...args], { cwd, env: { ...process.env, NANOAI_EDITION: 'professional' } });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => { stdout += chunk; });

@@ -9,6 +9,10 @@ import { numericRule, ruleEnabled, isCodeFile, readQuality } from '../src/core/p
 import { renderCi } from '../src/core/ci.js';
 import { main } from '../src/cli/main.js';
 
+// Este arquivo exercita comandos de oferta Professional via CLI (spec/scope/…).
+// Roda como edição Professional para que o gate de edição não os bloqueie.
+process.env.NANOAI_EDITION = 'professional';
+
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-cov-'));
 
 test('detectProject reconhece linguagens e frameworks por deps', async () => {
