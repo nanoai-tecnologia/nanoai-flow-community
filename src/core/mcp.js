@@ -1,4 +1,6 @@
 import { toolList, callTool } from './mcp-tools.js';
+import { offeringForTool } from './capabilities.js';
+import { detectEdition } from './edition.js';
 
 export { toolList, callTool };
 
@@ -22,11 +24,21 @@ async function callToolResult(root, params) {
   }
 }
 
+function isOffered(name, edition) {
+  return edition === 'professional' || offeringForTool(name) === 'COMMUNITY';
+}
+
 export async function dispatch(root, request) {
+  const edition = detectEdition(root);
   if (request.method === 'initialize') return serverInfo(request.params?.protocolVersion);
   if (request.method === 'ping') return {};
-  if (request.method === 'tools/list') return { tools: toolList() };
-  if (request.method === 'tools/call') return callToolResult(root, request.params);
+  if (request.method === 'tools/list') return { tools: toolList().filter((tool) => isOffered(tool.name, edition)) };
+  if (request.method === 'tools/call') {
+    if (!isOffered(request.params?.name, edition)) {
+      return { content: [{ type: 'text', text: `${request.params?.name}: recurso do Nano AI Code Professional. Instale o overlay para habilitar — https://nanoai.com.br` }], isError: true };
+    }
+    return callToolResult(root, request.params);
+  }
   const error = new Error(`Method not found: ${request.method}`);
   error.code = -32601;
   throw error;

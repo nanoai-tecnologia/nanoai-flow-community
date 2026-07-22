@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { detectEdition } from '../src/core/edition.js';
+import { dispatch } from '../src/core/mcp.js';
+import { main } from '../src/cli/main.js';
+
+const communityRoot = () => mkdtempSync(path.join(os.tmpdir(), 'nano-ed-'));
+function proRoot() {
+  const r = communityRoot();
+  mkdirSync(path.join(r, '.nano-pro'), { recursive: true });
+  writeFileSync(path.join(r, '.nano-pro', 'config.json'), '{}');
+  return r;
+}
+
+test('detectEdition: community por padrão, professional com overlay', () => {
+  assert.equal(detectEdition(communityRoot()), 'community');
+  assert.equal(detectEdition(proRoot()), 'professional');
+});
+
+test('MCP tools/list: Community esconde tools Professional', async () => {
+  const { tools } = await dispatch(communityRoot(), { method: 'tools/list' });
+  const names = tools.map((t) => t.name);
+  assert.ok(names.includes('nano_run_check'), 'community tool presente');
+  assert.ok(names.includes('nano_read_file'), 'file-op core presente');
+  assert.ok(!names.includes('nano_overview'), 'tool Professional deve ficar oculta');
+  assert.ok(!names.includes('nano_trace'), 'tool Professional deve ficar oculta');
+});
+
+test('MCP tools/list: Professional expõe tudo', async () => {
+  const { tools } = await dispatch(proRoot(), { method: 'tools/list' });
+  assert.ok(tools.map((t) => t.name).includes('nano_overview'));
+});
+
+test('MCP tools/call: Community nega tool Professional', async () => {
+  const res = await dispatch(communityRoot(), { method: 'tools/call', params: { name: 'nano_overview', arguments: {} } });
+  assert.equal(res.isError, true);
+  assert.match(res.content[0].text, /Professional/);
+});
+
+test('CLI: Community bloqueia comando Professional', async () => {
+  const prev = process.exitCode;
+  const errs = [];
+  const orig = console.error;
+  console.error = (m) => errs.push(String(m));
+  let exit;
+  try { await main(['overview']); exit = process.exitCode; }
+  finally { console.error = orig; process.exitCode = prev; }
+  assert.equal(exit, 2);
+  assert.ok(errs.join('\n').includes('Professional'));
+});

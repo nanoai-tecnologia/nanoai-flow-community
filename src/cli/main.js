@@ -31,7 +31,8 @@ import { appendHistory } from '../core/history.js';
 import { logOverride, overrideStats } from '../core/overrides.js';
 import { watchStatus } from '../core/watch.js';
 import { writeText } from '../core/fs.js';
-import { renderHelp } from '../core/capabilities.js';
+import { renderHelp, offeringForCli } from '../core/capabilities.js';
+import { detectEdition } from '../core/edition.js';
 import { start } from '../core/start.js';
 import { renderUpdateNotice } from '../core/kernel-update.js';
 import { trace } from '../core/trace.js';
@@ -64,11 +65,20 @@ function workItemOptions(args) {
   return { spec: args.spec, milestone: args.milestone };
 }
 
+function professionalNotice(cmd) {
+  return `nano: "${cmd}" é um recurso do Nano AI Code Professional. Instale o overlay Professional para habilitar. Saiba mais: https://nanoai.com.br`;
+}
+
 export async function main(argv) {
   const args = parseArgs(argv);
   const [cmd, sub, ...rest] = args._;
   const root = process.cwd();
-  if (!cmd || cmd === 'help') return help();
+  if (!cmd || cmd === 'help') return help(root);
+  if (detectEdition(root) === 'community' && offeringForCli(cmd) === 'PROFESSIONAL') {
+    console.error(professionalNotice(cmd));
+    process.exitCode = 2;
+    return true;
+  }
   const result = (await runCore(root, cmd, sub, rest, args))
     ?? (await runSquad(root, cmd, sub, rest, args))
     ?? (await runGovernance(root, cmd, sub, rest, args))
@@ -163,7 +173,7 @@ async function doctor(root, args = {}) {
   return print({ node: process.version, project: detected, maturity: `${score.level}/5 — ${score.levelName}`, score: `${score.score}/100`, passed: `${score.passed}/${score.total}`, saved: Boolean(args.save), missing: score.missing, checks: score.checks });
 }
 
-function help() {
-  console.log(renderHelp());
+function help(root = process.cwd()) {
+  console.log(renderHelp(detectEdition(root)));
   return true;
 }

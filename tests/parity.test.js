@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAPABILITIES, MCP_ONLY_TOOLS, TRANSPORT_ONLY, CAPABILITY_EDITIONS, EDITIONS, CAPABILITY_OFFERING, OFFERINGS } from '../src/core/capabilities.js';
+import { CAPABILITIES, MCP_ONLY_TOOLS, TRANSPORT_ONLY, CAPABILITY_EDITIONS, EDITIONS, CAPABILITY_OFFERING, OFFERINGS, renderHelp, offeringForCli, offeringForTool } from '../src/core/capabilities.js';
 import { toolList } from '../src/core/mcp.js';
 import { main } from '../src/cli/main.js';
 
@@ -33,10 +33,31 @@ test('paridade: nenhuma tool MCP órfã — toda tool está declarada', () => {
   assert.deepEqual(orphans, [], `tool MCP não declarada em capabilities.js: ${orphans.join(', ')}`);
 });
 
-test('paridade: toda capability declarada aparece no help do CLI', () => {
-  const help = captureHelp();
+test('paridade: toda capability aparece no help completo (registry)', () => {
+  const help = renderHelp('full');
   const missing = CAPABILITIES.filter((capability) => !help.includes(capability.cli)).map((c) => c.name);
   assert.deepEqual(missing, [], `capability fora do help: ${missing.join(', ')}`);
+});
+
+test('edição: help da Community lista só a oferta Community + nota Professional', () => {
+  const help = captureHelp(); // main help sem overlay = edição community
+  for (const c of CAPABILITIES.filter((c) => CAPABILITY_OFFERING[c.name] === 'COMMUNITY')) {
+    assert.ok(help.includes(c.cli), `esperado no help Community: ${c.cli}`);
+  }
+  assert.ok(help.includes('Professional'), 'help Community deve citar o Professional');
+  // A linha de help completa de um comando Professional só existe no help full,
+  // não na oferta Community (lá aparece no máximo o root na nota).
+  const overview = CAPABILITIES.find((c) => c.name === 'overview');
+  assert.ok(!help.includes(overview.help), 'linha de help Professional não deve estar na oferta Community');
+});
+
+test('edição: gate mapeia CLI e tool para a oferta', () => {
+  assert.equal(offeringForCli('check'), 'COMMUNITY');
+  assert.equal(offeringForCli('overview'), 'PROFESSIONAL');
+  assert.equal(offeringForCli('mcp'), 'COMMUNITY'); // transporte
+  assert.equal(offeringForTool('nano_run_check'), 'COMMUNITY');
+  assert.equal(offeringForTool('nano_overview'), 'PROFESSIONAL');
+  assert.equal(offeringForTool('nano_read_file'), 'COMMUNITY'); // file-op core
 });
 
 test('paridade: o agent via MCP consegue instanciar e endurecer um projeto', () => {

@@ -91,6 +91,20 @@ export function capabilityOffering(name) {
   return CAPABILITY_OFFERING[name] ?? 'PROFESSIONAL';
 }
 
+// Oferta a partir do 1º token da CLI (ex.: 'overview', 'change-request', 'stacks').
+// Desconhecido/transporte (mcp, runtime, help) → COMMUNITY (sempre liberado).
+export function offeringForCli(cmd) {
+  const cap = CAPABILITIES.find((c) => c.cli.split(/[\s|]+/).filter(Boolean).includes(cmd));
+  return cap ? capabilityOffering(cap.name) : 'COMMUNITY';
+}
+
+// Oferta a partir do nome da tool MCP. File-ops (MCP_ONLY) são core → COMMUNITY.
+export function offeringForTool(toolName) {
+  if (MCP_ONLY_TOOLS.includes(toolName)) return 'COMMUNITY';
+  const cap = CAPABILITIES.find((c) => c.mcp.includes(toolName));
+  return cap ? capabilityOffering(cap.name) : 'COMMUNITY';
+}
+
 // Exceção declarada: operações de arquivo existem só no MCP porque servem ao
 // agent dentro do sandbox do projeto. No CLI o humano já tem o shell.
 export const MCP_ONLY_TOOLS = ['nano_read_file', 'nano_write_file', 'nano_list_files'];
@@ -98,15 +112,23 @@ export const MCP_ONLY_TOOLS = ['nano_read_file', 'nano_write_file', 'nano_list_f
 // Exceção declarada: transporte não é capability — é como o kernel é servido.
 export const TRANSPORT_ONLY = ['runtime start', 'mcp', 'help'];
 
-export function renderHelp() {
-  const lines = CAPABILITIES.map((capability) => `  ${capability.help}`);
+export function renderHelp(edition = 'full') {
+  const community = edition === 'community';
+  const shown = community ? CAPABILITIES.filter((c) => capabilityOffering(c.name) === 'COMMUNITY') : CAPABILITIES;
+  const lines = shown.map((capability) => `  ${capability.help}`);
+  const proRoots = CAPABILITIES.filter((c) => capabilityOffering(c.name) === 'PROFESSIONAL')
+    .map((c) => c.cli.split(/[\s|]+/).filter(Boolean)[0]);
+  const proNote = community
+    ? ['', 'Professional (requer overlay — nanoai.com.br):', `  ${[...new Set(proRoots)].join(' ')}`]
+    : [];
   return [
-    'Nano Flow',
+    'Nano AI Code',
     '',
     'Commands:',
     ...lines,
     '  runtime start [--port 7844]',
     '  mcp',
+    ...proNote,
     '',
     'Exit codes: 0 sucesso; 1 gate reprovado; 2 erro operacional.'
   ].join('\n');
