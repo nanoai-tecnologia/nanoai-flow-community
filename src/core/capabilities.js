@@ -112,15 +112,17 @@ export const MCP_ONLY_TOOLS = ['nano_read_file', 'nano_write_file', 'nano_list_f
 // Exceção declarada: transporte não é capability — é como o kernel é servido.
 export const TRANSPORT_ONLY = ['runtime start', 'mcp', 'help'];
 
+// Nota que aponta os comandos Professional (só na oferta Community).
+function professionalNote() {
+  const roots = CAPABILITIES.filter((c) => capabilityOffering(c.name) === 'PROFESSIONAL')
+    .map((c) => c.cli.split(/[\s|]+/).filter(Boolean)[0]);
+  return ['', 'Professional (requer overlay — nanoai.com.br):', `  ${[...new Set(roots)].join(' ')}`];
+}
+
 export function renderHelp(edition = 'full') {
   const community = edition === 'community';
   const shown = community ? CAPABILITIES.filter((c) => capabilityOffering(c.name) === 'COMMUNITY') : CAPABILITIES;
   const lines = shown.map((capability) => `  ${capability.help}`);
-  const proRoots = CAPABILITIES.filter((c) => capabilityOffering(c.name) === 'PROFESSIONAL')
-    .map((c) => c.cli.split(/[\s|]+/).filter(Boolean)[0]);
-  const proNote = community
-    ? ['', 'Professional (requer overlay — nanoai.com.br):', `  ${[...new Set(proRoots)].join(' ')}`]
-    : [];
   return [
     'Nano AI Code',
     '',
@@ -128,7 +130,7 @@ export function renderHelp(edition = 'full') {
     ...lines,
     '  runtime start [--port 7844]',
     '  mcp',
-    ...proNote,
+    ...(community ? professionalNote() : []),
     '',
     'Exit codes: 0 sucesso; 1 gate reprovado; 2 erro operacional.'
   ].join('\n');
