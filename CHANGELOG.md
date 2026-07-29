@@ -6,6 +6,15 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Changed
+- **Conteúdo Professional retirado do open-core (ADR 0004 §2/§5/§6).** A Community passa a distribuir:
+  - **packs por stack básicos** — `generic`, `node` (JS/TS) e `python`. Os 16 packs avançados (laravel, cakephp, spring, django, fastapi, flask, rails, node-monorepo, nextjs, node-vue, go, rust, ruby, php-composer, java-maven, dotnet) saíram de `stack-defs.js` e vivem no overlay Professional, entrando pelo ponto de extensão `.nano/stacks.json`;
+  - **um papel genérico** `developer` no `init`. Os papéis especializados (dev-backend, dev-frontend, integration-qa, reviewer, security) são conteúdo do overlay;
+  - **`doctor` básico** — instalação válida, policies presentes, hooks instalados, comandos configurados, gates aprovados e receipt existente. Maturidade em 5 níveis, histórico (`--save`) e recomendações organizacionais são oferta Professional (o motor segue no core e continua sendo usado pelo `check`).
+
+### Notes
+- Nenhum módulo de `src/core` saiu: o motor de stacks, de papéis e o `doctorScore` completo continuam no core compartilhado. Mudou o **conteúdo distribuído** e a **oferta**, não a arquitetura.
+
 ## [1.5.0] - 2026-07-21
 
 ### Added

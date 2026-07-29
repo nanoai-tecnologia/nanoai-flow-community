@@ -1,24 +1,13 @@
 // Definições de stack — SÓ DADOS. O motor (stacks.js) não conhece nenhum nome daqui.
 // Regras: file (exists), glob (raiz), fileContains {file, pattern}, anyOf, allOf, always.
 // supersedes: ids que esta stack absorve quando ambas casam (mata falso-poliglota).
+//
+// Oferta Community (ADR 0004 §6 / ADR 0005 §8): packs básicos — generic, JS/TS e
+// Python. Os packs avançados (frameworks, demais linguagens, segurança/regulatório)
+// são conteúdo do overlay Professional e entram pelo mesmo formato via
+// `.nano/stacks.json` (ver customStacks em stacks.js). O motor é idêntico nos dois.
 export const STACK_DEFS = [
-  { id: 'laravel', routes: [{ glob: 'routes/*.php', pattern: "Route::(?:get|post|put|patch|delete|any|match|resource)\\s*\\(\\s*['\"]([^'\"]+)" }], priority: 40, supersedes: ['php-composer', 'node'], detect: { anyOf: [{ file: 'artisan' }, { fileContains: { file: 'composer.json', pattern: 'laravel/framework' } }] }, entryPoints: ['artisan', 'public/index.php'], gates: { test: 'php artisan test', lint: 'vendor/bin/pint --test' } },
-  { id: 'cakephp', routes: [{ glob: 'config/routes.php', pattern: "connect\\(\\s*['\"]([^'\"]+)" }], priority: 40, supersedes: ['php-composer', 'node'], detect: { fileContains: { file: 'composer.json', pattern: 'cakephp/cakephp' } }, entryPoints: ['bin/cake.php', 'webroot/index.php'], gates: { test: 'vendor/bin/phpunit' } },
-  { id: 'spring', priority: 40, supersedes: ['java-maven'], detect: { anyOf: [{ fileContains: { file: 'pom.xml', pattern: 'spring-boot' } }, { fileContains: { file: 'build.gradle', pattern: 'org\\.springframework' } }] }, entryPoints: ['pom.xml', 'build.gradle'], gates: { test: 'mvn test' } },
-  { id: 'django', routes: [{ glob: '**/urls.py', pattern: "(?:path|re_path|url)\\(\\s*r?['\"]([^'\"]*)" }], priority: 40, supersedes: ['python'], detect: { anyOf: [{ file: 'manage.py' }, { fileContains: { file: 'requirements.txt', pattern: '^django' } }] }, entryPoints: ['manage.py'], gates: { test: 'python manage.py test' } },
-  { id: 'fastapi', routes: [{ glob: '**/*.py', pattern: "@(?:app|router)\\.(?:get|post|put|patch|delete)\\(\\s*['\"]([^'\"]+)" }], priority: 38, supersedes: ['python'], detect: { anyOf: [{ fileContains: { file: 'requirements.txt', pattern: 'fastapi' } }, { fileContains: { file: 'pyproject.toml', pattern: 'fastapi' } }] }, entryPoints: ['main.py', 'app/main.py'], gates: { test: 'pytest' } },
-  { id: 'flask', routes: [{ glob: '**/*.py', pattern: "@(?:app|bp)\\.route\\(\\s*['\"]([^'\"]+)" }], priority: 36, supersedes: ['python'], detect: { anyOf: [{ fileContains: { file: 'requirements.txt', pattern: '^flask' } }, { fileContains: { file: 'pyproject.toml', pattern: '"flask"' } }] }, entryPoints: ['app.py', 'wsgi.py'], gates: { test: 'pytest' } },
-  { id: 'rails', routes: [{ glob: 'config/routes.rb', pattern: "\\b(?:get|post|put|patch|delete|resources|resource|root)\\s+['\":]([\\w/#_-]+)" }], priority: 40, supersedes: ['ruby'], detect: { fileContains: { file: 'Gemfile', pattern: 'rails' } }, entryPoints: ['config.ru', 'bin/rails'], gates: { test: 'bin/rails test' } },
-  { id: 'node-monorepo', priority: 35, supersedes: ['node', 'node-vue', 'nextjs'], detect: { file: 'pnpm-workspace.yaml' }, entryPoints: ['pnpm-workspace.yaml'], gates: { test: 'pnpm -r test', typecheck: 'pnpm -r typecheck' } },
-  { id: 'nextjs', priority: 32, supersedes: ['node'], detect: { fileContains: { file: 'package.json', pattern: '"next"' } }, entryPoints: ['next.config.js', 'next.config.mjs', 'next.config.ts'], gates: { test: 'npm test', build: 'npm run build' } },
-  { id: 'node-vue', priority: 30, supersedes: ['node'], detect: { fileContains: { file: 'package.json', pattern: '"vue"' } }, entryPoints: ['vite.config.js', 'vite.config.ts'], gates: { test: 'npm test', typecheck: 'vue-tsc --noEmit' } },
   { id: 'node', routes: [{ glob: 'src/**/*.js', pattern: "\\b(?:app|router)\\.(?:get|post|put|patch|delete)\\(\\s*['\"]([^'\"]+)" }, { glob: 'src/**/*.ts', pattern: "\\b(?:app|router)\\.(?:get|post|put|patch|delete)\\(\\s*['\"]([^'\"]+)" }], priority: 20, detect: { file: 'package.json' }, entryPoints: ['package.json'], gates: { test: 'npm test' } },
   { id: 'python', priority: 20, detect: { anyOf: [{ file: 'pyproject.toml' }, { file: 'requirements.txt' }] }, entryPoints: ['pyproject.toml', 'requirements.txt'], gates: { test: 'pytest' } },
-  { id: 'go', priority: 20, detect: { file: 'go.mod' }, entryPoints: ['go.mod', 'main.go'], gates: { test: 'go test ./...', build: 'go build ./...' } },
-  { id: 'rust', priority: 20, detect: { file: 'Cargo.toml' }, entryPoints: ['Cargo.toml', 'src/main.rs'], gates: { test: 'cargo test', build: 'cargo build' } },
-  { id: 'ruby', priority: 18, detect: { file: 'Gemfile' }, entryPoints: ['Gemfile'], gates: { test: 'rake test' } },
-  { id: 'php-composer', priority: 18, detect: { file: 'composer.json' }, entryPoints: ['composer.json', 'index.php'], gates: { test: 'vendor/bin/phpunit' } },
-  { id: 'java-maven', priority: 18, detect: { anyOf: [{ file: 'pom.xml' }, { file: 'build.gradle' }] }, entryPoints: ['pom.xml', 'build.gradle'], gates: { test: 'mvn test' } },
-  { id: 'dotnet', priority: 18, detect: { anyOf: [{ glob: '*.csproj' }, { glob: '*.sln' }] }, entryPoints: ['Program.cs'], gates: { test: 'dotnet test', build: 'dotnet build' } },
   { id: 'generic', priority: -1, detect: { always: true }, entryPoints: [], gates: {} }
 ];

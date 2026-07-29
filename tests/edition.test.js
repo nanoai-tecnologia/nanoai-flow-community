@@ -6,6 +6,8 @@ import path from 'node:path';
 import { detectEdition } from '../src/core/edition.js';
 import { dispatch } from '../src/core/mcp.js';
 import { main } from '../src/cli/main.js';
+import { doctorScore } from '../src/core/doctor.js';
+import { initProject } from '../src/core/init.js';
 
 const communityRoot = () => mkdtempSync(path.join(os.tmpdir(), 'nano-ed-'));
 function proRoot() {
@@ -38,6 +40,22 @@ test('MCP tools/call: Community nega tool Professional', async () => {
   const res = await dispatch(communityRoot(), { method: 'tools/call', params: { name: 'nano_overview', arguments: {} } });
   assert.equal(res.isError, true);
   assert.match(res.content[0].text, /Professional/);
+});
+
+test('doctor: Community entrega o modo básico; Professional entrega maturidade', async () => {
+  const root = communityRoot();
+  await initProject(root, {});
+  const basic = await doctorScore(root, { basic: true });
+  assert.equal(basic.mode, 'basic');
+  assert.equal(basic.total, 6);
+  assert.deepEqual(basic.checks.map((c) => c.name), [
+    'instalação válida', 'policies presentes', 'hooks instalados',
+    'comandos configurados', 'gates aprovados', 'receipt existente'
+  ]);
+  assert.equal(basic.score, undefined, 'score de maturidade é oferta Professional');
+  const full = await doctorScore(root, {});
+  assert.equal(typeof full.score, 'number');
+  assert.equal(typeof full.levelName, 'string');
 });
 
 test('CLI: Community bloqueia comando Professional', async () => {

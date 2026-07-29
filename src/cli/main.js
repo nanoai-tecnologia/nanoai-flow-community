@@ -160,9 +160,15 @@ async function generateCi(root, provider) {
   return print(file);
 }
 
+// Community roda o doctor básico (ADR 0004 §5): maturidade em níveis, histórico
+// (--save) e recomendações organizacionais são oferta Professional.
 async function doctor(root, args = {}) {
   const detected = await detectProject(root);
   if (!detected.hasNano) return print({ node: process.version, project: detected, suggestions: ['Run: nanoctl init --yes'] });
+  if (detectEdition(root) === 'community') {
+    const basic = await doctorScore(root, { basic: true });
+    return print({ node: process.version, project: detected, edition: 'community', ...basic });
+  }
   const score = await doctorScore(root, { checkUpdate: Boolean(args['check-update']) });
   const notice = renderUpdateNotice(score.update);
   if (notice) console.log(notice);

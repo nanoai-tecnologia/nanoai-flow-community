@@ -15,10 +15,10 @@ export const contractsSchemasReadme = '# JSON Schemas\n\nColoque aqui schemas ve
 const agentRole = (role, description, allowed, forbidden, cannot) =>
   `role: ${role}\ndescription: ${description}\nallowed_paths:\n${allowed.map((p) => `  - ${p}`).join('\n')}\nforbidden_paths:\n${forbidden.map((p) => `  - ${p}`).join('\n')}\ncannot:\n${cannot.map((c) => `  - ${c}`).join('\n')}\n`;
 
+// Community instala UM papel genérico (ADR 0004 §2). Papéis especializados
+// (dev-backend, dev-frontend, integration-qa, reviewer, security) são conteúdo
+// do overlay Professional — o motor de escopo (scope.js) segue no core e lê
+// qualquer papel presente em .nano/agents/.
 export const agentRoles = {
-  'dev-backend.yml': agentRole('dev-backend', 'APIs, serviços, regras de negócio e testes backend.', ['apps/api/**', 'packages/**', 'tests/**'], ['apps/web/**', '.nano/ci/**'], ['alterar UI', 'deploy sem issue']),
-  'dev-frontend.yml': agentRole('dev-frontend', 'Telas, componentes, UX e consumo de contratos.', ['apps/web/**', 'packages/ui/**', 'tests/**'], ['apps/api/**', '.nano/ci/**'], ['inventar endpoint', 'alterar banco']),
-  'integration-qa.yml': agentRole('integration-qa', 'Conecta módulos, testa E2E, CI, Docker e staging.', ['tests/**', 'tools/**', 'docker-compose.yml'], ['apps/**'], ['criar feature nova sem issue']),
-  'reviewer.yml': agentRole('reviewer', 'Revisa código, convenções, segurança e aderência ao escopo.', ['**'], ['.nano/permissions.yml'], ['corrigir diretamente', 'fazer merge']),
-  'security.yml': agentRole('security', 'Valida secrets, permissões, dependências e riscos.', ['**'], ['.nano/permissions.yml'], ['aprovar produção sozinho'])
+  'developer.yml': agentRole('developer', 'Desenvolve, testa e valida a mudança de ponta a ponta dentro do fluxo SDD.', ['**'], ['.nano/permissions.yml', '.nano/policies/**'], ['fazer merge em produção', 'enfraquecer guardrails'])
 };
