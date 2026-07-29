@@ -12,54 +12,45 @@ import { emit } from '../src/core/emitters.js';
 import { initProject } from '../src/core/init.js';
 import { watch, watchStatus } from '../src/core/watch.js';
 import { catalogYaml } from '../src/core/catalog-template.js';
+import { installPack } from './pack-fixture.js';
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-ex-'));
 
-test('collectRoutes: laravel com rota multi-linha, dedup e arquivo', async () => {
-  const root = await dir();
-  await writeFile(path.join(root, 'composer.json'), '{"require":{"laravel/framework":"^11"}}');
+test('collectRoutes: rota multi-linha do pack, com dedup e arquivo', async () => {
+  const root = await installPack(await dir());
+  await writeFile(path.join(root, 'deps.json'), '{"acme/web":"^1"}');
   await mkdir(path.join(root, 'routes'), { recursive: true });
-  const php = "Route::get('/clientes', [ClienteController::class, 'index']);\nRoute::post(\n  '/clientes',\n  [ClienteController::class, 'store']\n);\nRoute::get('/clientes', 'dup');\n";
-  await writeFile(path.join(root, 'routes/web.php'), php);
+  const src = "Route::get('/clientes', [ClienteController::class, 'index']);\nRoute::post(\n  '/clientes',\n  [ClienteController::class, 'store']\n);\nRoute::get('/clientes', 'dup');\n";
+  await writeFile(path.join(root, 'routes/web.acme'), src);
   const routes = await collectRoutes(root, await detectStacks(root));
   assert.equal(routes.length, 2);
   assert.ok(routes.every((r) => r.route === '/clientes'));
-  assert.ok(routes[0].file.includes('routes/web.php'));
-});
-
-test('collectRoutes: cakephp connect multi-linha (bug do plano 21 deles)', async () => {
-  const root = await dir();
-  await writeFile(path.join(root, 'composer.json'), '{"require":{"cakephp/cakephp":"^5"}}');
-  await mkdir(path.join(root, 'config'), { recursive: true });
-  await writeFile(path.join(root, 'config/routes.php'), "$routes->connect(\n  '/pedidos',\n  ['controller' => 'Pedidos']\n);\n");
-  const routes = await collectRoutes(root, await detectStacks(root));
-  assert.equal(routes.length, 1);
-  assert.equal(routes[0].route, '/pedidos');
+  assert.ok(routes[0].file.includes('routes/web.acme'));
 });
 
 test('detectStacksDetailed: monorepo com apps de stacks diferentes', async () => {
   const root = await dir();
-  await writeFile(path.join(root, 'pnpm-workspace.yaml'), 'packages:\n  - apps/*\n');
+  await writeFile(path.join(root, 'package.json'), '{"name":"root"}');
   await mkdir(path.join(root, 'apps/api'), { recursive: true });
   await mkdir(path.join(root, 'apps/web'), { recursive: true });
-  await writeFile(path.join(root, 'apps/api/composer.json'), '{"require":{"laravel/framework":"^11"}}');
+  await writeFile(path.join(root, 'apps/api/requirements.txt'), 'fastapi\n');
   await writeFile(path.join(root, 'apps/web/package.json'), '{"dependencies":{"vue":"^3"}}');
   const detailed = await detectStacksDetailed(root);
   const byDir = Object.fromEntries(detailed.map((d) => [d.dir, d.stacks]));
-  assert.ok(byDir['.'].includes('node-monorepo'));
-  assert.ok(byDir['apps/api'].includes('laravel'));
-  assert.ok(byDir['apps/web'].includes('node-vue'));
+  assert.ok(byDir['.'].includes('node'));
+  assert.ok(byDir['apps/api'].includes('python'));
+  assert.ok(byDir['apps/web'].includes('node'));
 });
 
 test('bench: gera BENCH.md com tasks da stack + genéricas e protocolo', async () => {
   const root = await dir();
-  await writeFile(path.join(root, 'composer.json'), '{"require":{"laravel/framework":"^11"}}');
+  await writeFile(path.join(root, 'requirements.txt'), 'flask\n');
   const report = await bench(root);
   assert.ok(report.tasks >= 6);
   const md = await readFile(path.join(root, 'BENCH.md'), 'utf8');
   assert.match(md, /Fase A \(sem contexto\)/);
   assert.match(md, /Delta \(pp\)/);
-  assert.match(md, /php-migration|Alterar banco/);
+  assert.match(md, /py-endpoint|Novo endpoint/);
 });
 
 test('bench: tasksFor filtra por stack', () => {
@@ -106,21 +97,21 @@ test('emitters: windsurf, zed e jetbrains emitidos com ide=all', async () => {
 });
 
 test('catalogYaml: gates da stack sobrescrevem defaults do pm', () => {
-  const laravel = { id: 'laravel', gates: { test: 'php artisan test', lint: 'vendor/bin/pint --test' } };
-  const yaml = catalogYaml('npm', laravel);
-  assert.match(yaml, /command: php artisan test/);
-  assert.match(yaml, /vendor\/bin\/pint/);
-  assert.match(yaml, /stack: laravel/);
+  const pack = { id: 'acme-web', gates: { test: 'acme test', lint: 'acme lint' } };
+  const yaml = catalogYaml('npm', pack);
+  assert.match(yaml, /command: acme test/);
+  assert.match(yaml, /acme lint/);
+  assert.match(yaml, /stack: acme-web/);
   assert.match(yaml, /npm install/);
   assert.doesNotMatch(yaml, /command: npm run test\n/);
 });
 
 test('init injeta gates da stack no commands.yml', async () => {
   const root = await dir();
-  await writeFile(path.join(root, 'composer.json'), '{"require":{"laravel/framework":"^11"}}');
+  await writeFile(path.join(root, 'requirements.txt'), 'flask\n');
   await initProject(root, {});
   const yml = await readFile(path.join(root, '.nano/commands.yml'), 'utf8');
-  assert.match(yml, /php artisan test/);
+  assert.match(yml, /pytest/);
 });
 
 test('watch grava status consumível por watchStatus', async () => {

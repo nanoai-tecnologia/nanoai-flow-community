@@ -4,6 +4,8 @@ import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { detectStacks, primaryStack, stackEntryPoints } from '../src/core/stacks.js';
+import { STACK_DEFS } from '../src/core/stack-defs.js';
+import { installPack } from './pack-fixture.js';
 import { overview } from '../src/core/overview.js';
 import { assess } from '../src/core/assess.js';
 import { onboardingScore, toolCoverage } from '../src/core/onboarding.js';
@@ -15,23 +17,27 @@ import { gitRun } from '../src/core/git.js';
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-an-'));
 
-test('detectStacks: laravel supera php-composer e node (supersedes)', async () => {
-  const root = await dir();
-  await writeFile(path.join(root, 'composer.json'), '{"require":{"laravel/framework":"^11"}}');
+test('detectStacks: pack instalado supera o runtime e o node (supersedes)', async () => {
+  const root = await installPack(await dir());
+  await writeFile(path.join(root, 'deps.json'), '{"acme/web":"^1"}');
   await writeFile(path.join(root, 'package.json'), '{"name":"x"}');
-  await writeFile(path.join(root, 'artisan'), '#!/usr/bin/env php\n');
+  await writeFile(path.join(root, 'acme.config'), 'x\n');
   const ids = (await detectStacks(root)).map((s) => s.id);
-  assert.ok(ids.includes('laravel'));
-  assert.ok(!ids.includes('php-composer'));
+  assert.ok(ids.includes('acme-web'));
+  assert.ok(!ids.includes('acme-runtime'));
   assert.ok(!ids.includes('node'));
 });
 
-test('detectStacks: cakephp não é confundido com laravel', async () => {
-  const root = await dir();
-  await writeFile(path.join(root, 'composer.json'), '{"require":{"cakephp/cakephp":"^5"}}');
+test('detectStacks: packs irmãos não se confundem', async () => {
+  const root = await installPack(await dir());
+  await writeFile(path.join(root, 'deps.json'), '{"acme/api":"^1"}');
   const ids = (await detectStacks(root)).map((s) => s.id);
-  assert.ok(ids.includes('cakephp'));
-  assert.ok(!ids.includes('laravel'));
+  assert.ok(ids.includes('acme-api'));
+  assert.ok(!ids.includes('acme-web'));
+});
+
+test('detectStacks: Community entrega só os packs básicos', async () => {
+  assert.deepEqual(STACK_DEFS.map((s) => s.id).sort(), ['generic', 'node', 'python']);
 });
 
 test('detectStacks: nunca retorna vazio — fallback generic', async () => {
@@ -44,24 +50,24 @@ test('detectStacks: nunca retorna vazio — fallback generic', async () => {
 
 test('detectStacks: poliglota mantém múltiplas stacks', async () => {
   const root = await dir();
-  await writeFile(path.join(root, 'go.mod'), 'module x\n');
+  await writeFile(path.join(root, 'package.json'), '{"name":"x"}');
   await writeFile(path.join(root, 'pyproject.toml'), '[project]\nname="x"\n');
   const ids = (await detectStacks(root)).map((s) => s.id);
-  assert.ok(ids.includes('go'));
+  assert.ok(ids.includes('node'));
   assert.ok(ids.includes('python'));
 });
 
-test('detectStacks: spring/django/fastapi via fileContains', async () => {
-  const spring = await dir();
-  await writeFile(path.join(spring, 'pom.xml'), '<project><artifactId>spring-boot-starter</artifactId></project>');
-  assert.equal((await primaryStack(spring)).id, 'spring');
-  const django = await dir();
-  await writeFile(path.join(django, 'manage.py'), '#django\n');
-  await writeFile(path.join(django, 'requirements.txt'), 'Django==5.0\n');
-  assert.equal((await primaryStack(django)).id, 'django');
-  const fastapi = await dir();
-  await writeFile(path.join(fastapi, 'requirements.txt'), 'fastapi\nuvicorn\n');
-  assert.equal((await primaryStack(fastapi)).id, 'fastapi');
+test('detectStacks: pack casa por fileContains e por file', async () => {
+  const byContent = await installPack(await dir());
+  await writeFile(path.join(byContent, 'deps.json'), '{"acme/web":"^1"}');
+  assert.equal((await primaryStack(byContent)).id, 'acme-web');
+  const byFile = await installPack(await dir());
+  await writeFile(path.join(byFile, 'deps.json'), '{"outra":"^1"}');
+  await writeFile(path.join(byFile, 'acme.config'), 'x\n');
+  assert.equal((await primaryStack(byFile)).id, 'acme-web');
+  const runtime = await installPack(await dir());
+  await writeFile(path.join(runtime, 'deps.json'), '{"outra":"^1"}');
+  assert.equal((await primaryStack(runtime)).id, 'acme-runtime');
 });
 
 test('detectStacks: custom stack via .nano/stacks.json vence por prioridade', async () => {
@@ -74,10 +80,9 @@ test('detectStacks: custom stack via .nano/stacks.json vence por prioridade', as
 
 test('stackEntryPoints só lista arquivos que existem', async () => {
   const root = await dir();
-  await writeFile(path.join(root, 'go.mod'), 'module x\n');
-  await writeFile(path.join(root, 'main.go'), 'package main\n');
+  await writeFile(path.join(root, 'pyproject.toml'), '[project]\nname="x"\n');
   const entries = await stackEntryPoints(root);
-  assert.deepEqual(entries.map((e) => e.file).sort(), ['go.mod', 'main.go']);
+  assert.deepEqual(entries.map((e) => e.file).sort(), ['pyproject.toml']);
 });
 
 test('overview gera OVERVIEW.md com resumo, tree e stamp', async () => {

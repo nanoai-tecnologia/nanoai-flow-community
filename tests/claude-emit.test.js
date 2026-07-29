@@ -13,7 +13,7 @@ async function monorepo() {
   await seedModel(root);
   await writeFile(path.join(root, 'package.json'), '{"name":"root"}');
   await mkdir(path.join(root, 'api'), { recursive: true });
-  await writeFile(path.join(root, 'api', 'composer.json'), '{"require":{"laravel/framework":"^11"}}');
+  await writeFile(path.join(root, 'api', 'requirements.txt'), 'flask\n');
   return root;
 }
 

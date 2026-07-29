@@ -1,0 +1,10 @@
+role: developer
+description: Desenvolve, testa e valida a mudança de ponta a ponta dentro do fluxo SDD.
+allowed_paths:
+  - '**'
+forbidden_paths:
+  - .nano/permissions.yml
+  - .nano/policies/**
+cannot:
+  - fazer merge em produção
+  - enfraquecer guardrails
