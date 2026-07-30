@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { listFiles } from '../src/core/fs.js';
+
+// The Community edition sends telemetry nowhere. Until now that was a fact
+// about the code — there was no collector — which does not stop someone from
+// adding one tomorrow without noticing the consequence. This test makes the
+// promise verifiable.
+//
+// The list below is a network-egress BUDGET: every entry needs a reason that is
+// not telemetry. Any new file touching the network fails until it is justified
+// here, and justifying it means explaining why it is not collection.
+const BUDGET = {
+  'src/core/remote-adapters.js': 'change request no SCM escolhido pelo projeto; oferta Professional, e o destino e o SCM do cliente',
+  'src/core/runtime.js': 'servidor HTTP local: escuta em 127.0.0.1, nao envia',
+  'src/core/kernel-update.js': 'consulta a versao publicada no registry; opt-in por --check-update, e o dado que sai e o nome do pacote',
+  'src/core/git.js': 'executa o git do projeto; fetch/push vao para o remote que o projeto ja tem configurado',
+};
+
+// Network primitives in Node. `node:http` counts because serving also deserves
+// watching — the runtime may only listen on loopback.
+const NETWORK = /\bfetch\s*\(|from\s+'node:(https?|net|tls|dgram|dns)'|require\('(https?|net|tls|dgram|dns)'\)/;
+// Egress through a child process escapes the check above. Package managers and
+// git are on the list: `npm view` and `git push` reach the network just as well
+// as a fetch, and that is how kernel-update.js slipped past the first version of
+// this test. The catalog runner does not match here because it builds the
+// command from data, with no literal binary — what protects it is assertRunnable.
+const NETWORK_VIA_PROCESS = /spawn\w*\(\s*['"`](curl|wget|nc|ssh|scp|npm|npx|yarn|pnpm|git)\b/;
+
+const root = path.resolve(import.meta.dirname, '..');
+const relative = (file) => path.relative(root, file).split(path.sep).join('/');
+
+async function sourceFiles() {
+  const files = await listFiles(path.join(root, 'src'));
+  return files.filter((file) => file.endsWith('.js'));
+}
+
+async function filesTouchingNetwork() {
+  const found = [];
+  for (const file of await sourceFiles()) {
+    const text = await readFile(file, 'utf8');
+    if (NETWORK.test(text) || NETWORK_VIA_PROCESS.test(text)) found.push(relative(file));
+  }
+  return found;
+}
+
+test('nenhum módulo novo do core ganha saída de rede sem justificativa', async () => {
+  const unjustified = (await filesTouchingNetwork()).filter((rel) => !(rel in BUDGET));
+  assert.deepEqual(unjustified, [], `saída de rede sem justificativa no orçamento: ${unjustified.join(', ')}`);
+});
+
+test('o orçamento não guarda entradas mortas', async () => {
+  const found = new Set(await filesTouchingNetwork());
+  const stale = Object.keys(BUDGET).filter((rel) => !found.has(rel));
+  assert.deepEqual(stale, [], `entradas do orçamento que não tocam mais rede: ${stale.join(', ')}`);
+});
+
+test('o runtime HTTP só escuta em loopback', async () => {
+  const text = await readFile(path.join(root, 'src', 'core', 'runtime.js'), 'utf8');
+  assert.match(text, /listen\([^)]*'127\.0\.0\.1'/, 'runtime precisa fixar 127.0.0.1');
+  assert.doesNotMatch(text, /listen\([^)]*'0\.0\.0\.0'/, 'runtime não pode escutar em todas as interfaces');
+});
+
+test('o core não carrega coletor, telemetria nem endpoint de ingestão', async () => {
+  const suspicious = [];
+  for (const file of await sourceFiles()) {
+    const text = await readFile(file, 'utf8');
+    // Names that give collection away. The real collector lives in the
+    // Intelligence MCP, which is a Professional app and is imported by nothing
+    // here.
+    if (/\b(submitStatistics|sendTelemetry|nanoai_flow\.submit|ingestEndpoint|telemetryUrl)\b/.test(text)) {
+      suspicious.push(relative(file));
+    }
+  }
+  assert.deepEqual(suspicious, [], `símbolo de coleta no core Community: ${suspicious.join(', ')}`);
+});
