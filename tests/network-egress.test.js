@@ -4,73 +4,75 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { listFiles } from '../src/core/fs.js';
 
-// A Community nao envia metrica para lugar nenhum. Ate aqui isso era um fato
-// sobre o codigo — nao havia coletor —, o que nao impede alguem adicionar um
-// amanha sem perceber a consequencia. Este teste torna a promessa verificavel.
+// The Community edition sends telemetry nowhere. Until now that was a fact
+// about the code — there was no collector — which does not stop someone from
+// adding one tomorrow without noticing the consequence. This test makes the
+// promise verifiable.
 //
-// A lista abaixo e um ORCAMENTO de saida de rede: cada entrada precisa de um
-// motivo que nao seja telemetria. Qualquer arquivo novo que toque rede reprova
-// ate ser justificado aqui, e justificar exige explicar por que nao e coleta.
-const ORCAMENTO = {
+// The list below is a network-egress BUDGET: every entry needs a reason that is
+// not telemetry. Any new file touching the network fails until it is justified
+// here, and justifying it means explaining why it is not collection.
+const BUDGET = {
   'src/core/remote-adapters.js': 'change request no SCM escolhido pelo projeto; oferta Professional, e o destino e o SCM do cliente',
   'src/core/runtime.js': 'servidor HTTP local: escuta em 127.0.0.1, nao envia',
   'src/core/kernel-update.js': 'consulta a versao publicada no registry; opt-in por --check-update, e o dado que sai e o nome do pacote',
   'src/core/git.js': 'executa o git do projeto; fetch/push vao para o remote que o projeto ja tem configurado',
 };
 
-// Primitivas de rede em Node. `node:http` entra porque servir tambem exige
-// vigilancia — o runtime so pode escutar em loopback.
-const REDE = /\bfetch\s*\(|from\s+'node:(https?|net|tls|dgram|dns)'|require\('(https?|net|tls|dgram|dns)'\)/;
-// Saida por processo filho escapa da checagem acima. Gerenciador de pacote e
-// git entram na lista: `npm view` e `git push` alcancam a rede tao bem quanto
-// um fetch, e foi assim que kernel-update.js passou despercebido na primeira
-// versao deste teste. O runner do catalogo nao cai aqui porque monta o comando
-// a partir de dado, sem binario literal — quem o protege e o assertRunnable.
-const REDE_POR_PROCESSO = /spawn\w*\(\s*['"`](curl|wget|nc|ssh|scp|npm|npx|yarn|pnpm|git)\b/;
+// Network primitives in Node. `node:http` counts because serving also deserves
+// watching — the runtime may only listen on loopback.
+const NETWORK = /\bfetch\s*\(|from\s+'node:(https?|net|tls|dgram|dns)'|require\('(https?|net|tls|dgram|dns)'\)/;
+// Egress through a child process escapes the check above. Package managers and
+// git are on the list: `npm view` and `git push` reach the network just as well
+// as a fetch, and that is how kernel-update.js slipped past the first version of
+// this test. The catalog runner does not match here because it builds the
+// command from data, with no literal binary — what protects it is assertRunnable.
+const NETWORK_VIA_PROCESS = /spawn\w*\(\s*['"`](curl|wget|nc|ssh|scp|npm|npx|yarn|pnpm|git)\b/;
 
-const raiz = path.resolve(import.meta.dirname, '..');
-const relativo = (file) => path.relative(raiz, file).split(path.sep).join('/');
+const root = path.resolve(import.meta.dirname, '..');
+const relative = (file) => path.relative(root, file).split(path.sep).join('/');
 
-async function arquivosDeCodigo() {
-  const files = await listFiles(path.join(raiz, 'src'));
+async function sourceFiles() {
+  const files = await listFiles(path.join(root, 'src'));
   return files.filter((file) => file.endsWith('.js'));
 }
 
-test('nenhum modulo novo do core ganha saida de rede sem justificativa', async () => {
-  const encontrados = [];
-  for (const file of await arquivosDeCodigo()) {
-    const texto = await readFile(file, 'utf8');
-    if (REDE.test(texto) || REDE_POR_PROCESSO.test(texto)) encontrados.push(relativo(file));
+async function filesTouchingNetwork() {
+  const found = [];
+  for (const file of await sourceFiles()) {
+    const text = await readFile(file, 'utf8');
+    if (NETWORK.test(text) || NETWORK_VIA_PROCESS.test(text)) found.push(relative(file));
   }
-  const naoJustificados = encontrados.filter((rel) => !(rel in ORCAMENTO));
-  assert.deepEqual(naoJustificados, [], `saida de rede sem justificativa no orcamento: ${naoJustificados.join(', ')}`);
+  return found;
+}
+
+test('nenhum módulo novo do core ganha saída de rede sem justificativa', async () => {
+  const unjustified = (await filesTouchingNetwork()).filter((rel) => !(rel in BUDGET));
+  assert.deepEqual(unjustified, [], `saída de rede sem justificativa no orçamento: ${unjustified.join(', ')}`);
 });
 
-test('o orcamento nao guarda entradas mortas', async () => {
-  const encontrados = new Set();
-  for (const file of await arquivosDeCodigo()) {
-    const texto = await readFile(file, 'utf8');
-    if (REDE.test(texto) || REDE_POR_PROCESSO.test(texto)) encontrados.add(relativo(file));
-  }
-  const obsoletas = Object.keys(ORCAMENTO).filter((rel) => !encontrados.has(rel));
-  assert.deepEqual(obsoletas, [], `entradas do orcamento que nao tocam mais rede: ${obsoletas.join(', ')}`);
+test('o orçamento não guarda entradas mortas', async () => {
+  const found = new Set(await filesTouchingNetwork());
+  const stale = Object.keys(BUDGET).filter((rel) => !found.has(rel));
+  assert.deepEqual(stale, [], `entradas do orçamento que não tocam mais rede: ${stale.join(', ')}`);
 });
 
-test('o runtime HTTP so escuta em loopback', async () => {
-  const texto = await readFile(path.join(raiz, 'src', 'core', 'runtime.js'), 'utf8');
-  assert.match(texto, /listen\([^)]*'127\.0\.0\.1'/, 'runtime precisa fixar 127.0.0.1');
-  assert.doesNotMatch(texto, /listen\([^)]*'0\.0\.0\.0'/, 'runtime nao pode escutar em todas as interfaces');
+test('o runtime HTTP só escuta em loopback', async () => {
+  const text = await readFile(path.join(root, 'src', 'core', 'runtime.js'), 'utf8');
+  assert.match(text, /listen\([^)]*'127\.0\.0\.1'/, 'runtime precisa fixar 127.0.0.1');
+  assert.doesNotMatch(text, /listen\([^)]*'0\.0\.0\.0'/, 'runtime não pode escutar em todas as interfaces');
 });
 
-test('o core nao carrega coletor, telemetria nem endpoint de ingestao', async () => {
-  const suspeitos = [];
-  for (const file of await arquivosDeCodigo()) {
-    const texto = await readFile(file, 'utf8');
-    // Nomes que denunciam coleta. O coletor de verdade vive no Intelligence MCP,
-    // que e app Professional e nao e importado por nada daqui.
-    if (/\b(submitStatistics|sendTelemetry|nanoai_flow\.submit|ingestEndpoint|telemetryUrl)\b/.test(texto)) {
-      suspeitos.push(relativo(file));
+test('o core não carrega coletor, telemetria nem endpoint de ingestão', async () => {
+  const suspicious = [];
+  for (const file of await sourceFiles()) {
+    const text = await readFile(file, 'utf8');
+    // Names that give collection away. The real collector lives in the
+    // Intelligence MCP, which is a Professional app and is imported by nothing
+    // here.
+    if (/\b(submitStatistics|sendTelemetry|nanoai_flow\.submit|ingestEndpoint|telemetryUrl)\b/.test(text)) {
+      suspicious.push(relative(file));
     }
   }
-  assert.deepEqual(suspeitos, [], `simbolo de coleta no core Community: ${suspeitos.join(', ')}`);
+  assert.deepEqual(suspicious, [], `símbolo de coleta no core Community: ${suspicious.join(', ')}`);
 });
