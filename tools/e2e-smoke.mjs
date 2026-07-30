@@ -1,4 +1,5 @@
-// E2E smoke: kernel instancia um projeto do zero e precisa atingir doctor 100/100.
+// E2E smoke: the kernel instantiates a project from scratch and must reach
+// doctor 100/100.
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
