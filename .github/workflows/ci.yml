@@ -38,5 +38,7 @@ jobs:
       - name: Gate de idioma
         run: npm run language-gate
 
-      - name: Package smoke
-        run: npm pack --dry-run
+      # Substitui o `npm pack --dry-run` solto: aquele so provava que o pack nao
+      # quebra. Este afirma o que vai no tarball e que o publish sairia publico.
+      - name: Gate de pacote
+        run: npm run package-gate
