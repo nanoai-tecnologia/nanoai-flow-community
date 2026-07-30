@@ -14,6 +14,7 @@ Este projeto usa **Nano Flow**. O contrato operacional vive em `.nano/` e as fer
 6. **Merge/deploy em produção é humano.** Agentes abrem, revisam e corrigem PRs, mas não mergeiam produção.
 7. **Trabalho paralelo exige coordenação umbrella.** Use uma issue, branch, worktree e responsabilidade por executor. Worktree separa checkout, índice e HEAD; não isola refs Git, portas, bancos, containers, filas ou credenciais.
 8. **Integrações pertencem ao projeto.** SCM, CI, hosts e observabilidade usam defaults locais/portáteis ou adapters explicitamente escolhidos; nunca presuma fornecedor.
+9. **Código em en-US; saída ao usuário em pt-BR.** Identificadores, comentários, colunas de view e flags de CLI em inglês. Mensagens de erro, saída de CLI, nomes de teste e conteúdo de template escrito no projeto de quem usa ficam em português. Ao traduzir comentário existente, troque o bloco inteiro — linha a linha produz texto meio em cada idioma.
 
 ## Fluxo padrão (SDD)
 
