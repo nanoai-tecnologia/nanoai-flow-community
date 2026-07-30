@@ -4,8 +4,26 @@
   "description": "Deterministic, zero-token, provider-neutral kernel for AI-First engineering.",
   "type": "module",
   "license": "Apache-2.0",
+  "homepage": "https://github.com/nanoai-tecnologia/nanoai-flow-community#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nanoai-tecnologia/nanoai-flow-community.git"
+  },
+  "bugs": {
+    "url": "https://github.com/nanoai-tecnologia/nanoai-flow-community/issues"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "spec-driven-development",
+    "sdd",
+    "mcp",
+    "governance",
+    "code-quality",
+    "cli"
+  ],
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com"
+    "access": "public"
   },
   "bin": {
     "nanoctl": "./bin/nanoctl.js",
@@ -18,7 +36,8 @@
     "validate": "npm test && node ./bin/nanoctl.js check --skip-project-commands && npm pack --dry-run",
     "runtime": "node ./bin/nanoctl.js runtime start",
     "mcp": "node ./bin/nanoctl.js mcp",
-    "language-gate": "node ./tools/language-gate.mjs"
+    "language-gate": "node ./tools/language-gate.mjs",
+    "package-gate": "node ./tools/package-gate.mjs"
   },
   "engines": {
     "node": ">=20.0.0"
