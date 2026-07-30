@@ -72,6 +72,30 @@ test('arquivo novo ainda nao commitado continua sendo varrido', async () => {
   assert.ok(files.includes('app/New.php'));
 });
 
+// The real Laravel shape, and the one #137 reports: the ignore lives INSIDE the
+// generated directory, with `*` and an exception for itself. Two things a rule
+// at the root never exercises — the pattern only means anything relative to the
+// file declaring it, and the directory still holds a tracked file (that very
+// .gitignore), so pruning empty subtrees does not remove it.
+test('gitignore aninhado com "*" mantem o diretorio e exclui o conteudo gerado', async () => {
+  const root = await dir();
+  await write(root, '.gitignore', '/vendor\n/node_modules\n');
+  await write(root, 'app/Service.php', '<?php class Service {}\n');
+  await write(root, 'storage/framework/views/.gitignore', '*\n!.gitignore\n');
+  await write(root, 'storage/framework/views/7131ba576cbb12d4f76531f326ab8658.php', '<?php $k = "aGVsbG8gd29ybGQgdGhpcyBpcyBoaWdoIGVudHJvcHk=";\n'); // nano:allow-secret
+  for (const args of [['init', '-q'], ['add', '-A'], ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'init']]) {
+    await gitRun(root, args);
+  }
+
+  const files = (await listFiles(root)).map((file) => path.relative(root, file).split(path.sep).join('/'));
+  assert.ok(files.includes('app/Service.php'));
+  assert.ok(files.includes('storage/framework/views/.gitignore'), 'o .gitignore versionado continua visível');
+  assert.ok(!files.some((file) => file.endsWith('.php') && file.startsWith('storage/')), `blade compilada fora: ${files.join(', ')}`);
+
+  const scan = await secretScan(root);
+  assert.equal(scan.status, 'passed', 'o high-entropy da #137');
+});
+
 test('a arvore do overview omite o que o projeto ignora', async () => {
   const root = await laravelProject();
   const lines = (await buildOverview(root)).tree;
