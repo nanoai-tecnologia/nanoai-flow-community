@@ -147,9 +147,9 @@ async function tally(root) {
   return { byLevel, missing, checks, passed, total: checks.length };
 }
 
-// Doctor básico (oferta Community, ADR 0004 §5): confirma que a instalação está
-// de pé. Maturidade em 5 níveis, histórico e recomendações organizacionais são
-// oferta Professional — o motor acima continua no core compartilhado.
+// Basic doctor (Community offering, ADR 0004 §5): confirms the install is
+// standing. Five-level maturity, history and organizational recommendations are
+// a Professional offering — the engine above stays in the shared core.
 function basicItems(root) {
   return [
     item('instalação válida', 'válido', () => nonEmpty(root, '.nano/project.yml')),
@@ -188,7 +188,8 @@ export async function doctorScore(root, options = {}) {
   if (options.basic) return doctorBasic(root);
   const { byLevel, missing, checks, passed, total } = await tally(root);
   const level = maturityLevel(byLevel);
-  // update fica fora de checks/score: versão nova é informação, não desconformidade.
+  // update stays out of checks/score: a new version is information, not a
+  // nonconformity.
   const update = await checkKernelUpdate(root, options);
   return { score: Math.round((passed / total) * 100), level, levelName: LEVEL_NAMES[level], passed, total, missing, checks, ...(update ? { update } : {}) };
 }

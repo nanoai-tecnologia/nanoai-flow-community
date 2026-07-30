@@ -4,8 +4,9 @@ function scalar(value) {
   if (trimmed === 'false') return false;
   if (trimmed === 'null') return null;
   if (/^-?\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed);
-  // Só desaspa quando início E fim são a MESMA aspa (valor totalmente citado).
-  // Não remover aspas soltas — quebraria comandos como: node -e "..." (aspas internas).
+  // Only unquote when start AND end are the SAME quote (a fully quoted value).
+  // Do not strip loose quotes — it would break commands like: node -e "..."
+  // (inner quotes).
   if (trimmed.length >= 2 && ((trimmed.startsWith("'") && trimmed.endsWith("'")) || (trimmed.startsWith('"') && trimmed.endsWith('"')))) {
     return trimmed.slice(1, -1);
   }

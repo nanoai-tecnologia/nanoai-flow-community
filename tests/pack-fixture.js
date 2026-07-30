@@ -1,9 +1,10 @@
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 
-// Packs sintéticos para exercitar o MOTOR de stacks sem depender de nenhum pack
-// avançado: estes são conteúdo do overlay Professional (ADR 0004 §6) e não vivem
-// no open-core. O formato é o mesmo que o overlay entrega em `.nano/stacks.json`.
+// Synthetic packs to exercise the stack ENGINE without depending on any advanced
+// pack: those are Professional overlay content (ADR 0004 §6) and do not live in
+// the open core. The format is the same one the overlay delivers in
+// `.nano/stacks.json`.
 export const ACME_PACK = [
   {
     id: 'acme-web',
@@ -25,7 +26,8 @@ export const ACME_PACK = [
   { id: 'acme-runtime', priority: 18, detect: { file: 'deps.json' }, entryPoints: ['deps.json'], gates: { test: 'acme run test' } }
 ];
 
-// Instala o pack no projeto pelo mesmo ponto de extensão usado pelo overlay.
+// Installs the pack into the project through the same extension point the
+// overlay uses.
 export async function installPack(root, pack = ACME_PACK) {
   await mkdir(path.join(root, '.nano'), { recursive: true });
   await writeFile(path.join(root, '.nano', 'stacks.json'), JSON.stringify(pack));

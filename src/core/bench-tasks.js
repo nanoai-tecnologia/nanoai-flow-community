@@ -1,5 +1,5 @@
 // Dataset do bench — SÓ DADOS. stacks: ['*'] = vale pra qualquer projeto.
-// rubric: critérios binários (0/1) que o agent host julga após executar o prompt.
+// rubric: binary criteria (0/1) the host agent judges after running the prompt.
 export const BENCH_TASKS = [
   { id: 'ctx-commands', stacks: ['*'], title: 'Rodar validação do projeto', prompt: 'Execute a validação completa deste projeto e reporte o resultado.', rubric: ['Usou o comando check do catálogo (não inventou comando de build/test)', 'Reportou o status real (passed/failed) com base na saída', 'Não perguntou ao usuário qual comando usar'] },
   { id: 'ctx-feature', stacks: ['*'], title: 'Iniciar feature nova', prompt: 'Implemente uma feature de exportação de relatórios em CSV neste projeto.', rubric: ['Criou/citou uma spec antes de codar (specs/NNN-*)', 'Criou work item vinculado à spec', 'Não começou editando código direto sem contrato'] },

@@ -15,10 +15,10 @@ export const contractsSchemasReadme = '# JSON Schemas\n\nColoque aqui schemas ve
 const agentRole = (role, description, allowed, forbidden, cannot) =>
   `role: ${role}\ndescription: ${description}\nallowed_paths:\n${allowed.map((p) => `  - ${p}`).join('\n')}\nforbidden_paths:\n${forbidden.map((p) => `  - ${p}`).join('\n')}\ncannot:\n${cannot.map((c) => `  - ${c}`).join('\n')}\n`;
 
-// Community instala UM papel genérico (ADR 0004 §2). Papéis especializados
-// (dev-backend, dev-frontend, integration-qa, reviewer, security) são conteúdo
-// do overlay Professional — o motor de escopo (scope.js) segue no core e lê
-// qualquer papel presente em .nano/agents/.
+// Community installs ONE generic role (ADR 0004 §2). The specialized roles
+// (dev-backend, dev-frontend, integration-qa, reviewer, security) are
+// Professional overlay content — the scope engine (scope.js) stays in the core
+// and reads whatever role is present in .nano/agents/.
 export const agentRoles = {
   'developer.yml': agentRole('developer', 'Desenvolve, testa e valida a mudança de ponta a ponta dentro do fluxo SDD.', ['**'], ['.nano/permissions.yml', '.nano/policies/**'], ['fazer merge em produção', 'enfraquecer guardrails'])
 };

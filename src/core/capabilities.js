@@ -1,7 +1,7 @@
-// Fonte única das capabilities do kernel.
-// Regra arquitetura-mcp-core: CLI e MCP são cascas finas sobre o core e toda
-// capability aparece nas duas superfícies. O help do CLI e o teste de paridade
-// derivam daqui — capability nova sem as duas pontas quebra o build.
+// Single source of truth for the kernel capabilities.
+// Rule architecture-mcp-core: CLI and MCP are thin shells over the core, and
+// every capability shows up on both surfaces. The CLI help and the parity test
+// derive from here — a new capability missing either end breaks the build.
 
 export const CAPABILITIES = [
   { name: 'init', cli: 'init', mcp: ['nano_init'], help: 'init [--yes] [--dry-run] [--scm ...] [--ci ...]' },
@@ -39,10 +39,11 @@ export const CAPABILITIES = [
   { name: 'decision', cli: 'decision add', mcp: ['nano_add_decision'], help: 'decision add <texto>' }
 ];
 
-// Edição comercial por capability (open-core). Ver docs/community-professional-audit/03.
-// SHARED_CORE = base usada por ambas as edições; COMMUNITY = gratuito.
-// O diferencial PROFESSIONAL vive no overlay privado e nos apps apartados
-// (nanoai-flow-mcp, nanoai-flow-metabase), não neste array.
+// Commercial edition per capability (open core). See
+// docs/community-professional-audit/03. SHARED_CORE = base used by both
+// editions; COMMUNITY = free. The PROFESSIONAL differentiator lives in the
+// private overlay and in the separate apps (nanoai-flow-mcp,
+// nanoai-flow-metabase), not in this array.
 export const CAPABILITY_EDITIONS = {
   init: 'SHARED_CORE', detect: 'SHARED_CORE', doctor: 'COMMUNITY', trace: 'SHARED_CORE',
   start: 'COMMUNITY', accept: 'COMMUNITY', overview: 'COMMUNITY', assess: 'COMMUNITY',
@@ -62,25 +63,27 @@ export function capabilityEdition(name) {
   return CAPABILITY_EDITIONS[name] ?? 'UNDECIDED';
 }
 
-// OFERTA comercial (o que cada produto documenta/emite/apresenta), distinta de
-// edition (onde o motor vive). Ver docs/adr/0004. Regra: Community demonstra o
-// método básico local; Professional é governança/inteligência/escala de squad.
-// Vários itens seguem SHARED_CORE no motor (acoplados ao check), mas só são
-// OFERTADOS no Professional — não são emitidos nem documentados na Community.
+// Commercial OFFERING (what each product documents/emits/presents), distinct
+// from edition (where the engine lives). See docs/adr/0004. Rule: Community
+// demonstrates the basic local method; Professional is squad
+// governance/intelligence/scale. Several items stay SHARED_CORE in the engine
+// (coupled to the check) but are only OFFERED in Professional — they are
+// neither emitted nor documented in Community.
 export const OFFERINGS = ['COMMUNITY', 'PROFESSIONAL'];
 
 export const CAPABILITY_OFFERING = {
-  // Community: fluxo mínimo local + infraestrutura necessária ao check.
+  // Community: minimal local flow + the infrastructure the check needs.
   init: 'COMMUNITY', detect: 'COMMUNITY', emit: 'COMMUNITY', sync: 'COMMUNITY',
   start: 'COMMUNITY', check: 'COMMUNITY', accept: 'COMMUNITY', receipt: 'COMMUNITY',
   hooks: 'COMMUNITY', doctor: 'COMMUNITY', commands: 'COMMUNITY',
-  // Professional: análise avançada, governança em escala, inteligência.
+  // Professional: advanced analysis, governance at scale, intelligence.
   overview: 'PROFESSIONAL', assess: 'PROFESSIONAL', onboarding: 'PROFESSIONAL',
   'onboarding-score': 'PROFESSIONAL', bench: 'PROFESSIONAL', trace: 'PROFESSIONAL',
   scope: 'PROFESSIONAL', observability: 'PROFESSIONAL', integrations: 'PROFESSIONAL',
   'change-request': 'PROFESSIONAL', override: 'PROFESSIONAL',
-  // SDD/artefatos e infra de adoção: reservados ao Professional na oferta inicial
-  // (motor permanece disponível; ver ADR 0004 — spec/adr sao candidatos a Community).
+  // SDD/artifacts and adoption infrastructure: reserved to Professional in the
+  // initial offering (the engine stays available; see ADR 0004 — spec/adr are
+  // Community candidates).
   spec: 'PROFESSIONAL', adr: 'PROFESSIONAL', 'work-item': 'PROFESSIONAL',
   milestone: 'PROFESSIONAL', brief: 'PROFESSIONAL', decision: 'PROFESSIONAL',
   worktree: 'PROFESSIONAL', scaffold: 'PROFESSIONAL', baseline: 'PROFESSIONAL',
@@ -91,28 +94,29 @@ export function capabilityOffering(name) {
   return CAPABILITY_OFFERING[name] ?? 'PROFESSIONAL';
 }
 
-// Oferta a partir do 1º token da CLI (ex.: 'overview', 'change-request', 'stacks').
-// Desconhecido/transporte (mcp, runtime, help) → COMMUNITY (sempre liberado).
+// Offering from the first CLI token (e.g. 'overview', 'change-request',
+// 'stacks'). Unknown/transport (mcp, runtime, help) → COMMUNITY (always open).
 export function offeringForCli(cmd) {
   const cap = CAPABILITIES.find((c) => c.cli.split(/[\s|]+/).filter(Boolean).includes(cmd));
   return cap ? capabilityOffering(cap.name) : 'COMMUNITY';
 }
 
-// Oferta a partir do nome da tool MCP. File-ops (MCP_ONLY) são core → COMMUNITY.
+// Offering from the MCP tool name. File-ops (MCP_ONLY) are core → COMMUNITY.
 export function offeringForTool(toolName) {
   if (MCP_ONLY_TOOLS.includes(toolName)) return 'COMMUNITY';
   const cap = CAPABILITIES.find((c) => c.mcp.includes(toolName));
   return cap ? capabilityOffering(cap.name) : 'COMMUNITY';
 }
 
-// Exceção declarada: operações de arquivo existem só no MCP porque servem ao
-// agent dentro do sandbox do projeto. No CLI o humano já tem o shell.
+// Declared exception: file operations exist only in the MCP because they serve
+// the agent inside the project sandbox. On the CLI the human already has a shell.
 export const MCP_ONLY_TOOLS = ['nano_read_file', 'nano_write_file', 'nano_list_files'];
 
-// Exceção declarada: transporte não é capability — é como o kernel é servido.
+// Declared exception: transport is not a capability — it is how the kernel is
+// served.
 export const TRANSPORT_ONLY = ['runtime start', 'mcp', 'help'];
 
-// Nota que aponta os comandos Professional (só na oferta Community).
+// Note pointing at the Professional commands (Community offering only).
 function professionalNote() {
   const roots = CAPABILITIES.filter((c) => capabilityOffering(c.name) === 'PROFESSIONAL')
     .map((c) => c.cli.split(/[\s|]+/).filter(Boolean)[0]);

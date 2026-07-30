@@ -1,5 +1,5 @@
-// Gera .nano/commands.yml: defaults por package manager + overrides dos gates
-// da stack detectada (stack-defs). Detecção alimenta o catálogo.
+// Generates .nano/commands.yml: package-manager defaults + gate overrides from
+// the detected stack (stack-defs). Detection feeds the catalog.
 
 function runPrefix(pm) {
   return pm === 'npm' ? 'npm run' : pm === 'yarn' ? 'yarn' : pm === 'bun' ? 'bun run' : 'pnpm';

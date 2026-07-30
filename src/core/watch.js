@@ -38,8 +38,8 @@ function debounce(fn, ms) {
 }
 
 export async function watch(root, onEvent, options = {}) {
-  // O primeiro gate termina antes de o watcher ser aberto. Isso evita que a
-  // própria preparação/validação inicial seja interpretada como edição nova.
+  // The first gate finishes before the watcher is opened. That stops the
+  // initial preparation/validation from being read as a new edit.
   await runGates(root, onEvent);
   const trigger = debounce(() => runGates(root, onEvent).catch((e) => onEvent({ error: e.message })), options.debounceMs ?? 300);
   const watcher = fsWatch(root, { recursive: true }, (_event, filename) => {
