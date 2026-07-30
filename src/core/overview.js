@@ -4,7 +4,7 @@ import { writeText, exists, readText } from './fs.js';
 import { detectStacks, detectStacksDetailed, stackEntryPoints } from './stacks.js';
 import { listCommands } from './commands.js';
 import { listSpecs } from './specs.js';
-import { gitRun } from './git.js';
+import { gitRun, isIgnored } from './git.js';
 import { renderProtocol } from './protocol.js';
 import { collectRoutes, renderRoutes } from './routes.js';
 import { trend } from './history.js';
@@ -13,8 +13,17 @@ import { projectLang, t } from './lang.js';
 const SKIP = new Set(['.git', 'node_modules', 'dist', '.worktrees', 'vendor', '__pycache__']);
 const FILE_CAP = 12;
 
-async function treeLines(root, dir, depth, prefix, out) {
+// The tree describes the project to whoever is reading it. A build cache in
+// there is not a description, it is noise the reader has to filter out — so the
+// same rule applies here as in the walk: what the project ignores, we omit.
+async function visibleEntries(root, dir) {
   const entries = (await fs.readdir(dir, { withFileTypes: true })).filter((e) => !SKIP.has(e.name));
+  const verdicts = await Promise.all(entries.map((e) => isIgnored(root, path.join(dir, e.name))));
+  return entries.filter((_, index) => !verdicts[index]);
+}
+
+async function treeLines(root, dir, depth, prefix, out) {
+  const entries = await visibleEntries(root, dir);
   const dirs = entries.filter((e) => e.isDirectory());
   const files = entries.filter((e) => e.isFile());
   for (const file of files.slice(0, FILE_CAP)) out.push(`${prefix}${file.name}`);

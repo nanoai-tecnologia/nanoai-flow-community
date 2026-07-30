@@ -3,6 +3,7 @@ import { watch as fsWatch } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { runCheck } from './checks.js';
 import { readText, writeText, exists } from './fs.js';
+import { isIgnored } from './git.js';
 
 const STATUS_FILE = (root) => path.join(root, '.nano', 'watch-status.json');
 const STALE_MS = 120000;
@@ -42,8 +43,16 @@ export async function watch(root, onEvent, options = {}) {
   // initial preparation/validation from being read as a new edit.
   await runGates(root, onEvent);
   const trigger = debounce(() => runGates(root, onEvent).catch((e) => onEvent({ error: e.message })), options.debounceMs ?? 300);
+  // The name list is only a cheap pre-filter. What actually stops the loop from
+  // storming is asking git: a framework that regenerates a compiled-view cache
+  // on every request would otherwise re-run the whole gate suite each time it
+  // writes, and none of those writes is code anyone edited.
+  //
+  // Asked per event instead of from a snapshot, because a file created after
+  // the watcher started still has to trigger.
   const watcher = fsWatch(root, { recursive: true }, (_event, filename) => {
-    if (filename && !filename.split(path.sep).some(shouldIgnore)) trigger();
+    if (!filename || filename.split(path.sep).some(shouldIgnore)) return;
+    isIgnored(root, filename).then((ignored) => { if (!ignored) trigger(); }).catch(() => trigger());
   });
   return watcher;
 }
