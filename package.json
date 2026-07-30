@@ -17,7 +17,8 @@
     "test": "node tools/test-suite.mjs",
     "validate": "npm test && node ./bin/nanoctl.js check --skip-project-commands && npm pack --dry-run",
     "runtime": "node ./bin/nanoctl.js runtime start",
-    "mcp": "node ./bin/nanoctl.js mcp"
+    "mcp": "node ./bin/nanoctl.js mcp",
+    "language-gate": "node ./tools/language-gate.mjs"
   },
   "engines": {
     "node": ">=20.0.0"

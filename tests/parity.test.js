@@ -45,7 +45,7 @@ test('edição: help da Community lista só a oferta Community + nota Profession
     assert.ok(help.includes(c.cli), `esperado no help Community: ${c.cli}`);
   }
   assert.ok(help.includes('Professional'), 'help Community deve citar o Professional');
-  // A linha de help completa de um comando Professional só existe no help full,
+  // The full help line of a Professional command only exists in the full help,
   // not in the Community offering (at most the root shows up there, in the note).
   const overview = CAPABILITIES.find((c) => c.name === 'overview');
   assert.ok(!help.includes(overview.help), 'linha de help Professional não deve estar na oferta Community');

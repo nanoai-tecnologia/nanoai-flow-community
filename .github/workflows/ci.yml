@@ -34,5 +34,9 @@ jobs:
       - name: Deterministic kernel gates
         run: node ./bin/nanoctl.js check --skip-project-commands
 
+      # Comentario de codigo em en-US; saida ao usuario em pt-BR.
+      - name: Gate de idioma
+        run: npm run language-gate
+
       - name: Package smoke
         run: npm pack --dry-run

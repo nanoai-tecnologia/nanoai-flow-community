@@ -4,8 +4,8 @@ import { readText, exists } from './fs.js';
 import { globToRegex } from './scope.js';
 import { STACK_DEFS } from './stack-defs.js';
 
-// Motor de detecção data-driven: zero nome de stack aqui. Regras vêm de
-// stack-defs.js + .nano/stacks.json (extensão por projeto, mesmo formato).
+// Data-driven detection engine: no stack name lives here. Rules come from
+// stack-defs.js + .nano/stacks.json (per-project extension, same format).
 
 async function rootEntries(root) {
   try {

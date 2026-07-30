@@ -1,9 +1,10 @@
 import { readConfig, readCommands } from './config.js';
 import { runCommand } from './runner.js';
 
-// Mecanismo neutro de integrações opt-in (ADR 0003). O projeto declara adapters
-// em .nano/integrations.yml como mapa nome->config; o kernel só executa
-// command_ref já catalogado — nunca shell arbitrário, nunca fornecedor embutido.
+// Neutral opt-in integrations mechanism (ADR 0003). The project declares
+// adapters in .nano/integrations.yml as a name->config map; the kernel only
+// runs an already-cataloged command_ref — never arbitrary shell, never a
+// built-in vendor.
 
 const EVENTS = ['on_task_completion', 'on_check', 'on_release', 'manual'];
 const finding = (code, message, evidence = {}) => ({ code, message, evidence });
