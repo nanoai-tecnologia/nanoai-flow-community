@@ -10,7 +10,7 @@ import { renderCi } from '../src/core/ci.js';
 import { main } from '../src/cli/main.js';
 
 // Este arquivo exercita comandos de oferta Professional via CLI (spec/scope/…).
-// Roda como edição Professional para que o gate de edição não os bloqueie.
+// Runs as the Professional edition so the edition gate does not block them.
 process.env.NANOAI_EDITION = 'professional';
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-cov-'));

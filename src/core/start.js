@@ -1,10 +1,11 @@
 import { loadTraceInput, TRACE_SCHEMA_VERSION } from './trace-input.js';
 import { writeJsonReport, writeMarkdownReport, statusFromGaps } from './report.js';
 
-// Gate Definition-of-Ready: fecha a simetria do ciclo trace → start → accept.
-// trace cobre o planejamento, accept cobre a saída; sem start o início da task
-// cai no vão entre os dois e nada dispara no momento "vou codar agora".
-// O kernel nunca escreve no board — emite o protocolo; o agent move o card.
+// Definition-of-Ready gate: closes the symmetry of the trace → start → accept
+// cycle. trace covers planning, accept covers the exit; without start the
+// beginning of the task falls in the gap between them and nothing fires at the
+// "I am about to code" moment. The kernel never writes to the board — it emits
+// the protocol; the agent moves the card.
 
 const gap = (kind, severity, entityId, message, evidence = {}) => ({ kind, severity, entityId, message, evidence });
 const lower = (value) => String(value ?? '').toLowerCase();

@@ -1,7 +1,7 @@
-// Hooks nativos de hosts de código emitidos pelo Kernel.
-// Stop bloqueia conclusão quando o check determinístico falha.
-// PreToolUse bloqueia commit direto em main/master.
-// Exit 2 é aceito pelos protocolos de hooks de Claude Code e Codex.
+// Native coding-host hooks emitted by the kernel.
+// Stop blocks completion when the deterministic check fails.
+// PreToolUse blocks a direct commit on main/master.
+// Exit 2 is accepted by the Claude Code and Codex hook protocols.
 
 const STOP_GATE = `#!/usr/bin/env node
 import { spawnSync } from 'node:child_process';

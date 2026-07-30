@@ -1,6 +1,7 @@
-// Análise em 2 camadas: o kernel computa DADOS (camada 1, determinística);
-// o agent host — que já é o modelo do IDE — executa a SEMÂNTICA (camada 2).
-// O kernel nunca chama LLM nem carrega token: emite protocolo, o host roda.
+// Two-layer analysis: the kernel computes DATA (layer 1, deterministic); the
+// host agent — already the IDE model — executes the SEMANTICS (layer 2).
+// The kernel never calls an LLM nor carries a token: it emits the protocol, the
+// host runs it.
 
 const PROTOCOLS = {
   overview: [

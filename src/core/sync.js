@@ -19,8 +19,8 @@ function syncInput(root, detected) {
 }
 
 // Classificação 3-way por arquivo do manifesto:
-// create (não existe) · unchanged · update (só o kernel mudou) ·
-// merge (ambos mudaram, git merge-file resolveu) · conflict · custom (sem base)
+// create (does not exist) · unchanged · update (only the kernel changed) ·
+// merge (both changed, git merge-file resolved it) · conflict · custom (no base)
 async function classify(root, entry) {
   const full = path.join(root, entry.file);
   if (!(await exists(full))) return { file: entry.file, action: 'create', content: entry.content };
@@ -44,8 +44,9 @@ async function applyPlan(root, planned, options) {
   }
 }
 
-// Base só avança quando o disco passou a refletir o kernel (gravado ou já igual).
-// Conflitos e customs não aplicados mantêm a base antiga — é ela que permite o 3-way futuro.
+// The base only advances once the disk reflects the kernel (written or already
+// equal). Unapplied conflicts and customs keep the old base — it is what makes
+// a future 3-way merge possible.
 async function refreshBases(root, planned, options) {
   for (const item of planned) {
     const written = WRITABLE.has(item.action) || item.action === 'unchanged'

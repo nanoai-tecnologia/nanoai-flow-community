@@ -4,8 +4,8 @@ import { CAPABILITIES, MCP_ONLY_TOOLS, TRANSPORT_ONLY, CAPABILITY_EDITIONS, EDIT
 import { toolList } from '../src/core/mcp.js';
 import { main } from '../src/cli/main.js';
 
-// Regra arquitetura-mcp-core: CLI e MCP são cascas finas sobre o core e toda
-// capability aparece nas duas. As exceções são declaradas, nunca implícitas.
+// Rule architecture-mcp-core: CLI and MCP are thin shells over the core and
+// every capability shows up on both. Exceptions are declared, never implicit.
 
 function captureHelp() {
   const lines = [];
@@ -46,7 +46,7 @@ test('edição: help da Community lista só a oferta Community + nota Profession
   }
   assert.ok(help.includes('Professional'), 'help Community deve citar o Professional');
   // A linha de help completa de um comando Professional só existe no help full,
-  // não na oferta Community (lá aparece no máximo o root na nota).
+  // not in the Community offering (at most the root shows up there, in the note).
   const overview = CAPABILITIES.find((c) => c.name === 'overview');
   assert.ok(!help.includes(overview.help), 'linha de help Professional não deve estar na oferta Community');
 });
@@ -92,7 +92,8 @@ test('oferta: toda capability tem oferta válida (COMMUNITY/PROFESSIONAL)', () =
 
 test('oferta: superfície Community é o fluxo mínimo definido (ADR 0004)', () => {
   const community = Object.entries(CAPABILITY_OFFERING).filter(([, o]) => o === 'COMMUNITY').map(([n]) => n).sort();
-  // mcp é TRANSPORT_ONLY (não é capability), então não aparece aqui — é ofertado implicitamente.
+  // mcp is TRANSPORT_ONLY (not a capability), so it does not show up here — it is
+  // offered implicitly.
   assert.deepEqual(community, ['accept', 'check', 'commands', 'detect', 'doctor', 'emit', 'hooks', 'init', 'receipt', 'start', 'sync'],
     'a oferta Community deve ser exatamente o fluxo mínimo local');
 });

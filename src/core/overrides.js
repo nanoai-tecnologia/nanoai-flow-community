@@ -3,8 +3,9 @@ import { promises as fs } from 'node:fs';
 import { exists } from './fs.js';
 import { appendHistory, readHistory } from './history.js';
 
-// Backtest de overrides (white paper MS 2024): cada correção humana em output
-// de agente pós-receipt vira evento. Taxa alta = contexto/gates precisam melhorar.
+// Override backtest (MS 2024 white paper): every human correction on agent
+// output after the receipt becomes an event. A high rate means context/gates
+// need improving.
 
 export async function logOverride(root, note) {
   await appendHistory(root, { type: 'override', note });

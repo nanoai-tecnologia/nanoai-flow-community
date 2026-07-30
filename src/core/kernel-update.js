@@ -2,9 +2,10 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { readText, exists } from './fs.js';
 
-// Saber que existe versão nova é informação, não conformidade: entra num campo
-// à parte do doctor e nunca mexe no score. Rede é opt-in e fail-open — o kernel
-// não exige token próprio; o npm view reusa a auth que o projeto já tem.
+// Knowing a new version exists is information, not conformance: it goes in a
+// separate doctor field and never touches the score. The network is opt-in and
+// fail-open — the kernel requires no token of its own; npm view reuses the auth
+// the project already has.
 
 const PACKAGE_NAME = 'nano-flow';
 

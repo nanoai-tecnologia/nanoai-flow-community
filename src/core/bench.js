@@ -4,7 +4,8 @@ import { detectStacks } from './stacks.js';
 import { BENCH_TASKS } from './bench-tasks.js';
 import { projectLang, t } from './lang.js';
 
-// Dataset extensível sem tocar no kernel: .nano/bench-tasks.json (mesmo formato).
+// Dataset extensible without touching the kernel: .nano/bench-tasks.json (same
+// format).
 async function customTasks(root) {
   const file = path.join(root, '.nano', 'bench-tasks.json');
   if (!(await exists(file))) return [];
@@ -13,8 +14,8 @@ async function customTasks(root) {
 }
 
 // Bench de acertividade zero-token: o kernel monta o harness (tasks + rubric +
-// protocolo); o agent host — que já é o modelo do IDE — roda as duas fases e julga.
-// Delta = pontos percentuais ganhos COM o contexto do kernel vs SEM.
+// protocol); the host agent — already the IDE model — runs both phases and
+// judges. Delta = percentage points gained WITH the kernel context vs WITHOUT.
 
 export function tasksFor(stackIds, extra = []) {
   return [...BENCH_TASKS, ...extra].filter((task) => (task.stacks ?? ['*']).includes('*') || task.stacks.some((s) => stackIds.includes(s)));

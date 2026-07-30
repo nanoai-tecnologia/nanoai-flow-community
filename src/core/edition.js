@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-// Edição do produto instalado. A Community expõe só a oferta COMMUNITY; o overlay
-// Professional (que grava .nano-pro/config.json) habilita a superfície completa.
-// Isto é wiring de edição, não uma trava de licença: o código continua aberto.
+// Edition of the installed product. Community exposes only the COMMUNITY
+// offering; the Professional overlay (which writes .nano-pro/config.json)
+// enables the full surface. This is edition wiring, not a license lock: the
+// code stays open.
 export function detectEdition(root = process.cwd()) {
   if (process.env.NANOAI_EDITION === 'professional') return 'professional';
   if (existsSync(path.join(root, '.nano-pro', 'config.json'))) return 'professional';

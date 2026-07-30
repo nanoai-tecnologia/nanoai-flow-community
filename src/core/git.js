@@ -38,14 +38,13 @@ function gitAttempt(root, args) {
 
 async function isTransientGitFailure(root, args, result) {
   if (TRANSIENT_SPAWN.has(result.errorCode) || TRANSIENT_STDERR.test(result.stderr)) return true;
-  // Alguns hosts Windows encerram git.exe com código não zero e sem qualquer
-  // diagnóstico quando a criação do processo é temporariamente bloqueada.
-  // Repetir é seguro porque qualquer erro Git real com mensagem continua
-  // retornando imediatamente ao chamador.
+  // Some Windows hosts exit git.exe with a non-zero code and no diagnostic at
+  // all when process creation is temporarily blocked. Retrying is safe because
+  // any real Git error with a message still returns to the caller immediately.
   if (args[0] !== 'worktree' && result.code !== 0 && !result.stderr.trim()) return true;
-  // Em Windows, um rev-parse pode observar transitoriamente o diretório .git
-  // enquanto outro processo (antivírus/indexador) mantém o handle ocupado. Só
-  // repetimos "not a repository" quando o marcador Git realmente existe.
+  // On Windows a rev-parse may transiently observe the .git directory while
+  // another process (antivirus/indexer) holds the handle busy. We only retry
+  // "not a repository" when the Git marker actually exists.
   return NOT_A_REPOSITORY.test(result.stderr) && await exists(path.join(root, '.git'));
 }
 

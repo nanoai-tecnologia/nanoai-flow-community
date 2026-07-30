@@ -1,5 +1,6 @@
-// Chaves dentro de string, regex ou comentário não abrem bloco: sem isto o
-// contador desbalanceia e a função "nunca fecha", inflando o tamanho até o EOF.
+// Braces inside a string, regex or comment do not open a block: without this
+// the counter goes out of balance and the function "never closes", inflating
+// its size all the way to EOF.
 function stripLiterals(line) {
   return line
     .replace(/'(?:\\.|[^'\\])*'/g, "''")
