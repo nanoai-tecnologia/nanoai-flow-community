@@ -1,12 +1,28 @@
 import { spawn } from 'node:child_process';
+import { promises as nodeFs } from 'node:fs';
 import path from 'node:path';
 import { slug } from './text.js';
-import { exists } from './fs.js';
+
+// Local instead of the one in fs.js on purpose: fs.js now asks this module what
+// git considers visible, and importing back would close a cycle. Keeping this
+// module a leaf is what makes that dependency legible.
+async function pathExists(target) {
+  try {
+    await nodeFs.access(target);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const BRANCH_TYPES = ['feat', 'fix', 'chore', 'hotfix'];
 const TRANSIENT_SPAWN = new Set(['EPERM', 'EACCES', 'EBUSY']);
 const TRANSIENT_STDERR = /access is denied|permission denied|resource busy|temporarily unavailable|unable to create .*\.lock|cannot lock ref|index\.lock.*file exists/i;
 const NOT_A_REPOSITORY = /not a git repository/i;
+// Commands whose non-zero exit is an ANSWER, not a failure: `check-ignore`
+// exits 1 to say "not ignored", silently. Without this list the retry below
+// reads that silence as a flaky process and asks eight more times.
+const ANSWERS_BY_EXIT_CODE = new Set(['worktree', 'check-ignore']);
 const MAX_GIT_ATTEMPTS = 8;
 const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
@@ -41,11 +57,11 @@ async function isTransientGitFailure(root, args, result) {
   // Some Windows hosts exit git.exe with a non-zero code and no diagnostic at
   // all when process creation is temporarily blocked. Retrying is safe because
   // any real Git error with a message still returns to the caller immediately.
-  if (args[0] !== 'worktree' && result.code !== 0 && !result.stderr.trim()) return true;
+  if (!ANSWERS_BY_EXIT_CODE.has(args[0]) && result.code !== 0 && !result.stderr.trim()) return true;
   // On Windows a rev-parse may transiently observe the .git directory while
   // another process (antivirus/indexer) holds the handle busy. We only retry
   // "not a repository" when the Git marker actually exists.
-  return NOT_A_REPOSITORY.test(result.stderr) && await exists(path.join(root, '.git'));
+  return NOT_A_REPOSITORY.test(result.stderr) && await pathExists(path.join(root, '.git'));
 }
 
 export async function gitRun(root, args) {
@@ -58,6 +74,40 @@ export async function gitRun(root, args) {
   return result;
 }
 
+// The files git would show under `root`: tracked, plus untracked ones it does
+// not ignore. This is the question the walkers actually have — "should this file
+// be looked at?" — instead of "does its directory name appear in a list we
+// maintain by hand?".
+//
+// Asking git rather than parsing .gitignore ourselves is deliberate. Git is the
+// authority on how those patterns resolve: negations, per-directory files,
+// .git/info/exclude, core.excludesFile. A reimplementation agrees with it right
+// up until the project uses one of those, and then disagrees silently.
+//
+// One process, not one `check-ignore` per path. Run inside a subdirectory it
+// lists only that subtree, with paths relative to it, which is exactly what a
+// listFiles(subdir) caller wants.
+//
+// Returns null outside a repository or with no git installed; the caller keeps
+// walking by name list. The kernel does not stop working because git is absent
+// (ADR 0005 §13).
+export async function visibleFiles(root) {
+  const result = await gitRun(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
+  if (!result.ok) return null;
+  return new Set(result.stdout.split('\0').filter(Boolean).map((rel) => path.resolve(root, rel)));
+}
+
+// Whether git ignores a single path. Separate from visibleFiles because a
+// watcher cannot use a snapshot: it has to keep firing for files created after
+// it started, and a cached list would never contain them. Here the caller holds
+// one path and wants an answer about it now.
+//
+// False outside a repository, so a project without git keeps being watched.
+export async function isIgnored(root, target) {
+  const result = await gitRun(root, ['check-ignore', '-q', '--', target]);
+  return result.code === 0;
+}
+
 export async function hooksDir(root) {
   const result = await gitRun(root, ['rev-parse', '--git-common-dir']);
   if (!result.ok) return null;
@@ -66,7 +116,7 @@ export async function hooksDir(root) {
 
 export async function hasHook(root, name) {
   const dir = await hooksDir(root);
-  return dir ? exists(path.join(dir, name)) : false;
+  return dir ? pathExists(path.join(dir, name)) : false;
 }
 
 export async function currentBranch(root) {
