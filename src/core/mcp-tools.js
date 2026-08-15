@@ -5,6 +5,7 @@ import { listCommands } from './commands.js';
 import { runCommand } from './runner.js';
 import { runCheck } from './checks.js';
 import { generateReceipt } from './receipt.js';
+import { rankCandidates } from './rank.js';
 import { createWorkItem, decomposeWorkItem } from './work-items.js';
 import { createChangeRequest } from './scm.js';
 import { createSpec, listSpecs } from './specs.js';
@@ -75,6 +76,7 @@ const TOOLS = [
   { name: 'nano_run_command', description: 'Executa um comando previamente cadastrado em .nano/commands.yml.', inputSchema: schema({ name: str('Nome do comando do catálogo.') }, ['name']), run: (root, args) => runCommand(root, args.name) },
   { name: 'nano_run_check', description: 'Roda capabilities determinísticas e gates do projeto.', inputSchema: schema({ skipProjectCommands: bool('Não executa comandos do projeto.'), role: str('Papel para checagem de escopo.'), inputPath: str('trace-input.json relativo à raiz.') }), run: (root, args) => runCheck(root, args) },
   { name: 'nano_generate_receipt', description: 'Gera receipt portátil com doctor, trace, accept, gates e evidências.', inputSchema: schema({ skipProjectCommands: bool('Não executa comandos do projeto.'), role: str('Papel executor.'), inputPath: str('trace-input.json relativo à raiz.') }), run: (root, args) => generateReceipt(root, args) },
+  { name: 'nano_rank_candidates', description: 'Gera-N-filtra: dado N worktrees candidatos, roda o oráculo em cada e devolve o ranking (passa antes de falha, depois maior força de oráculo). O host gera as tentativas e adota o vencedor; o kernel só julga, sem LLM.', inputSchema: schema({ candidates: { type: 'array', items: { type: 'string' }, description: 'Caminhos de worktrees candidatos, relativos à raiz.' }, skipProjectCommands: bool('Não executa comandos do projeto em cada candidato.'), role: str('Papel para checagem de escopo.') }, ['candidates']), run: (root, args) => rankCandidates(root, args) },
   { name: 'nano_create_spec', description: 'Cria spec SDD com oito artefatos, incluindo um execution-plan vivo.', inputSchema: schema({ name: str('Nome da feature.') }, ['name']), run: (root, args) => createSpec(root, args.name) },
   { name: 'nano_list_specs', description: 'Lista os IDs das specs SDD existentes em specs/. Use para descobrir a spec a vincular em um work item ou para checar se a feature já foi especificada.', inputSchema: schema(), run: (root) => listSpecs(root) },
   { name: 'nano_create_adr', description: 'Registra decisão arquitetural em ADR.', inputSchema: schema({ title: str('Título da decisão.') }, ['title']), run: (root, args) => createAdr(root, args.title) },

@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toolList, callTool } from '../src/core/mcp.js';
 
-test('toolList expõe 41 tools com descrição e schema úteis', () => {
+test('toolList expõe 42 tools com descrição e schema úteis', () => {
   const tools = toolList();
-  assert.equal(tools.length, 41);
+  assert.equal(tools.length, 42);
   for (const tool of tools) {
     assert.ok(tool.description.length > 30, `${tool.name}: descrição curta demais`);
     assert.ok(tool.description.length < 1024, `${tool.name}: descrição perto do truncamento de clients MCP`);
