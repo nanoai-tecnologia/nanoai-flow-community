@@ -17,6 +17,7 @@ function portable(value, root) {
 function capabilitySummary(capabilities = {}) {
   return {
     doctor: capabilities.doctor ? { score: capabilities.doctor.score, level: capabilities.doctor.level, levelName: capabilities.doctor.levelName } : null,
+    oracle: capabilities.oracle ? { score: capabilities.oracle.score, missing: capabilities.oracle.missing } : null,
     trace: capabilities.trace ? { configured: capabilities.trace.configured, status: capabilities.trace.status, summary: capabilities.trace.summary } : null,
     accept: capabilities.accept ? { configured: capabilities.accept.configured, status: capabilities.accept.status, summary: capabilities.accept.summary } : null
   };
