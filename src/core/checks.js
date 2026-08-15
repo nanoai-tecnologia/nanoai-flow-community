@@ -13,6 +13,7 @@ import { accept } from './accept.js';
 import { analyzeFileFunctions } from './analyzers/index.js';
 import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
+import { oracleStrength } from './oracle.js';
 
 async function checkFile(root, file, maxFile, maxFn) {
   const text = await readText(file);
@@ -64,16 +65,18 @@ async function policyGates(root, quality, security, architecture) {
 async function capabilityChecks(root, options) {
   const common = { input: options.traceInput, inputPath: options.inputPath, optional: true, write: Boolean(options.writeCapabilityReports) };
   const doctor = await doctorScore(root);
+  const oracle = await oracleStrength(root);
   const traceReport = await trace(root, common);
   const acceptReport = await accept(root, { ...common, runTests: !options.skipProjectCommands });
   const observabilityReport = await observability(root);
   const checks = [
     { name: 'capability:doctor', status: doctor.score === 100 ? 'passed' : 'warning', score: doctor.score, level: doctor.level, missing: doctor.missing },
+    { name: 'capability:oracle', status: oracle.score === 100 ? 'passed' : 'warning', score: oracle.score, missing: oracle.missing },
     { name: 'capability:trace', status: traceReport.status, summary: traceReport.summary, gaps: traceReport.gaps },
     { name: 'capability:accept', status: acceptReport.status, summary: acceptReport.summary, gaps: acceptReport.gaps },
     { name: 'capability:observability', status: observabilityReport.status === 'failed' ? 'failed' : 'passed', findings: observabilityReport.findings }
   ];
-  return { checks, capabilities: { doctor, trace: traceReport, accept: acceptReport, observability: observabilityReport } };
+  return { checks, capabilities: { doctor, oracle, trace: traceReport, accept: acceptReport, observability: observabilityReport } };
 }
 
 async function catalogGate(root, options, name, gateName, checks) {
