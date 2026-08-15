@@ -124,6 +124,13 @@ export async function currentBranch(root) {
   return result.ok ? result.stdout.trim() : null;
 }
 
+// Null outside a repository or with no git: verification proof then degrades to
+// "a full green receipt exists" instead of binding to a commit (ADR 0005 §13).
+export async function headSha(root) {
+  const result = await gitRun(root, ['rev-parse', 'HEAD']);
+  return result.ok ? result.stdout.trim() : null;
+}
+
 export function validBranchName(name) {
   if (/^(main|master|develop|staging|HEAD)$/.test(name)) return true;
   return /^(feat|fix|chore|hotfix)\/[a-z0-9][a-z0-9._-]*$/.test(name);

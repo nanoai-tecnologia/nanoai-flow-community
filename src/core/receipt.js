@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { ensureDir, writeText } from './fs.js';
 import { runCheck } from './checks.js';
+import { headSha } from './git.js';
 
 function stamp() {
   return new Date().toISOString().replace(/[:.]/g, '-');
@@ -16,6 +17,7 @@ function portable(value, root) {
 function capabilitySummary(capabilities = {}) {
   return {
     doctor: capabilities.doctor ? { score: capabilities.doctor.score, level: capabilities.doctor.level, levelName: capabilities.doctor.levelName } : null,
+    oracle: capabilities.oracle ? { score: capabilities.oracle.score, missing: capabilities.oracle.missing } : null,
     trace: capabilities.trace ? { configured: capabilities.trace.configured, status: capabilities.trace.status, summary: capabilities.trace.summary } : null,
     accept: capabilities.accept ? { configured: capabilities.accept.configured, status: capabilities.accept.status, summary: capabilities.accept.summary } : null
   };
@@ -29,10 +31,11 @@ function evidenceFiles(check, receiptId) {
   return evidence;
 }
 
-function buildSummary(root, check, options, receiptId) {
+function buildSummary(root, check, options, receiptId, head) {
   return {
     schemaVersion: '1.0', receiptId, project: { name: path.basename(path.resolve(root)) },
     status: check.status, exitCode: check.status === 'passed' ? 0 : 1, createdAt: new Date().toISOString(),
+    projectCommandsRun: check.projectCommandsRun === true, headSha: head,
     ...(options.role ? { role: options.role } : {}),
     capabilities: capabilitySummary(check.capabilities),
     checks: check.checks.map((item) => ({ name: item.name, status: item.status, message: item.message })),
@@ -51,7 +54,7 @@ export async function generateReceipt(root, options = {}) {
   const receiptId = stamp();
   const dir = path.join(root, '.nano/receipts', receiptId);
   await ensureDir(dir);
-  const summary = buildSummary(root, check, options, receiptId);
+  const summary = buildSummary(root, check, options, receiptId, await headSha(root));
   await persistReceipt(root, dir, summary, check);
   return { dir, summary };
 }

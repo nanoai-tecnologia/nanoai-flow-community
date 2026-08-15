@@ -13,6 +13,8 @@ import { accept } from './accept.js';
 import { analyzeFileFunctions } from './analyzers/index.js';
 import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
+import { oracleStrength } from './oracle.js';
+import { verificationProof } from './verification.js';
 
 async function checkFile(root, file, maxFile, maxFn) {
   const text = await readText(file);
@@ -64,16 +66,18 @@ async function policyGates(root, quality, security, architecture) {
 async function capabilityChecks(root, options) {
   const common = { input: options.traceInput, inputPath: options.inputPath, optional: true, write: Boolean(options.writeCapabilityReports) };
   const doctor = await doctorScore(root);
+  const oracle = await oracleStrength(root);
   const traceReport = await trace(root, common);
   const acceptReport = await accept(root, { ...common, runTests: !options.skipProjectCommands });
   const observabilityReport = await observability(root);
   const checks = [
     { name: 'capability:doctor', status: doctor.score === 100 ? 'passed' : 'warning', score: doctor.score, level: doctor.level, missing: doctor.missing },
+    { name: 'capability:oracle', status: oracle.score === 100 ? 'passed' : 'warning', score: oracle.score, missing: oracle.missing },
     { name: 'capability:trace', status: traceReport.status, summary: traceReport.summary, gaps: traceReport.gaps },
     { name: 'capability:accept', status: acceptReport.status, summary: acceptReport.summary, gaps: acceptReport.gaps },
     { name: 'capability:observability', status: observabilityReport.status === 'failed' ? 'failed' : 'passed', findings: observabilityReport.findings }
   ];
-  return { checks, capabilities: { doctor, trace: traceReport, accept: acceptReport, observability: observabilityReport } };
+  return { checks, capabilities: { doctor, oracle, trace: traceReport, accept: acceptReport, observability: observabilityReport } };
 }
 
 async function catalogGate(root, options, name, gateName, checks) {
@@ -92,6 +96,12 @@ async function scopeGate(root, options, checks) {
   } catch (error) {
     checks.push({ name: `agents:scope:${options.role}`, status: 'failed', message: error.message });
   }
+}
+
+async function verificationProofGate(root, quality, checks) {
+  if (!ruleEnabled(quality, 'require_verification_proof', false)) return;
+  const proof = await verificationProof(root);
+  checks.push({ name: 'verification:proof', status: proof.proven ? 'passed' : 'failed', message: proof.proven ? undefined : proof.reason });
 }
 
 async function coverageGate(root, quality, options, checks) {
@@ -126,6 +136,7 @@ async function appendExecutionGates(root, quality, options, checks) {
   const projectReady = await exists(path.join(root, '.nano/project.yml'));
   checks.push({ name: 'nano:project', status: projectReady ? 'passed' : 'failed' });
   await scopeGate(root, options, checks);
+  await verificationProofGate(root, quality, checks);
   if (!options.skipProjectCommands && projectReady) await runProjectCommand(root, options, checks);
   await coverageGate(root, quality, options, checks);
   await catalogGate(root, options, 'audit', 'security:dependencies', checks);
@@ -136,9 +147,9 @@ async function appendExecutionGates(root, quality, options, checks) {
   }
 }
 
-function checkResult(capabilities, checks) {
+function checkResult(capabilities, checks, options) {
   const failed = checks.some((check) => check.status === 'failed');
-  return { schemaVersion: '1.0', status: failed ? 'failed' : 'passed', exitCode: failed ? 1 : 0, capabilities: capabilities.capabilities, checks };
+  return { schemaVersion: '1.0', status: failed ? 'failed' : 'passed', exitCode: failed ? 1 : 0, projectCommandsRun: !options.skipProjectCommands, capabilities: capabilities.capabilities, checks };
 }
 
 export async function runCheck(root, options = {}) {
@@ -148,7 +159,7 @@ export async function runCheck(root, options = {}) {
   const capabilities = await capabilityChecks(root, options);
   const checks = await initialChecks(root, quality, security, architecture, capabilities);
   await appendExecutionGates(root, quality, options, checks);
-  return checkResult(capabilities, checks);
+  return checkResult(capabilities, checks, options);
 }
 
 export async function createBaseline(root) {
