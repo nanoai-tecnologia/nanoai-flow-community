@@ -110,7 +110,7 @@ export function offeringForTool(toolName) {
 
 // Declared exception: file operations exist only in the MCP because they serve
 // the agent inside the project sandbox. On the CLI the human already has a shell.
-export const MCP_ONLY_TOOLS = ['nano_read_file', 'nano_write_file', 'nano_list_files'];
+export const MCP_ONLY_TOOLS = ['nano_read_file', 'nano_write_file', 'nano_list_files', 'nano_rank_candidates'];
 
 // Declared exception: transport is not a capability — it is how the kernel is
 // served.
