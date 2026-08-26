@@ -14,7 +14,7 @@ permissions:
 jobs:
   validate:
     name: Node ${{ matrix.node }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     strategy:
       fail-fast: false
       matrix:
