@@ -16,7 +16,7 @@ Suíte rodando 1× por `check` e etapas independentes em paralelo, por padrão, 
 - [x] `check-advisories.js` + doctor/assess/cli
 - [x] Testes (`gate-parallel`, `check-fast`, `check-advisories`), CHANGELOG
 - [x] Catálogo da Community: `check` paralelo (coverage + static)
-- [ ] `check` → `accept` → receipt → PR (Community) + PR do umbrella (ADR 0007 + guia)
+- [x] `check` → `accept` → receipt `2026-09-28T20-12-28-883Z` → PR (Community) + PR do umbrella (ADR 0007 + guia, nanoai-tecnologia/nanoai-flow#14)
 
 ## Descobertas
 
@@ -44,4 +44,6 @@ Suíte rodando 1× por `check` e etapas independentes em paralelo, por padrão, 
 
 ## Resultado e retrospectiva
 
-Preencher ao fechar.
+- `nanoctl check` da Community: 334s com a suíte rodando 1× (`quality:coverage` reused), sob carga de outro processo na máquina (coverage 305s — teria estourado o timeout antigo de 300s).
+- Receipt: accept roda `coverage` e o `check` composto + gate reaproveitam (`↺ coverage`): 1 execução da suíte para accept + check + gate.
+- Evolução: `max_parallel`; detecção de ciclo no caminho paralelo; retry do `test-suite.mjs` também amplifica falha real quando a saída contém texto "transitório".

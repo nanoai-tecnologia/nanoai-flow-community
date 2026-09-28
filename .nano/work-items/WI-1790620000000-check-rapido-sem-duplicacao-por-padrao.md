@@ -1,6 +1,6 @@
 # Check rapido sem duplicacao por padrao
 
-Status: open
+Status: review
 Spec: 004-check-rapido-sem-duplicacao
 Milestone: M3
 Branch: feat/check-rapido-sem-duplicacao
@@ -20,10 +20,10 @@ Branch: feat/check-rapido-sem-duplicacao
 - .nano/receipts/** (exceto receipt final gerado pelo kernel)
 
 ## DoD
-- [ ] Lint passou
-- [ ] Testes passaram
-- [ ] Contratos atualizados quando aplicável
-- [ ] nano.run_check passou
-- [ ] Receipt gerado
+- [x] Lint passou (static)
+- [x] Testes passaram (299 testes; coverage verde)
+- [x] Contratos atualizados quando aplicável (spec 004 api-contract)
+- [x] nano.run_check passou
+- [x] Receipt `2026-09-28T20-12-28-883Z` gerado
 
 Memo de execução entre gates, template check parallel sem test+coverage, falhas agregadas, hints por stack, advisories no doctor/assess. ADR 0007 (umbrella).
