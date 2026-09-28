@@ -6,7 +6,7 @@ import path from 'node:path';
 import { runCommand } from '../src/core/runner.js';
 import { runCheck } from '../src/core/checks.js';
 
-// spec 004: check rápido sem duplicação por padrão.
+// spec 004: fast, non-duplicated check by default.
 
 const TALLY = (file) => `node -e "require('fs').appendFileSync('${file}', 'x')"`;
 
@@ -20,7 +20,7 @@ async function projectWith(commandsYml, qualityYml) {
 
 const tally = (dir, file = 'tally.txt') => readFile(path.join(dir, file), 'utf8').catch(() => '');
 
-// --- memo: um comando roda no máximo 1× por invocação ------------------------
+// --- memo: a command runs at most once per invocation ------------------------
 
 const MEMO_CATALOG = `commands:
   count:
@@ -59,7 +59,7 @@ test('filhos paralelos com o mesmo comando dividem UMA execução', async () => 
   assert.equal(await tally(dir), 'x');
 });
 
-// --- falhas agregadas ---------------------------------------------------------
+// --- aggregated failures ------------------------------------------------------
 
 const FAIL_CATALOG = `commands:
   ok:
@@ -106,7 +106,7 @@ test('composto verde tem failed vazio', async () => {
   assert.deepEqual((await runCommand(dir, 'twice')).failed, []);
 });
 
-// --- runCheck: gate de coverage reaproveita o check ---------------------------
+// --- runCheck: the coverage gate reuses the check -----------------------------
 
 async function checkProject(commandsYml, qualityYml) {
   const dir = await projectWith(commandsYml, qualityYml);
@@ -159,7 +159,7 @@ test('runCheck: commands:check nomeia todas as etapas que falharam', async () =>
   assert.equal(gate(report, 'commands:check').message, 'falharam: broken');
 });
 
-// --- timeout nunca é transitório: não re-executa -------------------------------
+// --- a timeout is never transient: no re-run ----------------------------------
 
 test('runCommand não repete comando que estourou o timeout, mesmo com saída "transitória"', async () => {
   const slow = `node -e "require('fs').appendFileSync('tries.txt', 'x'); console.log('access is denied'); setTimeout(() => {}, 5000)"`;

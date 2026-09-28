@@ -10,7 +10,7 @@ import { checkAdvisories } from '../src/core/check-advisories.js';
 import { doctorScore } from '../src/core/doctor.js';
 import { assess } from '../src/core/assess.js';
 
-// spec 004: template do catálogo e avisos de desempenho do check.
+// spec 004: catalog template and check performance advisories.
 
 async function projectWith(commandsYml, qualityYml) {
   const dir = await mkdtemp(path.join(tmpdir(), 'nano-advice-'));
@@ -38,7 +38,7 @@ test('catalogYaml: stack python sugere pytest -n auto como comentário e tem gat
   const catalog = parseYaml(yaml);
   assert.equal(catalog.commands.test.command, 'pytest');
   assert.match(catalog.commands.coverage.command, /^pytest --cov/);
-  assert.doesNotMatch(catalog.commands.test.command, /-n auto/); // sugestão, não default
+  assert.doesNotMatch(catalog.commands.test.command, /-n auto/); // suggestion, not default
 });
 
 test('catalogYaml: stack JS mantém defaults (sem dica)', () => {

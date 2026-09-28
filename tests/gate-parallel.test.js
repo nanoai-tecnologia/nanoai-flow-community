@@ -14,7 +14,7 @@ async function projectWith(commandsYml, extra = {}) {
   return dir;
 }
 
-// --- runComposed com opt-in parallel ----------------------------------------
+// --- runComposed with opt-in parallel ---------------------------------------
 
 const PARALLEL_CATALOG = `commands:
   ok1:
@@ -42,17 +42,17 @@ const PARALLEL_CATALOG = `commands:
 test('runComposed parallel:true roda TODOS os filhos (não para no 1º erro)', async () => {
   const dir = await projectWith(PARALLEL_CATALOG);
   const result = await runCommand(dir, 'gate');
-  assert.equal(result.ok, false); // o filho `fail` derruba o agregado
+  assert.equal(result.ok, false); // the `fail` child fails the aggregate
   const names = result.results.map((r) => r.name).sort();
-  assert.deepEqual(names, ['fail', 'ok1', 'ok2']); // mas todos rodaram
+  assert.deepEqual(names, ['fail', 'ok1', 'ok2']); // but every child ran
 });
 
 test('runComposed serial (sem flag) preserva o comportamento: para no 1º erro', async () => {
   const dir = await projectWith(PARALLEL_CATALOG);
   const result = await runCommand(dir, 'serial_gate');
   assert.equal(result.ok, false);
-  assert.equal(result.results.at(-1).name, 'fail'); // parou em `fail`
-  assert.ok(!result.results.some((r) => r.name === 'ok2')); // `ok2` nem rodou
+  assert.equal(result.results.at(-1).name, 'fail'); // stopped at `fail`
+  assert.ok(!result.results.some((r) => r.name === 'ok2')); // `ok2` never ran
 });
 
 const SLEEP_CATALOG = `commands:
@@ -84,8 +84,8 @@ test('runComposed parallel roda concorrente (wall-clock < soma em série)', asyn
   const serial = await timed(dir, 'ser');
   const parallel = await timed(dir, 'par');
   assert.equal(parallel.ok, true);
-  // Relativo ao serial do mesmo catálogo: o custo de spawn (alto no Windows) se
-  // cancela; concorrente economiza ~1 sono inteiro (700ms) sobre a soma.
+  // Relative to the serial run of the same catalog: spawn cost (high on Windows)
+  // cancels out; concurrent saves about one full sleep (700ms) over the sum.
   assert.ok(parallel.elapsed < serial.elapsed - 350, `paralelo ${parallel.elapsed}ms vs serial ${serial.elapsed}ms`);
 });
 
@@ -115,11 +115,11 @@ test('filho composto sob parallel roda em SÉRIE e para no 1º erro interno', as
   const result = await runCommand(dir, 'top');
   assert.equal(result.ok, false);
   const chain = result.results.find((r) => r.name === 'chain');
-  assert.equal(chain.results.at(-1).name, 'bad'); // ordem preservada, parou em `bad`
-  assert.ok(!chain.results.some((r) => r.name === 'c')); // `c` não rodou
+  assert.equal(chain.results.at(-1).name, 'bad'); // order preserved, stopped at `bad`
+  assert.ok(!chain.results.some((r) => r.name === 'c')); // `c` never ran
 });
 
-// --- visibilidade: progresso por etapa em stderr -----------------------------
+// --- visibility: per-step progress on stderr ----------------------------------
 
 async function captureStderr(fn) {
   const original = process.stderr.write.bind(process.stderr);
@@ -132,8 +132,8 @@ async function captureStderr(fn) {
 test('runComposed emite início/fim de cada etapa em stderr', async () => {
   const dir = await projectWith(PARALLEL_CATALOG);
   const out = await captureStderr(() => runCommand(dir, 'gate'));
-  assert.match(out, /▶ ok1/);       // início de uma etapa
-  assert.match(out, /[✔✘] fail/);   // fim com status
+  assert.match(out, /▶ ok1/);       // a step start
+  assert.match(out, /[✔✘] fail/);   // a step end with status
 });
 
 test('NANO_QUIET=1 silencia o progresso', async () => {
