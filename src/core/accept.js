@@ -38,7 +38,7 @@ async function criterionEvidence(root, issue, options) {
   const evidence = [];
   for (const criterion of issue.acceptanceCriteria) {
     if (!criterion.checked) continue;
-    const result = await runAcceptanceCommand(root, criterion.testCommandRef, { execute: options.runTests !== false });
+    const result = await runAcceptanceCommand(root, criterion.testCommandRef, { execute: options.runTests !== false, memo: options.memo });
     evidence.push({ criterionId: criterion.id, text: criterion.text, ...result });
   }
   return evidence;

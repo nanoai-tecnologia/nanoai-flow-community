@@ -27,15 +27,24 @@ function applyStackGates(commands, stack) {
   return commands;
 }
 
-function serializeCommand(name, cmd) {
-  return `  ${name}:\n    description: ${cmd.description}\n    command: ${cmd.command}\n    safe: true\n    timeout_seconds: ${cmd.timeout}\n`;
+// A stack hint (e.g. a parallel test runner) becomes a comment: a suggestion,
+// not a default — it depends on an installed plugin and order-independent tests.
+function serializeCommand(name, cmd, hint) {
+  const comment = hint ? `  # dica: ${hint}\n` : '';
+  return `${comment}  ${name}:\n    description: ${cmd.description}\n    command: ${cmd.command}\n    safe: true\n    timeout_seconds: ${cmd.timeout}\n`;
 }
 
-const CHECK_BLOCK = '  check:\n    description: Validação completa.\n    safe: true\n    composed_of:\n      - lint\n      - typecheck\n      - test\n      - coverage\n      - build\n';
+// `parallel: true`: direct children run concurrently and ALL failures show up.
+// No `test`: `coverage` already runs the same suite (the min_coverage gate
+// reuses its result). Parallel children must not share a database, port or
+// output directory — stateful integration goes into a composed child of its own
+// (serial). Spec 004.
+const CHECK_BLOCK = '  check:\n    description: Validação completa (paralela; coverage roda a suíte uma vez).\n    safe: true\n    parallel: true\n    composed_of:\n      - lint\n      - typecheck\n      - coverage\n      - build\n';
 const FORBIDDEN_BLOCK = 'forbidden_commands:\n  force_push:\n    pattern: git push --force\n    reason: Push forçado exige autorização humana.\n  no_verify:\n    pattern: --no-verify\n    reason: Não é permitido pular hooks.\n';
 
 export function catalogYaml(pm, stack) {
   const commands = applyStackGates(baseCommands(pm), stack);
-  const body = Object.entries(commands).map(([name, cmd]) => serializeCommand(name, cmd)).join('');
+  const hints = stack?.hints ?? {};
+  const body = Object.entries(commands).map(([name, cmd]) => serializeCommand(name, cmd, hints[name])).join('');
   return `commands:\n${body}${CHECK_BLOCK}${FORBIDDEN_BLOCK}`;
 }

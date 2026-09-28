@@ -51,6 +51,10 @@ function gateItems(check) {
   }));
 }
 
+function advisoryItems(score) {
+  return (score.advisories ?? []).map((advisory) => ({ severity: 'low', kind: 'desempenho', item: advisory.message, fix: advisory.fix }));
+}
+
 async function baseItems(root) {
   if (await exists(path.join(root, '.nano', 'project.yml'))) return [];
   return [{ severity: 'blocker', kind: 'bootstrap', item: 'projeto sem .nano/ — contrato operacional ausente', fix: 'nanoctl init --yes' }];
@@ -62,7 +66,7 @@ export async function assess(root, options = {}) {
   const items = [...await baseItems(root)];
   const score = await doctorScore(root);
   const check = await runCheck(root, { skipProjectCommands: true });
-  items.push(...gateItems(check), ...doctorItems(score));
+  items.push(...gateItems(check), ...doctorItems(score), ...advisoryItems(score));
   items.sort((a, b) => ORDER[a.severity] - ORDER[b.severity]);
   const lang = await projectLang(root);
   const report = { score: score.score, level: score.level, total: items.length, bySeverity: countBy(items), items, lang };

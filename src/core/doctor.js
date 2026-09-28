@@ -9,6 +9,7 @@ import { checkKernelUpdate } from './kernel-update.js';
 import { contractsGate } from './governance.js';
 import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
+import { checkAdvisories } from './check-advisories.js';
 
 const has = (root, rel) => exists(path.join(root, rel));
 
@@ -191,5 +192,7 @@ export async function doctorScore(root, options = {}) {
   // update stays out of checks/score: a new version is information, not a
   // nonconformity.
   const update = await checkKernelUpdate(root, options);
-  return { score: Math.round((passed / total) * 100), level, levelName: LEVEL_NAMES[level], passed, total, missing, checks, ...(update ? { update } : {}) };
+  // advisories stay out too: check performance is a cost, not a nonconformity.
+  const advisories = await checkAdvisories(root);
+  return { score: Math.round((passed / total) * 100), level, levelName: LEVEL_NAMES[level], passed, total, missing, checks, advisories, ...(update ? { update } : {}) };
 }

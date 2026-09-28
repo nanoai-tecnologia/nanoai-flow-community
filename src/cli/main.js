@@ -176,7 +176,7 @@ async function doctor(root, args = {}) {
     const onboarding = await onboardingScore(root);
     await appendHistory(root, { score: score.score, level: score.level, onboarding: onboarding.score });
   }
-  return print({ node: process.version, project: detected, maturity: `${score.level}/5 — ${score.levelName}`, score: `${score.score}/100`, passed: `${score.passed}/${score.total}`, saved: Boolean(args.save), missing: score.missing, checks: score.checks });
+  return print({ node: process.version, project: detected, maturity: `${score.level}/5 — ${score.levelName}`, score: `${score.score}/100`, passed: `${score.passed}/${score.total}`, saved: Boolean(args.save), missing: score.missing, advisories: score.advisories, checks: score.checks });
 }
 
 function help(root = process.cwd()) {
