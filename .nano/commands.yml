@@ -3,23 +3,24 @@ commands:
     description: Roda testes internos.
     command: node tools/test-suite.mjs
     safe: true
-    timeout_seconds: 120
+    timeout_seconds: 600
   static:
     description: Static self check sem comandos do projeto.
     command: node ./bin/nanoctl.js check --skip-project-commands
     safe: true
     timeout_seconds: 120
   check:
-    description: Validação completa do kernel.
+    description: Validação completa do kernel (paralela; coverage roda a suíte uma vez).
     safe: true
+    parallel: true
     composed_of:
-      - test
+      - coverage
       - static
   coverage:
     description: Coverage com threshold 80 de linhas, branches e funções.
     command: node tools/test-suite.mjs --coverage
     safe: true
-    timeout_seconds: 300
+    timeout_seconds: 600
   audit:
     description: Auditoria de dependências (high/critical).
     command: npm audit --audit-level=high

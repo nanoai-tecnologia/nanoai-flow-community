@@ -6,11 +6,24 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Added
+- **Runner paralelo (spec 004).** `parallel: true` num comando composto roda os filhos diretos concorrentes e reporta **todas** as falhas; filho composto sem a flag roda em série (isola cadeias com dependência de artefato). Progresso por etapa em stderr (`▶`/`✔`/`✘`; `NANO_QUIET=1` silencia).
+- `doctor.advisories` (fora do score) e itens `low`/`desempenho` no `assess`: avisam suíte rodando 2× no `check` e `check` serial com ≥3 filhos.
+- `hints` em `stack-defs`, emitidos como comentário `# dica:` no catálogo. O pack `python` sugere `pytest -n auto` (pytest-xdist) e ganha gate `coverage: pytest --cov --cov-fail-under=80`.
+
 ### Changed
+- **`check` rápido e sem duplicação por padrão (ADR 0007 do umbrella).** Num projeto real o `nanoctl check` levava 12–19 min porque a suíte unitária rodava 3× em série: `test` e `coverage` no `check` do template, e depois o gate `min_coverage` rodava `coverage` de novo. Agora cada comando do catálogo roda **no máximo uma vez por invocação**: os gates `coverage`/`audit`/`e2e` e os `testCommandRef` do `accept` reaproveitam o resultado (inclusive falha), marcado com `reused: true` e `↺ nome (reaproveitado)` no progresso. Opt-out: `reuse_check_results: {enabled: false}` em `quality.yml`.
+- **Template do catálogo:** `check` gerado com `parallel: true`, compondo `lint`, `typecheck`, `coverage`, `build` (sem `test`: `coverage` roda a mesma suíte). Catálogos existentes sem `parallel` continuam seriais.
+- **Falhas agregadas:** o resultado composto traz `failed: [...]` e `commands:check` nomeia todas as etapas que falharam.
+- Catálogo da própria Community: `check` paralelo com `coverage` + `static` (suíte 1×); `test`/`coverage` com timeout de 600s.
+
 - **Conteúdo Professional retirado do open-core (ADR 0004 §2/§5/§6).** A Community passa a distribuir:
   - **packs por stack básicos** — `generic`, `node` (JS/TS) e `python`. Os 16 packs avançados (laravel, cakephp, spring, django, fastapi, flask, rails, node-monorepo, nextjs, node-vue, go, rust, ruby, php-composer, java-maven, dotnet) saíram de `stack-defs.js` e vivem no overlay Professional, entrando pelo ponto de extensão `.nano/stacks.json`;
   - **um papel genérico** `developer` no `init`. Os papéis especializados (dev-backend, dev-frontend, integration-qa, reviewer, security) são conteúdo do overlay;
   - **`doctor` básico** — instalação válida, policies presentes, hooks instalados, comandos configurados, gates aprovados e receipt existente. Maturidade em 5 níveis, histórico (`--save`) e recomendações organizacionais são oferta Professional (o motor segue no core e continua sendo usado pelo `check`).
+
+### Fixed
+- **Timeout não é mais re-executado.** `runShell` tratava um comando que estourou o timeout como falha transitória quando a saída continha "access is denied"/"permission denied" — o que a própria suíte imprime nos testes de retry — e o rodava até 3× o timeout. Timeout agora devolve na primeira tentativa.
 
 ### Notes
 - Nenhum módulo de `src/core` saiu: o motor de stacks, de papéis e o `doctorScore` completo continuam no core compartilhado. Mudou o **conteúdo distribuído** e a **oferta**, não a arquitetura.

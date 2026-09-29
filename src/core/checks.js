@@ -68,7 +68,7 @@ async function capabilityChecks(root, options) {
   const doctor = await doctorScore(root);
   const oracle = await oracleStrength(root);
   const traceReport = await trace(root, common);
-  const acceptReport = await accept(root, { ...common, runTests: !options.skipProjectCommands });
+  const acceptReport = await accept(root, { ...common, runTests: !options.skipProjectCommands, memo: options.memo });
   const observabilityReport = await observability(root);
   const checks = [
     { name: 'capability:doctor', status: doctor.score === 100 ? 'passed' : 'warning', score: doctor.score, level: doctor.level, missing: doctor.missing },
@@ -80,12 +80,17 @@ async function capabilityChecks(root, options) {
   return { checks, capabilities: { doctor, oracle, trace: traceReport, accept: acceptReport, observability: observabilityReport } };
 }
 
+// With a memo, reuses what the composed `check`/accept already ran in this invocation.
+async function commandGate(root, options, name, gateName) {
+  const result = await runCommand(root, name, { memo: options.memo });
+  const gate = { name: gateName, status: result.ok ? 'passed' : 'failed', message: result.ok ? undefined : `comando ${name} falhou (exit ${result.code})` };
+  return result.reused ? { ...gate, reused: true } : gate;
+}
+
 async function catalogGate(root, options, name, gateName, checks) {
   if (options.skipProjectCommands) return;
   const commands = await listCommands(root);
-  if (!commands[name]) return;
-  const result = await runCommand(root, name);
-  checks.push({ name: gateName, status: result.ok ? 'passed' : 'failed', message: result.ok ? undefined : `comando ${name} falhou (exit ${result.code})` });
+  if (commands[name]) checks.push(await commandGate(root, options, name, gateName));
 }
 
 async function scopeGate(root, options, checks) {
@@ -111,8 +116,7 @@ async function coverageGate(root, quality, options, checks) {
     checks.push({ name: 'quality:coverage', status: 'failed', message: 'policy min_coverage ativa, mas catálogo não tem comando "coverage"' });
     return;
   }
-  const result = await runCommand(root, 'coverage');
-  checks.push({ name: 'quality:coverage', status: result.ok ? 'passed' : 'failed', message: result.ok ? undefined : `comando coverage falhou (exit ${result.code})` });
+  checks.push(await commandGate(root, options, 'coverage', 'quality:coverage'));
 }
 
 async function initialChecks(root, quality, security, architecture, capabilities) {
@@ -156,9 +160,12 @@ export async function runCheck(root, options = {}) {
   const quality = await readQuality(root);
   const security = await readSecurity(root);
   const architecture = await readArchitecture(root);
-  const capabilities = await capabilityChecks(root, options);
+  // Each command runs at most once per invocation; gates and accept reuse the
+  // result (spec 004). `reuse_check_results: {enabled: false}` turns it off.
+  const run = { ...options, memo: ruleEnabled(quality, 'reuse_check_results', true) ? new Map() : undefined };
+  const capabilities = await capabilityChecks(root, run);
   const checks = await initialChecks(root, quality, security, architecture, capabilities);
-  await appendExecutionGates(root, quality, options, checks);
+  await appendExecutionGates(root, quality, run, checks);
   return checkResult(capabilities, checks, options);
 }
 
@@ -170,8 +177,9 @@ export async function createBaseline(root) {
 
 async function runProjectCommand(root, options, checks) {
   try {
-    const result = await runCommand(root, options.command ?? 'check');
-    checks.push({ name: 'commands:check', status: result.ok ? 'passed' : 'failed', result });
+    const result = await runCommand(root, options.command ?? 'check', { memo: options.memo });
+    const message = result.failed?.length ? `falharam: ${result.failed.join(', ')}` : undefined;
+    checks.push({ name: 'commands:check', status: result.ok ? 'passed' : 'failed', message, result });
   } catch (error) {
     checks.push({ name: 'commands:check', status: 'failed', message: error.message });
   }

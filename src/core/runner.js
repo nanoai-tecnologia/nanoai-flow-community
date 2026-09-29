@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { listCommands, flattenCommand, assertRunnable } from './commands.js';
+import { stepStart, stepEnd, progress } from './progress.js';
 
 const TRANSIENT_SPAWN = new Set(['EACCES', 'EBUSY', 'EPERM']);
 const TRANSIENT_CHILD_OUTPUT = /\bspawn (?:EACCES|EBUSY|EPERM)\b|access is denied|permission denied|acesso negado\.?/i;
@@ -53,29 +54,88 @@ async function runShell(command, cwd, timeoutSeconds) {
     result = await runShellOnce(command, cwd, timeoutSeconds);
     const transient = TRANSIENT_CHILD_OUTPUT.test(`${result.stdout}\n${result.stderr}`);
     const emptyFailure = !result.ok && !result.timedOut && !result.stdout.trim() && !result.stderr.trim();
-    if (result.ok || (!transient && !emptyFailure) || attempt + 1 === MAX_COMMAND_ATTEMPTS) return result;
+    // A timeout is never transient: retrying multiplies the wait (a suite that
+    // prints "access is denied" in its own tests would run 3× the timeout).
+    if (result.ok || result.timedOut || (!transient && !emptyFailure) || attempt + 1 === MAX_COMMAND_ATTEMPTS) return result;
     await pause(100 * (attempt + 1));
   }
   return result;
 }
 
-export async function runCommand(root, name) {
+// `memo` (Map name → promise) dedupes executions within ONE invocation: the
+// coverage/audit/e2e gates and concurrent children that resolve to the same
+// command reuse the result (failures included) instead of running the suite
+// again. Storing the promise (not the result) also covers the concurrent case.
+// Without a memo every call executes — the historical behavior.
+export async function runCommand(root, name, options = {}) {
+  const { memo } = options;
+  if (memo?.has(name)) return { ...(await memo.get(name)), reused: true };
+  const pending = executeCommand(root, name, options);
+  memo?.set(name, pending);
+  return pending;
+}
+
+async function executeCommand(root, name, options) {
   const commands = await listCommands(root);
   const command = commands[name];
   if (!command) throw new Error(`Unknown command: ${name}`);
-  if (command.composed_of) return runComposed(root, name);
+  if (command.composed_of) return runComposed(root, name, options);
   assertRunnable(command);
   return runShell(command.command, root, command.timeout_seconds ?? 300);
 }
 
-export async function runComposed(root, name) {
+// A reuse is not timed: the step did not run again, it only shows as reused.
+function trackStart(child, options) {
+  if (!options.memo?.has(child)) return stepStart(child);
+  progress(`↺ ${child} (reaproveitado)`);
+  return null;
+}
+
+async function runChildTracked(root, child, options) {
+  const startedAt = trackStart(child, options);
+  const finish = (ok) => { if (startedAt !== null) stepEnd(child, ok, startedAt); };
+  try {
+    const result = { name: child, ...(await runCommand(root, child, options)) };
+    finish(result.ok);
+    return result;
+  } catch (error) {
+    finish(false);
+    return { name: child, ok: false, code: 1, error: error.message };
+  }
+}
+
+// Path of every failed step; a composed child opens up as `parent > grandchild`.
+function failedSteps(results) {
+  return results.filter((item) => !item.ok).flatMap((item) => (
+    item.failed?.length ? item.failed.map((inner) => `${item.name} > ${inner}`) : [item.name]
+  ));
+}
+
+function aggregate(name, results) {
+  return { name, ok: results.every((item) => item.ok), results, failed: failedSteps(results) };
+}
+
+// `parallel: true` runs the DIRECT children concurrently and reports ALL
+// failures. A composed child (without the flag) runs its grandchildren serially
+// — it isolates chains with an artifact dependency (e.g. a coverage step writes
+// the report a diff-coverage step reads). Concurrent children must not share
+// mutable resources (database, port, output directory): keep those serial, in a
+// composed child of their own.
+async function runParallel(root, name, children, options) {
+  return aggregate(name, await Promise.all(children.map((child) => runChildTracked(root, child, options))));
+}
+
+export async function runComposed(root, name, options = {}) {
   const commands = await listCommands(root);
-  const names = flattenCommand(commands, name);
+  const command = commands[name];
+  if (command?.parallel && Array.isArray(command.composed_of)) return runParallel(root, name, command.composed_of, options);
+  // Without the flag: the historical serial run (flatten + stop at the first
+  // failure), now with per-step progress.
   const results = [];
-  for (const child of names) {
-    const result = await runCommand(root, child);
-    results.push({ name: child, ...result });
+  for (const child of flattenCommand(commands, name)) {
+    const result = await runChildTracked(root, child, options);
+    results.push(result);
     if (!result.ok) break;
   }
-  return { name, ok: results.every((item) => item.ok), results };
+  return aggregate(name, results);
 }

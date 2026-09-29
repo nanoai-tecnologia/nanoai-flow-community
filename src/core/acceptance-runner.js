@@ -27,7 +27,7 @@ export async function runAcceptanceCommand(root, commandRef, options = {}) {
   if (!commands[commandRef]) return { status: 'missing-test', ok: false, commandRef };
   if (options.execute === false) return { status: 'declared', ok: true, commandRef };
   try {
-    return executionEvidence(commandRef, await runCommand(root, commandRef));
+    return executionEvidence(commandRef, await runCommand(root, commandRef, { memo: options.memo }));
   } catch (error) {
     return { status: 'error', ok: false, commandRef, error: error.message };
   }
