@@ -144,3 +144,39 @@ test('node_modules nao versionado no gitignore ainda assim fica fora', async () 
   assert.ok(!files.some((file) => file.startsWith('node_modules/')));
   assert.ok(files.includes('index.js'));
 });
+
+// A project with a git submodule (gitlink, mode 160000, in the index) and an
+// ignored virtualenv. `git check-ignore --stdin` aborts the WHOLE batch with
+// exit 128 ("Pathspec '...' is in submodule '...'") when any path lies inside a
+// submodule, and a per-path ignore query that degrades to "nothing ignored"
+// then scans .venv/. An embedded repo plus `git add` writes the same gitlink as
+// `git submodule add`, without depending on clone or the file protocol.
+async function projectWithSubmodule() {
+  const root = await dir();
+  await write(root, '.gitignore', '.venv/\n');
+  await write(root, 'src/index.js', 'export const a = 1;\n');
+  await write(root, '.venv/lib/site.js', `const k = '${'AKIA' + 'IOSFODNN7EXAMPLE'}';\n`);
+  const sub = path.join(root, 'third_party/lib');
+  await write(sub, 'vendor.js', `const k = '${'AKIA' + 'IOSFODNN7EXAMPLE'}';\n`);
+  for (const args of [['init', '-q'], ['add', '-A'], ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'init']]) {
+    await gitRun(sub, args);
+  }
+  for (const args of [['init', '-q'], ['add', '-A'], ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'init']]) {
+    await gitRun(root, args);
+  }
+  return root;
+}
+
+test('submodulo nao desliga a filtragem por .gitignore nem entra na varredura', async () => {
+  const root = await projectWithSubmodule();
+  const files = (await listFiles(root)).map((file) => path.relative(root, file).split(path.sep).join('/'));
+
+  assert.ok(files.includes('src/index.js'), `código do projeto continua na lista: ${files.join(', ')}`);
+  assert.ok(!files.some((file) => file.startsWith('.venv/')), `.venv/ ignorado não pode aparecer: ${files.join(', ')}`);
+  // Submodule content is third-party code with its own repository and gates —
+  // the same class as vendor/.
+  assert.ok(!files.some((file) => file.startsWith('third_party/')), `conteúdo de submódulo fora: ${files.join(', ')}`);
+
+  const scan = await secretScan(root);
+  assert.equal(scan.status, 'passed', 'segredo em .venv/ ou no submódulo não pode reprovar');
+});
