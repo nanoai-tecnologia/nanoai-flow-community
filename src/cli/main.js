@@ -31,7 +31,7 @@ import { appendHistory } from '../core/history.js';
 import { logOverride, overrideStats } from '../core/overrides.js';
 import { watchStatus } from '../core/watch.js';
 import { writeText } from '../core/fs.js';
-import { renderHelp, offeringForCli } from '../core/capabilities.js';
+import { renderHelp, renderCommandHelp, offeringForCli } from '../core/capabilities.js';
 import { detectEdition } from '../core/edition.js';
 import { start } from '../core/start.js';
 import { renderUpdateNotice } from '../core/kernel-update.js';
@@ -73,7 +73,7 @@ export async function main(argv) {
   const args = parseArgs(argv);
   const [cmd, sub, ...rest] = args._;
   const root = process.cwd();
-  if (!cmd || cmd === 'help') return help(root);
+  if (!cmd || cmd === 'help' || args.help) return help(root, cmd === 'help' ? sub : cmd);
   if (detectEdition(root) === 'community' && offeringForCli(cmd) === 'PROFESSIONAL') {
     console.error(professionalNotice(cmd));
     process.exitCode = 2;
@@ -179,7 +179,8 @@ async function doctor(root, args = {}) {
   return print({ node: process.version, project: detected, maturity: `${score.level}/5 — ${score.levelName}`, score: `${score.score}/100`, passed: `${score.passed}/${score.total}`, saved: Boolean(args.save), missing: score.missing, advisories: score.advisories, checks: score.checks });
 }
 
-function help(root = process.cwd()) {
-  console.log(renderHelp(detectEdition(root)));
+function help(root = process.cwd(), cmd = undefined) {
+  const edition = detectEdition(root);
+  console.log(cmd ? renderCommandHelp(cmd, edition) : renderHelp(edition));
   return true;
 }
