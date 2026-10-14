@@ -23,6 +23,7 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
   - **`doctor` básico** — instalação válida, policies presentes, hooks instalados, comandos configurados, gates aprovados e receipt existente. Maturidade em 5 níveis, histórico (`--save`) e recomendações organizacionais são oferta Professional (o motor segue no core e continua sendo usado pelo `check`).
 
 ### Fixed
+- **`--help`/`-h` em qualquer subcomando é sem efeitos colaterais (D65).** O parser não conhecia `--help`: `nanoctl emit --help` executava um `emit` real e criava `CLAUDE.md`/`AGENTS.md` em subdiretórios do projeto; `watch`, `mcp` e `runtime start` subiam processos. Agora `--help`/`-h` é uma regra única do parser — nunca consumida como valor de outra flag — e o dispatcher imprime o help do subcomando (ou o global) e sai com 0 antes de despachar qualquer comando ou do gate de edição. Teste table-driven cobre todo subcomando registrado com snapshot do filesystem antes/depois.
 - **Timeout não é mais re-executado.** `runShell` tratava um comando que estourou o timeout como falha transitória quando a saída continha "access is denied"/"permission denied" — o que a própria suíte imprime nos testes de retry — e o rodava até 3× o timeout. Timeout agora devolve na primeira tentativa.
 
 ### Notes

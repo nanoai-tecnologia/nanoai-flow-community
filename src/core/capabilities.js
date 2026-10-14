@@ -139,3 +139,18 @@ export function renderHelp(edition = 'full') {
     'Exit codes: 0 sucesso; 1 gate reprovado; 2 erro operacional.'
   ].join('\n');
 }
+
+const TRANSPORT_HELP = { runtime: 'runtime start [--port 7844]', mcp: 'mcp' };
+
+function commandUsage(cmd) {
+  if (TRANSPORT_HELP[cmd]) return TRANSPORT_HELP[cmd];
+  return CAPABILITIES.find((c) => c.cli.split(/[\s|]+/).filter(Boolean).includes(cmd))?.help;
+}
+
+// Help for one subcommand; an unknown command falls back to the global help.
+export function renderCommandHelp(cmd, edition = 'full') {
+  const usage = commandUsage(cmd);
+  if (!usage) return renderHelp(edition);
+  const lines = usage.split('\n').map((line) => `  nanoctl ${line.trim()}`);
+  return [`Nano AI Code — ${cmd}`, '', 'Usage:', ...lines, '', 'Exit codes: 0 sucesso; 1 gate reprovado; 2 erro operacional.'].join('\n');
+}
