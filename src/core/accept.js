@@ -1,6 +1,7 @@
 import { loadTraceInput, TRACE_SCHEMA_VERSION } from './trace-input.js';
 import { runAcceptanceCommand } from './acceptance-runner.js';
 import { writeJsonReport, writeMarkdownReport, statusFromGaps } from './report.js';
+import { tierContext, tierOf, relaxForTier, tierGaps } from './accept-tier.js';
 
 const gap = (kind, severity, entityId, message, evidence = {}) => ({ kind, severity, entityId, message, evidence });
 const lower = (value) => String(value ?? '').toLowerCase();
@@ -85,8 +86,8 @@ function renderMarkdown(report) {
   return lines.join('\n');
 }
 
-async function evaluateIssue(root, issue, input, options) {
-  const gaps = structuralGaps(issue, input);
+async function evaluateIssue(root, issue, input, options, context) {
+  const gaps = [...relaxForTier(structuralGaps(issue, input), tierOf(issue, context)), ...(await tierGaps(root, issue, context, options))];
   const evidence = (await criterionEvidence(root, issue, options)).map((result) => ({ issueId: issue.id, ...result }));
   for (const result of evidence) {
     if (!result.ok) gaps.push(gap('acceptance-unverified', 'blocker', issue.id, `Critério marcado sem evidência executável: ${result.criterionId}.`, { criterionId: result.criterionId, status: result.status, commandRef: result.commandRef }));
@@ -96,7 +97,8 @@ async function evaluateIssue(root, issue, input, options) {
 
 async function evaluateIssues(root, input, options) {
   const results = [];
-  for (const issue of input.issues) results.push(await evaluateIssue(root, issue, input, options));
+  const context = await tierContext(root, options);
+  for (const issue of input.issues) results.push(await evaluateIssue(root, issue, input, options, context));
   return results;
 }
 
@@ -117,9 +119,19 @@ async function writeAcceptReport(root, report, options) {
   await writeMarkdownReport(root, options.markdownFile ?? 'ACCEPTANCE.md', renderMarkdown(report));
 }
 
+// With `issue`, the gate evaluates only that issue (the `next` of a flow is
+// per issue); without it, every issue in the trace-input, as before.
+function scopeToIssue(input, issueId) {
+  if (!issueId) return input;
+  const issues = input.issues.filter((item) => item.id === issueId);
+  if (!issues.length) throw new Error(`Issue não encontrada no trace-input: ${issueId}`);
+  return { ...input, issues };
+}
+
 export async function accept(root, options = {}) {
-  const input = await loadTraceInput(root, options);
-  if (!input) return { schemaVersion: TRACE_SCHEMA_VERSION, capability: 'accept', configured: false, status: 'skipped', summary: { reason: 'trace-input-not-found' }, gaps: [], evidence: [] };
+  const loaded = await loadTraceInput(root, options);
+  if (!loaded) return { schemaVersion: TRACE_SCHEMA_VERSION, capability: 'accept', configured: false, status: 'skipped', summary: { reason: 'trace-input-not-found' }, gaps: [], evidence: [] };
+  const input = scopeToIssue(loaded, options.issue);
   const results = await evaluateIssues(root, input, options);
   const report = buildAcceptReport(input, results.flatMap((item) => item.gaps), results.flatMap((item) => item.evidence));
   if (options.write !== false) await writeAcceptReport(root, report, options);

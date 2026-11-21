@@ -93,7 +93,7 @@ Quatro PRs empilhados, um por marco, sem a frente 5 (formato), que fica para dep
 - Incremental e determinístico: sem relógio (datas das fontes; janela relativa ao receipt mais novo), contagem = máximo entre gravado e derivado (apagar receipt antigo não reduz nada), entradas nunca somem, campos de aprovação humana sobrevivem, chaves em ordem fixa.
 - `index.md` ≤ 60 linhas, ranqueado por recorrência × recência; entrada com arquivo inexistente vira `stale` e sai do índice.
 - Toda entrada nasce `status: proposed`. Nada lê a memória para emitir regra; o texto emitido só aponta para o índice.
-- `decisions` no receipt (`src/core/decisions.js`): até 20 itens `{ what, why, files }`; `agent-decisions.md` renderiza as decisões ou diz que nenhuma foi registrada.
+- `decisions` no receipt (`{ what, why, files }`, renderizadas em `agent-decisions.md`) veio pela pilha da spec 005 (`receipt-format.js`), no mesmo formato; o `memory build` lê as pastas e as linhas de `receipts.jsonl`. O `decisions.js` que a 006 tinha saiu na integração.
 
 ## Removido ou trocado (já existe na Community)
 

@@ -1,0 +1,54 @@
+// `detail: "concise"` projections (spec 005, RF-04..RF-06). Concise keeps the
+// status, what failed and the actionable gaps; it drops what passed and swaps
+// long lists for counts. `full` is the 1.5.0 payload untouched (plus `next`).
+
+export const DETAILS = ['concise', 'full'];
+
+export function detailOf(value) {
+  if (value === undefined || value === null || value === '') return 'concise';
+  if (!DETAILS.includes(value)) throw new Error(`detail inválido: ${value}. Aceitos: ${DETAILS.join(', ')}`);
+  return value;
+}
+
+const count = (value) => (Array.isArray(value) ? value.length : 0);
+
+function failedEntry(check) {
+  const entry = { name: check.name, ...(check.message ? { message: check.message } : {}), ...(check.fix ? { fix: check.fix } : {}) };
+  if (Array.isArray(check.findings) && check.findings.length) entry.findings = check.findings.length;
+  if (Array.isArray(check.violations) && check.violations.length) entry.violations = check.violations.slice(0, 3);
+  return entry;
+}
+
+export function conciseCheck(result) {
+  const checks = result.checks ?? [];
+  const failed = checks.filter((check) => check.status === 'failed');
+  const warnings = checks.filter((check) => check.status === 'warning').map((check) => check.name);
+  return {
+    schemaVersion: result.schemaVersion, status: result.status, exitCode: result.exitCode,
+    projectCommandsRun: result.projectCommandsRun,
+    // Spec 006: the affected mode must stay visible, or a subset run reads as full.
+    ...(result.affected ? { affected: result.affected } : {}),
+    summary: { total: checks.length, failed: failed.length, warnings: warnings.length },
+    failed: failed.map(failedEntry),
+    ...(warnings.length ? { warnings } : {})
+  };
+}
+
+export function conciseDoctor(doctor) {
+  const { checks, advisories, ...rest } = doctor;
+  return { ...rest, ...(count(advisories) ? { advisories: count(advisories) } : {}) };
+}
+
+export function conciseOverview(data) {
+  const { tree, stacksDetailed, routes, scripts, entryPoints, generatedAt, ...rest } = data;
+  return {
+    ...rest,
+    entryPoints: (entryPoints ?? []).slice(0, 5).map((entry) => entry.file),
+    counts: { entryPoints: count(entryPoints), routes: count(routes), scripts: count(scripts), tree: count(tree), subprojects: count(stacksDetailed) }
+  };
+}
+
+export function conciseStart(report) {
+  const { protocol, files, ...rest } = report;
+  return { ...rest, gaps: (report.gaps ?? []).map(({ evidence, ...gap }) => gap) };
+}

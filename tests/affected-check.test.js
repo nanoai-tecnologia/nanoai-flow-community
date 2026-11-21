@@ -158,13 +158,3 @@ test('nano_overview { graph } e nano_run_check { affected } expõem grafo e afet
   assert.equal(check.affected.mode, 'affected');
 });
 
-test('CA-18: receipt com decisions renderiza agent-decisions.md; sem decisions diz que nenhuma foi registrada', async () => {
-  const dir = await project();
-  const decisions = [{ what: 'usar semáforo', why: 'máquina com pouca RAM', files: ['src/a.js'] }];
-  const withDecisions = await generateReceipt(dir, { skipProjectCommands: true, decisions });
-  assert.deepEqual(withDecisions.summary.decisions, decisions);
-  assert.match(await readFile(path.join(withDecisions.dir, 'agent-decisions.md'), 'utf8'), /usar semáforo[\s\S]*Por quê: máquina com pouca RAM[\s\S]*`src\/a\.js`/);
-  const without = await generateReceipt(dir, { skipProjectCommands: true });
-  assert.equal(without.summary.decisions, undefined);
-  assert.match(await readFile(path.join(without.dir, 'agent-decisions.md'), 'utf8'), /Nenhuma decisão foi registrada/);
-});
