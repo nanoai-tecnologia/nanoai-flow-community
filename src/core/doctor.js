@@ -148,45 +148,7 @@ async function tally(root) {
   return { byLevel, missing, checks, passed, total: checks.length };
 }
 
-// Basic doctor (Community offering, ADR 0004 §5): confirms the install is
-// standing. Five-level maturity, history and organizational recommendations are
-// a Professional offering — the engine above stays in the shared core.
-function basicItems(root) {
-  return [
-    item('instalação válida', 'válido', () => nonEmpty(root, '.nano/project.yml')),
-    item('policies presentes', 'válido', () => policiesPresent(root)),
-    item('hooks instalados', 'comprovado', () => hasHook(root, 'pre-commit')),
-    item('comandos configurados', 'executável', () => catalogCommand(root, 'check')),
-    item('gates aprovados', 'comprovado', () => essentialGates(root)),
-    item('receipt existente', 'comprovado', () => hasReceipt(root))
-  ];
-}
-
-async function policiesPresent(root) {
-  const files = ['quality', 'security', 'architecture'].map((p) => `.nano/policies/${p}.yml`);
-  for (const rel of files) if (!(await nonEmpty(root, rel))) return false;
-  return nonEmpty(root, '.nano/permissions.yml');
-}
-
-async function essentialGates(root) {
-  if ((await contractsGate(root)).status !== 'passed') return false;
-  return (await neutralityGate(root)).status === 'passed';
-}
-
-async function hasReceipt(root) {
-  const dir = path.join(root, '.nano', 'receipts');
-  return (await exists(dir)) && (await fs.readdir(dir)).length > 0;
-}
-
-export async function doctorBasic(root) {
-  const items = await evalLevel(basicItems(root));
-  const passed = items.filter((i) => i.ok).length;
-  const missing = items.filter((i) => !i.ok).map((i) => ({ stage: i.stage, item: i.name }));
-  return { mode: 'basic', status: missing.length ? 'degraded' : 'ok', passed, total: items.length, missing, checks: items };
-}
-
 export async function doctorScore(root, options = {}) {
-  if (options.basic) return doctorBasic(root);
   const { byLevel, missing, checks, passed, total } = await tally(root);
   const level = maturityLevel(byLevel);
   // update stays out of checks/score: a new version is information, not a
