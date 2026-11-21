@@ -13,7 +13,7 @@ import { listFiles } from '../src/core/fs.js';
 // not telemetry. Any new file touching the network fails until it is justified
 // here, and justifying it means explaining why it is not collection.
 const BUDGET = {
-  'src/core/remote-adapters.js': 'change request no SCM escolhido pelo projeto; oferta Professional, e o destino e o SCM do cliente',
+  'src/core/remote-adapters.js': 'change request no SCM escolhido pelo projeto; oferta Enterprise (bloqueada na Community), e o destino e o SCM do cliente',
   'src/core/runtime.js': 'servidor HTTP local: escuta em 127.0.0.1, nao envia',
   'src/core/kernel-update.js': 'consulta a versao publicada no registry; opt-in por --check-update, e o dado que sai e o nome do pacote',
   'src/core/git.js': 'executa o git do projeto; fetch/push vao para o remote que o projeto ja tem configurado',
@@ -68,7 +68,7 @@ test('o core não carrega coletor, telemetria nem endpoint de ingestão', async 
   for (const file of await sourceFiles()) {
     const text = await readFile(file, 'utf8');
     // Names that give collection away. The real collector lives in the
-    // Intelligence MCP, which is a Professional app and is imported by nothing
+    // Intelligence MCP, which is an Enterprise app and is imported by nothing
     // here.
     if (/\b(submitStatistics|sendTelemetry|nanoai_flow\.submit|ingestEndpoint|telemetryUrl)\b/.test(text)) {
       suspicious.push(relative(file));

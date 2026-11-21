@@ -20,14 +20,14 @@
   <a href="#how-it-works">How it works</a> ·
   <a href="#install">Install</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="#professional">Professional</a>
+  <a href="#enterprise">Enterprise</a>
 </p>
 
 ---
 
 **Nano AI Code** is an installable layer of methodology, skills, instructions, hooks, policies, gates, contracts and receipts for AI development agents — right inside your repository and your agent. It is **zero-token** (the kernel never calls an LLM), **100% agnostic** (portable local defaults, never assumes a vendor), **local-first** and **MCP-first**. It is not a web system: it lives in your repo.
 
-> **What the Community is for:** give a developer or team the **essential method**, running locally, for free — from the first `init` to the `receipt` that proves the delivery.
+> **What the Community is for:** the **whole core** for the developer and the repository, running locally, for free — full SDD, repository analysis and your own data, from the first `init` to the `receipt` that proves the delivery. Nothing leaves your machine.
 
 ## Why
 
@@ -40,7 +40,8 @@
 ## What you get
 
 - **Install into a project** (`nanoctl init`) with **local, offline** use.
-- **Essential SDD flow:** `init` → `start` → `check` → `accept` → `receipt`.
+- **Full SDD:** `spec`, `adr`, `work-item`, `trace` and the flow `init` → `start` → `check` → `accept` → `receipt`.
+- **Repository analysis:** `overview`, `assess`, `onboarding`, local `bench` and the full `doctor` with maturity and local history.
 - **Fundamental gates:** file & function size, coverage, tests/lint, secret-scan, `no-verify` block, receipt required.
 - **Hooks:** `pre-commit`/`pre-push` and native agent hooks (Stop/PreToolUse) that run `check` and protect the branch.
 - **Multi-skill:** load several skills; starts with `nano-project-workflow`.
@@ -91,10 +92,13 @@ In Claude Code (and compatible agents), `init` registers the `nano-flow` MCP ser
 ### Commands
 
 ```text
-nanoctl init      nanoctl start     nanoctl accept
-nanoctl detect    nanoctl check     nanoctl receipt
-nanoctl emit      nanoctl doctor    nanoctl hooks install
-nanoctl sync      nanoctl mcp
+nanoctl init      nanoctl start       nanoctl accept
+nanoctl detect    nanoctl check       nanoctl receipt
+nanoctl emit      nanoctl doctor      nanoctl hooks install
+nanoctl sync      nanoctl mcp         nanoctl trace
+nanoctl spec      nanoctl adr         nanoctl work-item
+nanoctl overview  nanoctl assess      nanoctl onboarding
+nanoctl bench     nanoctl worktree    nanoctl change-request
 ```
 
 **Exit codes:** `0` success · `1` gate failed · `2` operational error.
@@ -105,16 +109,15 @@ nanoctl sync      nanoctl mcp
 
 ---
 
-<h2 id="professional">🚀 Nano AI Code Professional</h2>
+<h2 id="enterprise">🚀 Enterprise</h2>
 
-When the method grows from an individual habit into a **squad and company operation**, **Professional** kicks in — installed on top of the Community, no fork:
+The Community is the whole core for the developer and the repository. **Enterprise** adds the **company view** — what only makes sense above a single repository — installed on top of the Community, no fork:
 
-- **Intelligence & metrics:** Intelligence MCP, statistics ingestion, **analytical PostgreSQL**, **Metabase**, dashboards and **technical & executive reports**.
-- **Scale:** **multi-squad** and **multi-repository** management, specialized roles, **organizational policies** and advanced gates.
-- **Governance:** full traceability, benchmarks, historical & maturity analysis, remote change requests (GitHub/GitLab/Bitbucket).
-- **Advanced stack packs:** Next.js, NestJS, React, Node APIs, FastAPI/Django, Spring, .NET, Go, Rust, microservices, monorepos, security and compliance.
-- **Operations:** private signed updates, deployment, onboarding, **training** and **support/SLA**.
+- **Aggregated data:** many repositories and teams in one place, through telemetry hosted by Nano AI and a multi-tenant query API. The Community never sends anything.
+- **Teams:** squads, specialized roles, **organizational policies**, advanced stack packs (Next.js, NestJS, Spring, .NET, Go, Rust, monorepos, security and compliance…), remote change requests (GitHub/GitLab/Bitbucket) and overrides at scale.
+- **Learning and evolution:** organizational memory across repositories, company skills, maturity per team over time.
+- **Delivery speed:** lead time, cycle time, throughput, cost per accepted task by team and by model.
+- **Ranking of teams, never of people:** teams, squads, repositories, models and task types.
+- **Service:** onboarding, **training**, **support/SLA**, private signed updates and an air-gapped option.
 
-Measure your team's evolution, standardize delivery, and turn quality into data.
-
-**Talk to us:** [nanoai.com.br](https://nanoai.com.br) · **[Explore Professional →](https://nanoai.com.br)**
+**Talk to us:** [nanoai.com.br](https://nanoai.com.br) · **[Explore Enterprise →](https://nanoai.com.br)**

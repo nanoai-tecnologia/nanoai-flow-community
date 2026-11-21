@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAPABILITIES, MCP_ONLY_TOOLS, TRANSPORT_ONLY, CAPABILITY_EDITIONS, EDITIONS, CAPABILITY_OFFERING, OFFERINGS, renderHelp, offeringForCli, offeringForTool } from '../src/core/capabilities.js';
+import { CAPABILITIES, MCP_ONLY_TOOLS, TRANSPORT_ONLY, CAPABILITY_EDITIONS, EDITIONS, CAPABILITY_OFFERING, OFFERINGS, capabilityOffering, renderHelp, offeringForCli, offeringForTool } from '../src/core/capabilities.js';
 import { toolList } from '../src/core/mcp.js';
 import { main } from '../src/cli/main.js';
 
@@ -39,25 +39,28 @@ test('paridade: toda capability aparece no help completo (registry)', () => {
   assert.deepEqual(missing, [], `capability fora do help: ${missing.join(', ')}`);
 });
 
-test('edição: help da Community lista só a oferta Community + nota Professional', () => {
+test('edição: help da Community lista a oferta Community e não cita Professional', () => {
   const help = captureHelp(); // main help sem overlay = edição community
   for (const c of CAPABILITIES.filter((c) => CAPABILITY_OFFERING[c.name] === 'COMMUNITY')) {
     assert.ok(help.includes(c.cli), `esperado no help Community: ${c.cli}`);
   }
-  assert.ok(help.includes('Professional'), 'help Community deve citar o Professional');
-  // The full help line of a Professional command only exists in the full help,
-  // not in the Community offering (at most the root shows up there, in the note).
-  const overview = CAPABILITIES.find((c) => c.name === 'overview');
-  assert.ok(!help.includes(overview.help), 'linha de help Professional não deve estar na oferta Community');
+  assert.ok(!/Professional/.test(help), 'Professional deixou de ser edição (ADR 0008)');
+  // Every capability is offered in Community, so there is no Enterprise note.
+  assert.ok(!help.includes('Enterprise ('), 'sem capability Enterprise, o help não traz a nota do overlay');
 });
 
 test('edição: gate mapeia CLI e tool para a oferta', () => {
   assert.equal(offeringForCli('check'), 'COMMUNITY');
-  assert.equal(offeringForCli('overview'), 'PROFESSIONAL');
+  assert.equal(offeringForCli('overview'), 'COMMUNITY');
+  assert.equal(offeringForCli('trace'), 'COMMUNITY');
   assert.equal(offeringForCli('mcp'), 'COMMUNITY'); // transporte
   assert.equal(offeringForTool('nano_run_check'), 'COMMUNITY');
-  assert.equal(offeringForTool('nano_overview'), 'PROFESSIONAL');
+  assert.equal(offeringForTool('nano_overview'), 'COMMUNITY');
   assert.equal(offeringForTool('nano_read_file'), 'COMMUNITY'); // file-op core
+});
+
+test('oferta: capability sem classificação fica fora da Community', () => {
+  assert.equal(capabilityOffering('capability-inexistente'), 'ENTERPRISE');
 });
 
 test('paridade: o agent via MCP consegue instanciar e endurecer um projeto', () => {
@@ -72,7 +75,7 @@ test('edição: toda capability tem edição válida (SHARED_CORE/COMMUNITY)', (
   assert.deepEqual(missing, [], `capability sem edição: ${missing.join(', ')}`);
   for (const [name, edition] of Object.entries(CAPABILITY_EDITIONS)) {
     assert.ok(EDITIONS.includes(edition), `${name}: edição inválida ${edition}`);
-    assert.ok(['SHARED_CORE', 'COMMUNITY'].includes(edition), `${name}: kernel só tem SHARED_CORE/COMMUNITY (Pro vive no overlay)`);
+    assert.ok(['SHARED_CORE', 'COMMUNITY'].includes(edition), `${name}: kernel só tem SHARED_CORE/COMMUNITY (Enterprise vive no overlay)`);
   }
 });
 
@@ -82,7 +85,12 @@ test('edição: nenhuma chave órfã em CAPABILITY_EDITIONS', () => {
   assert.deepEqual(orphans, [], `edição para capability inexistente: ${orphans.join(', ')}`);
 });
 
-test('oferta: toda capability tem oferta válida (COMMUNITY/PROFESSIONAL)', () => {
+test('edição: valores são SHARED_CORE, COMMUNITY e ENTERPRISE (ADR 0008)', () => {
+  assert.deepEqual(EDITIONS, ['SHARED_CORE', 'COMMUNITY', 'ENTERPRISE']);
+  assert.deepEqual(OFFERINGS, ['COMMUNITY', 'ENTERPRISE']);
+});
+
+test('oferta: toda capability tem oferta válida (COMMUNITY/ENTERPRISE)', () => {
   const missing = CAPABILITIES.filter((c) => !CAPABILITY_OFFERING[c.name]).map((c) => c.name);
   assert.deepEqual(missing, [], `capability sem oferta: ${missing.join(', ')}`);
   for (const [name, offering] of Object.entries(CAPABILITY_OFFERING)) {
@@ -90,12 +98,15 @@ test('oferta: toda capability tem oferta válida (COMMUNITY/PROFESSIONAL)', () =
   }
 });
 
-test('oferta: superfície Community é o fluxo mínimo definido (ADR 0004)', () => {
-  const community = Object.entries(CAPABILITY_OFFERING).filter(([, o]) => o === 'COMMUNITY').map(([n]) => n).sort();
-  // mcp is TRANSPORT_ONLY (not a capability), so it does not show up here — it is
-  // offered implicitly.
-  assert.deepEqual(community, ['accept', 'check', 'commands', 'detect', 'doctor', 'emit', 'hooks', 'init', 'receipt', 'start', 'sync'],
-    'a oferta Community deve ser exatamente o fluxo mínimo local');
+test('oferta: Community é o core inteiro — SDD, análise e doctor completo (ADR 0008 §2)', () => {
+  for (const name of ['spec', 'adr', 'work-item', 'trace', 'overview', 'assess', 'onboarding', 'bench', 'doctor']) {
+    assert.equal(CAPABILITY_OFFERING[name], 'COMMUNITY', `${name} deve ser oferta Community`);
+  }
+  // What Enterprise adds (advanced packs, specialized roles, organizational
+  // policies, remote change request, Intelligence MCP) is overlay content, not a
+  // CLI capability; remote change request is gated by provider in scm.js.
+  const enterprise = Object.entries(CAPABILITY_OFFERING).filter(([, o]) => o !== 'COMMUNITY').map(([n]) => n);
+  assert.deepEqual(enterprise, [], `capability fora da Community sem decisão de produto: ${enterprise.join(', ')}`);
 });
 
 test('oferta: nenhuma chave órfã em CAPABILITY_OFFERING', () => {
