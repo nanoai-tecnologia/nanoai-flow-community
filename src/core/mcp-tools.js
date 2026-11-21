@@ -11,7 +11,6 @@ import { createAdr } from './adr.js';
 import { createWorktree } from './git.js';
 import { createMilestone, createBrief, appendDecision, reviewChangeRequest } from './artifacts.js';
 import { checkScope } from './scope.js';
-import { detectEdition } from './edition.js';
 import { emit } from './emitters.js';
 import { sync } from './sync.js';
 import { assess } from './assess.js';
@@ -57,7 +56,7 @@ const TOOLS = [
   { name: 'nano_generate_ci', description: 'Gera CI pelo adapter explicitamente escolhido; padrão local.', inputSchema: schema({ provider: str('Id do adapter; padrão local.') }), run: (root, args) => generateCiFile(root, args.provider ?? 'local') },
   { name: 'nano_inspect_project', description: 'Detecta stack, package manager, framework, git, docker e estado do diretório .nano.', inputSchema: schema(), run: (root) => detectProject(root) },
   { name: 'nano_list_commands', description: 'Lista o catálogo versionado em .nano/commands.yml. Consulte antes de executar; não invente comandos.', inputSchema: schema(), run: (root) => listCommands(root) },
-  { name: 'nano_doctor', description: 'Audita maturidade AI-First e devolve score, nível e lacunas comportamentais. Com checkUpdate=true consulta o registry e anexa o campo update (fora do score) avisando se há versão nova do kernel.', inputSchema: schema({ checkUpdate: bool('Consulta o registry e anexa update. Opt-in: sem isso não há rede.'), detail }), run: (root, args) => doctorFlow(root, { ...args, basic: detectEdition(root) === 'community' }) },
+  { name: 'nano_doctor', description: 'Audita maturidade AI-First e devolve score, nível e lacunas comportamentais. Com checkUpdate=true consulta o registry e anexa o campo update (fora do score) avisando se há versão nova do kernel.', inputSchema: schema({ checkUpdate: bool('Consulta o registry e anexa update. Opt-in: sem isso não há rede.'), detail }), run: (root, args) => doctorFlow(root, args) },
   { name: 'nano_trace', description: 'Verifica rastreabilidade PRD→requisitos→milestones→issues→change requests. Zero-token e provider-neutral.', inputSchema: schema({ inputPath: str('Arquivo trace-input.json relativo à raiz.'), write: bool('Grava TRACE.json e TRACE.md.') }), run: (root, args) => trace(root, { inputPath: args.inputPath, write: args.write !== false }) },
   { name: 'nano_start', description: 'Gate Definition-of-Ready: diz se a issue está pronta para começar (critérios, refinamento, label, milestone, requisito) e emite o protocolo do board — mover coluna, assinar e cumprir critérios. Rode antes de escrever código. O kernel não escreve no board; quem executa é você.', inputSchema: schema({ issueId: str('Id da issue no trace-input.'), inputPath: str('Arquivo trace-input.json relativo à raiz.'), write: bool('Grava START.json e START.md.'), detail }, ['issueId']), run: (root, args) => startFlow(root, args) },
   { name: 'nano_accept', description: 'Valida aceite no-bypass: estado, assignee, workflow, change request e critérios executáveis pelo catálogo.', inputSchema: schema({ issue, inputPath: str('Arquivo trace-input.json relativo à raiz.'), write: bool('Grava ACCEPTANCE.json e ACCEPTANCE.md.'), runTests: bool('Executa comandos referenciados no catálogo; padrão true.') }), run: (root, args) => acceptFlow(root, args) },
