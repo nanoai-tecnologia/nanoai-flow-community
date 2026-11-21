@@ -132,7 +132,7 @@ export async function receiptFlow(root, args = {}) {
 
 export async function doctorFlow(root, args = {}) {
   const detail = detailOf(args.detail);
-  const doctor = await doctorScore(root, { checkUpdate: Boolean(args.checkUpdate), basic: Boolean(args.basic) });
+  const doctor = await doctorScore(root, { checkUpdate: Boolean(args.checkUpdate) });
   const oracle = await oracleStrength(root);
   const next = nextForDoctor(doctor, oracle, { permissions: await readPermissions(root) });
   return shapeDoctor(doctor, oracle, next, detail);

@@ -9,9 +9,8 @@ import { numericRule, ruleEnabled, isCodeFile, readQuality } from '../src/core/p
 import { renderCi } from '../src/core/ci.js';
 import { main } from '../src/cli/main.js';
 
-// Este arquivo exercita comandos de oferta Professional via CLI (spec/scope/…).
-// Runs as the Professional edition so the edition gate does not block them.
-process.env.NANOAI_EDITION = 'professional';
+// Exercises spec/scope/… through the CLI. They are Community offering
+// (ADR 0008), so no edition override is needed.
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-cov-'));
 
