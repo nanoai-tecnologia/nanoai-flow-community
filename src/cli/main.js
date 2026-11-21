@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { parseArgs } from './args.js';
 import { renderStats } from '../core/receipt-stats.js';
 import { detectProject } from '../core/detect.js';
@@ -67,7 +68,8 @@ function printStats(stats, args) {
 }
 
 function receiptOptions(args) {
-  return { ...checkOptions(args), issue: args.issue, usageFile: args['usage-from'] ? path.resolve(args['usage-from']) : undefined };
+  const decisions = args.decisions ? JSON.parse(readFileSync(path.resolve(args.decisions), 'utf8')) : undefined;
+  return { ...checkOptions(args), issue: args.issue, detail: args.detail, decisions, usageFile: args['usage-from'] ? path.resolve(args['usage-from']) : undefined };
 }
 
 function workItemOptions(args) {
@@ -133,6 +135,7 @@ async function runCore(root, cmd, sub, rest, args) {
   if (cmd === 'commands' && sub === 'list') return print(await listCommands(root));
   if (cmd === 'commands' && sub === 'run') return printWithExit(await runCommand(root, rest[0]), (result) => result.ok);
   if (cmd === 'check') return printFlow(await checkFlow(root, { ...checkOptions(args), ...flowArgs(args) }), (result) => result.status === 'passed', args);
+  if (cmd === 'receipt' && sub === 'migrate') return print(await receiptFlow(root, { migrate: true }));
   if (cmd === 'receipt' && sub === 'stats') return printStats(await receiptFlow(root, { stats: true, by: args.by, since: args.since }), args);
   if (cmd === 'receipt') return printFlow(await receiptFlow(root, receiptOptions(args)), (result) => result.summary.status === 'passed', args);
   if (cmd === 'runtime' && sub === 'start') return startRuntime(root, Number(args.port ?? 7844));

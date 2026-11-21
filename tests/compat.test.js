@@ -81,6 +81,6 @@ test('sync não regrava base de arquivos em conflito não aplicados', async () =
 test('regras emitidas referenciam nomes reais das tools (nano_*)', async () => {
   const root = await gitProject();
   const rules = await readFile(path.join(root, 'CLAUDE.md'), 'utf8');
-  assert.match(rules, /nano_list_commands/);
+  assert.match(rules, /nano_inspect/);
   assert.doesNotMatch(rules, /`nano\.[a-z_]+`/, 'regras ainda citam nomes com ponto que não existem no server');
 });

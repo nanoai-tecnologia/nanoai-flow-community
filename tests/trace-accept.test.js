@@ -118,10 +118,9 @@ test('receipt não persiste caminho absoluto e inclui capabilities', async () =>
   input.milestones = [];
   await prepare(root, input);
   const receipt = await generateReceipt(root, { skipProjectCommands: true });
-  const summaryText = await readFile(path.join(receipt.dir, 'summary.json'), 'utf8');
-  const checksText = await readFile(path.join(receipt.dir, 'checks.json'), 'utf8');
-  assert.ok(!summaryText.includes(path.resolve(root)) && !checksText.includes(path.resolve(root)));
-  const summary = JSON.parse(summaryText);
+  const lineText = await readFile(path.join(root, '.nano', 'receipts', 'receipts.jsonl'), 'utf8');
+  assert.ok(!lineText.includes(path.resolve(root)) && !JSON.stringify(receipt).includes(path.resolve(root)));
+  const summary = JSON.parse(lineText.trim().split(/\r?\n/).at(-1));
   assert.equal(summary.schemaVersion, '1.1'); // receipt 1.1 (spec 005) is additive over 1.0
   assert.ok(summary.capabilities.trace && summary.capabilities.accept);
   assert.ok(Array.isArray(summary.evidence));

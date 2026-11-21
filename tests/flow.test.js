@@ -25,12 +25,13 @@ async function followNext(root, first) {
   return trail;
 }
 
-const ORDER = ['nano_start', 'nano_run_check', 'nano_accept', 'nano_generate_receipt'];
+// Since M5 `next` points at the consolidated surface.
+const ORDER = ['nano_start', 'nano_check', 'nano_accept', 'nano_receipt'];
 
 function assertInOrder(trail) {
   const positions = trail.map((tool) => ORDER.indexOf(tool));
   for (let i = 1; i < positions.length; i += 1) assert.ok(positions[i] >= positions[i - 1], `fora de ordem: ${trail.join(' → ')}`);
-  assert.equal(trail.at(-1), 'nano_generate_receipt');
+  assert.equal(trail.at(-1), 'nano_receipt');
 }
 
 test('CA-05: encadear só next[0] vai do start ao receipt sem chamada fora de ordem', async () => {
@@ -43,7 +44,7 @@ test('CA-05/CA-24: com require_verification_proof o encadeamento continua em ord
   const root = await flowProject({ requireProof: true });
   const trail = await followNext(root, { tool: 'nano_run_check', args: { issue: 'ISSUE-1', skipProjectCommands: true } });
   assertInOrder(trail);
-  assert.equal(trail[1], 'nano_run_check', 'check rápido sem prova leva ao check completo');
+  assert.equal(trail[1], 'nano_check', 'check rápido sem prova leva ao check completo');
 });
 
 test('CA-01: toda resposta MCP é JSON compacto (sem indentação)', async () => {
@@ -110,7 +111,7 @@ test('CA-27: três falhas seguidas do mesmo gate geram a dica de escalonamento',
   await writeFile(`${root}/.nano/commands.yml`, 'commands:\n  check:\n    command: node -e "process.exit(3)"\n    safe: true\n');
   const results = [];
   for (let i = 0; i < 3; i += 1) results.push(await callTool(root, 'nano_run_check', { issue: 'ISSUE-1' }));
-  assert.equal(results[0].next[0].tool, 'nano_run_check');
+  assert.equal(results[0].next[0].tool, 'nano_check');
   assert.ok(results[0].next[0].fix.length >= 1);
   assert.equal(results[2].next[0].tool, null);
   assert.match(results[2].next[0].why, /escalar/);

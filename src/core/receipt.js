@@ -1,5 +1,7 @@
 import path from 'node:path';
 import { ensureDir, writeText } from './fs.js';
+import { truncateOutputs, normalizeDecisions, renderDecisions, receiptLine } from './receipt-format.js';
+import { receiptLayout, appendReceiptLine } from './receipt-store.js';
 import { runCheck } from './checks.js';
 import { headSha } from './git.js';
 import { collectUsage, consumeUsageFile } from './usage.js';
@@ -9,8 +11,16 @@ import { collectUsage, consumeUsageFile } from './usage.js';
 // stay: the verification gate reads them.
 export const RECEIPT_SCHEMA_VERSION = '1.1';
 
+let lastStamp = '';
+let sameStamp = 0;
+
+// Sortable and unique within the process: two receipts in the same
+// millisecond get a suffix instead of colliding in receipts.jsonl.
 function stamp() {
-  return new Date().toISOString().replace(/[:.]/g, '-');
+  const base = new Date().toISOString().replace(/[:.]/g, '-');
+  sameStamp = base === lastStamp ? sameStamp + 1 : 0;
+  lastStamp = base;
+  return sameStamp ? `${base}-${sameStamp}` : base;
 }
 
 function portable(value, root) {
@@ -29,19 +39,25 @@ function capabilitySummary(capabilities = {}) {
   };
 }
 
-function evidenceFiles(check, receiptId) {
+function evidenceFiles(check, receiptId, layout) {
   const evidence = [];
   if (check.capabilities?.trace?.configured) evidence.push('TRACE.json', 'TRACE.md');
   if (check.capabilities?.accept?.configured) evidence.push('ACCEPTANCE.json', 'ACCEPTANCE.md');
-  evidence.push(`.nano/receipts/${receiptId}/checks.json`);
+  if (layout !== 'jsonl') evidence.push(`.nano/receipts/${receiptId}/checks.json`);
+  if (layout !== 'dir') evidence.push('.nano/receipts/receipts.jsonl');
   return evidence;
+}
+
+function decisionFields(decisions) {
+  const list = normalizeDecisions(decisions);
+  return list.length ? { decisions: list } : {};
 }
 
 function usageFields(info) {
   return { usage: info.usage, ...(info.usageReason ? { usageReason: info.usageReason } : {}), usageWarnings: info.usageWarnings ?? [] };
 }
 
-function buildSummary(root, check, options, receiptId, head, usageInfo) {
+function buildSummary(root, check, options, receiptId, head, usageInfo, layout) {
   return {
     schemaVersion: RECEIPT_SCHEMA_VERSION, receiptId,
     ...(options.issue ? { issue: String(options.issue) } : {}), ...(options.tier ? { tier: options.tier } : {}), project: { name: path.basename(path.resolve(root)) },
@@ -50,25 +66,36 @@ function buildSummary(root, check, options, receiptId, head, usageInfo) {
     ...(options.role ? { role: options.role } : {}),
     capabilities: capabilitySummary(check.capabilities),
     checks: check.checks.map((item) => ({ name: item.name, status: item.status, message: item.message })),
-    evidence: evidenceFiles(check, receiptId),
-    ...usageFields(usageInfo)
+    evidence: evidenceFiles(check, receiptId, layout),
+    ...usageFields(usageInfo),
+    ...decisionFields(options.decisions)
   };
 }
 
-async function persistReceipt(root, dir, summary, check) {
-  await writeText(path.join(dir, 'summary.json'), `${JSON.stringify(portable(summary, root), null, 2)}\n`);
-  await writeText(path.join(dir, 'checks.json'), `${JSON.stringify(portable(check, root), null, 2)}\n`);
-  await writeText(path.join(dir, 'agent-decisions.md'), '# Agent Decisions\n\nReceipt portátil gerado pelo Nano Flow.\n');
+async function writeFolder(root, summary, check) {
+  const dir = path.join(root, '.nano/receipts', summary.receiptId);
+  await ensureDir(dir);
+  await writeText(path.join(dir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+  await writeText(path.join(dir, 'checks.json'), `${JSON.stringify(check, null, 2)}\n`);
+  await writeText(path.join(dir, 'agent-decisions.md'), renderDecisions(summary.decisions ?? []));
+  return dir;
+}
+
+// Layout jsonl (default): one compact line; dir: the 1.0 folder; both: both.
+async function persistReceipt(root, summary, check, layout) {
+  const dir = layout === 'jsonl' ? null : await writeFolder(root, summary, check);
+  if (layout !== 'dir') await appendReceiptLine(root, receiptLine(summary, check));
+  return dir;
 }
 
 export async function generateReceipt(root, options = {}) {
-  const check = options.check ?? await runCheck(root, { ...options, writeCapabilityReports: true });
+  const raw = options.check ?? await runCheck(root, { ...options, writeCapabilityReports: true });
+  const check = portable(options.detail === 'full' ? raw : truncateOutputs(raw), root);
   const receiptId = stamp();
-  const dir = path.join(root, '.nano/receipts', receiptId);
-  await ensureDir(dir);
+  const layout = await receiptLayout(root);
   const usageInfo = options.usageInfo ?? await collectUsage(root, { usageFile: options.usageFile, issue: options.issue, tier: options.tier, attempts: options.attempts });
-  const summary = buildSummary(root, check, options, receiptId, await headSha(root), usageInfo);
-  await persistReceipt(root, dir, summary, check);
+  const summary = portable(buildSummary(root, check, options, receiptId, await headSha(root), usageInfo, layout), root);
+  const dir = await persistReceipt(root, summary, check, layout);
   if (summary.usage?.source === 'file') await consumeUsageFile(root);
-  return { dir, summary };
+  return { dir, summary, check };
 }

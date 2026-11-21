@@ -23,7 +23,7 @@ function transcriptLines() {
 
 async function receiptSummary(root, args = {}) {
   const result = await callTool(root, 'nano_generate_receipt', { skipProjectCommands: true, issue: 'ISSUE-1', ...args });
-  return { result, raw: await readFile(path.join(result.dir, 'summary.json'), 'utf8') };
+  return { result, raw: await readFile(path.join(root, '.nano', 'receipts', 'receipts.jsonl'), 'utf8') };
 }
 
 test('CA-07: adapter file → usage do receipt igual ao .nano/usage.json normalizado', async () => {
