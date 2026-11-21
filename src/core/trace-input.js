@@ -55,7 +55,7 @@ function normalizeIssue(value, index) {
     labels: array(value?.labels).map(String), assignees: array(value?.assignees).map(String),
     columnHistory: array(value?.columnHistory), changeRequests: array(value?.changeRequests).map(normalizeChangeRequest),
     acceptanceCriteria: array(value?.acceptanceCriteria).map(normalizeCriterion),
-    started: Boolean(value?.started), closedAt: value?.closedAt ?? null
+    started: Boolean(value?.started), closedAt: value?.closedAt ?? null, files: array(value?.files).map(String)
   };
 }
 

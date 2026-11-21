@@ -1,5 +1,6 @@
 import { loadTraceInput, TRACE_SCHEMA_VERSION } from './trace-input.js';
 import { writeJsonReport, writeMarkdownReport, statusFromGaps } from './report.js';
+import { startTestMap } from './graph-query.js';
 
 // Definition-of-Ready gate: closes the symmetry of the trace → start → accept
 // cycle. trace covers planning, accept covers the exit; without start the
@@ -97,6 +98,7 @@ export async function start(root, options = {}) {
     issue: { id: issue.id, title: issue.title, state: issue.state, column: issue.column },
     protocol: renderProtocol(issue, input.workflow, gaps, ready, doing), gaps, files: []
   };
+  Object.assign(report, await startTestMap(root, issue, ready, report.protocol));
   if (options.write !== false) {
     report.files = [await writeJsonReport(root, 'START.json', report), await writeMarkdownReport(root, 'START.md', renderMarkdown(report))];
   }

@@ -2,6 +2,7 @@ commands:
   test:
     description: Roda testes internos.
     command: node tools/test-suite.mjs
+    affected_command: node tools/test-suite.mjs {tests}
     safe: true
     heavy: true
     timeout_seconds: 600

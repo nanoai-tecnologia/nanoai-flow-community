@@ -40,6 +40,7 @@ import { accept } from '../core/accept.js';
 import { observability } from '../core/observability.js';
 import { integrations } from '../core/integrations.js';
 import { inspectForCli } from '../core/inspect.js';
+import { graphQuery, renderGraph } from '../core/graph-query.js';
 
 function print(data) {
   if (typeof data === 'string') console.log(data);
@@ -58,7 +59,8 @@ function checkOptions(args) {
     skipProjectCommands: Boolean(args['skip-project-commands']),
     role: args.role,
     base: args.base,
-    inputPath: args.input
+    inputPath: args.input,
+    affected: Boolean(args.affected)
   };
 }
 
@@ -94,6 +96,7 @@ async function runAnalysis(root, cmd, sub, args) {
   if (cmd === 'stacks' && args.detailed) return print(await detectStacksDetailed(root));
   if (cmd === 'stacks') return print((await detectStacks(root)).map(({ id, priority }) => ({ id, priority })));
   if (cmd === 'overview') return print(await overview(root, opts));
+  if (cmd === 'graph') return graphCli(root, sub, rest, args);
   if (cmd === 'assess') return print(await assess(root, opts));
   if (cmd === 'onboarding-score') return print(await onboardingScore(root));
   if (cmd === 'onboarding') return print(await onboardingGuide(root, opts));
@@ -103,6 +106,11 @@ async function runAnalysis(root, cmd, sub, args) {
   if (cmd === 'trace') return printWithExit(await trace(root, opts), (result) => result.status !== 'failed');
   if (cmd === 'accept') return printWithExit(await accept(root, { ...opts, runTests: !args['no-tests'] }), (result) => result.status !== 'failed');
   return undefined;
+}
+
+async function graphCli(root, query, rest, args) {
+  const result = await graphQuery(root, { query, target: rest[0], depth: args.depth ? Number(args.depth) : undefined, base: args.base, budget: args.budget ? Number(args.budget) : undefined });
+  return print(args.json ? result : renderGraph(result));
 }
 
 async function runGovernance(root, cmd, sub, rest, args) {

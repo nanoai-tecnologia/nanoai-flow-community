@@ -36,6 +36,7 @@ function buildSummary(root, check, options, receiptId, head) {
     schemaVersion: '1.0', receiptId, project: { name: path.basename(path.resolve(root)) },
     status: check.status, exitCode: check.status === 'passed' ? 0 : 1, createdAt: new Date().toISOString(),
     projectCommandsRun: check.projectCommandsRun === true, headSha: head,
+    ...(check.affected ? { affected: check.affected } : {}),
     ...(options.role ? { role: options.role } : {}),
     capabilities: capabilitySummary(check.capabilities),
     checks: check.checks.map((item) => ({ name: item.name, status: item.status, message: item.message })),

@@ -16,6 +16,7 @@ import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
 import { oracleStrength } from './oracle.js';
 import { verificationProof } from './verification.js';
+import { prepareAffected } from './affected-run.js';
 
 async function checkFile(root, file, maxFile, maxFn) {
   const text = await readText(file);
@@ -180,10 +181,12 @@ export async function runCheck(root, options = {}) {
   // Each command runs at most once per invocation; gates and accept reuse the
   // result (spec 004). `reuse_check_results: {enabled: false}` turns it off.
   const run = { ...options, memo: ruleEnabled(quality, 'reuse_check_results', true) ? new Map() : undefined };
+  // `--affected` (spec 006): primes the memo with the affected subset run.
+  const affected = options.affected && !options.skipProjectCommands ? await prepareAffected(root, run, quality) : null;
   const capabilities = await capabilityChecks(root, run);
   const checks = await initialChecks(root, quality, security, architecture, capabilities);
   await appendExecutionGates(root, quality, run, checks);
-  return checkResult(capabilities, checks, options);
+  return { ...checkResult(capabilities, checks, options), ...(affected ? { affected } : {}) };
 }
 
 export async function createBaseline(root) {

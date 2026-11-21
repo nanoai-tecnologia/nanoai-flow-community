@@ -15,7 +15,7 @@ Depois desta mudança, várias sessões e worktrees rodando o Nano Engine na mes
 - [x] (2026-11-21) **Marco 1 — recursos** (PR empilhado `feat/006-m1-capacidade-e-semaforo`). Ver "Marco 1 — entregue" abaixo.
 - [ ] **Marco 2 — formato** (fora desta rodada na Community; ver "Ordem de entrega") (barato, destrava stats e memória): `receipts.jsonl`, truncamento de stdout, `receipt migrate`, `decisions` no receipt, `verificationProof` lendo o layout configurado. CA-18, CA-22..CA-24, CA-30.
 - [x] (2026-11-21) **Marco 3 — cache** (Community M2, `feat/006-m2-cache-e-contexto`; CA-11 depende do `usage` da spec 005): gate `context:cache-stable`, teste de determinismo do `emit`, taxa de cache no `stats` (após spec 005 Marco 3). CA-09..CA-11.
-- [ ] **Marco 4 — grafo + testes afetados** (Community M3): extração de imports nos analyzers, `src/core/graph.js`, `check --affected`, `verificationProof` recusando execução só com afetados, ligação com `tier`. Antes: confirmar motivo do `--test-concurrency=1`. CA-12..CA-17, CA-29.
+- [x] (2026-11-21) **Marco 4 — grafo + testes afetados** (Community M3, `feat/006-m3-grafo-e-afetados`; ligação com `tier` depende da spec 005): extração de imports nos analyzers, `src/core/graph.js`, `check --affected`, `verificationProof` recusando execução só com afetados, ligação com `tier`. Antes: confirmar motivo do `--test-concurrency=1`. CA-12..CA-17, CA-29.
 - [ ] **Marco 5 — memória do repositório** (Community M4): `src/core/memory.js`, `memory build`, `index.md`, expiração. CA-19..CA-21.
 
 ## Emendas do blueprint (2026-11-21)
@@ -61,6 +61,31 @@ Quatro PRs empilhados, um por marco, sem a frente 5 (formato), que fica para dep
 - `context:fresh` (blueprint P3, teste de frescor): link relativo e caminho entre crases com barra que não existem reprovam; placeholders (`NNN`, `<id>`, glob, URL, `~`) não contam. O próprio repo declarou `.agent/PLANS.md` na allowlist: a skill cita o arquivo que o `init` cria nos projetos e este repo ignora `.agent/`.
 - Determinismo do `emit` (CA-10): duas execuções com `--ide all` geram os mesmos bytes e a segunda não muda nada.
 - `emitters.js` ganhou `emittedTargets` (todos os hosts) para os gates.
+
+### Marco 3 — entregue
+
+- `src/core/analyzers/imports.js`: imports por linguagem (JS/TS relativo, Python absoluto/relativo, PHP `use`/`require`, Go com `go.mod`, Java) e símbolos exportados para o mapa. Literal de caminho de código em JS (`'bin', 'nanoctl.js'`) vira aresta quando aponta para um único arquivo: teste que sobe a CLI por caminho não importa a CLI, e sem isso o `--affected` perderia esses testes.
+- `src/core/graph.js`: `graph.json` versionado (v1) em `.nano/cache/`; nó reaproveitado sem leitura quando tamanho e mtime batem; hash decide se reparseia. Arestas resolvidas em memória a cada carga.
+- `src/core/graph-query.js`: `deps`, `dependents`, `impact` (profundidade 5, níveis, testes, 50 itens + `omitted`) e `map` (PageRank de 20 iterações, empate por caminho, orçamento em caracteres/3,2). `codeTestMap` para o `start`.
+- `src/core/affected.js`: diff contra a base (merge-base com `origin/HEAD`, `origin/main`, `main`… ou `--base`) + não rastreados, sem `.nano/cache/`. Suíte completa quando: sem git, grafo inválido, config/lockfile/`commands.yml`/`project.yml`/policies (ou `affected.full_on`), arquivo fora do grafo. Markdown não executa e não força suíte.
+- `check --affected`: o catálogo declara como rodar um subconjunto (`affected_command` com `{tests}` no comando `test`); sem isso, suíte completa com motivo. O resultado afetado é pré-carregado no memo da spec 004 para `test` e `coverage`, então o `check` composto e o gate de coverage reaproveitam a mesma execução.
+- `verificationProof` recusa receipt com `affected.mode` diferente de `full`.
+- `start` devolve `tests` (até 20 + `testsOmitted`) e acrescenta ao protocolo "Estes testes cobrem o que você vai mexer"; a issue declara `files` no trace-input, e caminhos entre crases no título/critérios também contam. Sem arquivo no grafo: `testsReason`.
+- `--test-concurrency=1` confirmado antes de mexer: os arquivos de teste já rodam em processos separados (sem `chdir`/env compartilhados entre arquivos, só leitura do repo), então o motivo não é estado compartilhado. A serialização protege o Windows dos `EACCES/EBUSY/EPERM` transitórios ao disparar muitos processos (o `test-suite.mjs` e o runner têm retry para isso) e a memória: cada arquivo sobe CLIs filhas. A suíte continua serial; o ganho vem de rodar menos arquivos.
+
+#### Medições do Marco 3 (2026-11-21, Windows 11, 8 núcleos, máquina compartilhada com outras sessões rodando suítes)
+
+| Execução | Arquivos de teste | Tempo | vs completa |
+|---|---|---|---|
+| Suíte completa (`node tools/test-suite.mjs`, sem coverage) | 58 | 375 s | — |
+| Afetados por `src/core/runtime.js` | 11 | 197 s | −47% |
+| Afetados por `src/core/slots.js` | 39 | 307 s | −18% |
+| Afetados por `src/core/yaml.js` | 49 | 390 s | ±0 (ruído) |
+| Suíte completa com coverage (árvore final M1..M4) | 58 | 437 s | — |
+
+- Alcance por arquivo de `src/core` (95 arquivos): mínimo 10, p25 18, mediana 32, p75 35, máximo 52 dos 58 arquivos de teste.
+- **CA-15 (−60%) não foi atingido neste repo.** O grafo está certo; o repo é que concentra o custo em testes que alcançam tudo: `cli-help`, `cli`, `contracts-exit` e afins sobem `bin/nanoctl.js`, cujo `main.js` importa todos os módulos, e só o `cli-help` leva ≈150 s (103 invocações da CLI). Qualquer mudança em `src/core` alcança esses testes. Caminhos para a meta, fora deste marco: imports preguiçosos por subcomando no `main.js` (o teste de help deixa de depender de todo o core) e dividir o `cli-help` por subcomando.
+- RNF-04: `capacity` 514 ms (meta < 700 ms, inclui a amostra de 500 ms); vaga livre 9 ms (meta < 50 ms); grafo incremental com 1 arquivo tocado 225 ms e 1 arquivo relido (164 nós; meta < 1 s em 5.000 arquivos — não medido nesse tamanho).
 
 ## Removido ou trocado (já existe na Community)
 
