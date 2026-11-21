@@ -41,6 +41,7 @@ import { observability } from '../core/observability.js';
 import { integrations } from '../core/integrations.js';
 import { inspectForCli } from '../core/inspect.js';
 import { graphQuery, renderGraph } from '../core/graph-query.js';
+import { memoryBuild } from '../core/memory.js';
 
 function print(data) {
   if (typeof data === 'string') console.log(data);
@@ -133,7 +134,8 @@ async function runCore(root, cmd, sub, rest, args) {
   if (cmd === 'commands' && sub === 'list') return print(await listCommands(root));
   if (cmd === 'commands' && sub === 'run') return printWithExit(await runCommand(root, rest[0]), (result) => result.ok);
   if (cmd === 'check') return printWithExit(await runCheck(root, checkOptions(args)), (result) => result.status === 'passed');
-  if (cmd === 'receipt') return printWithExit(await generateReceipt(root, checkOptions(args)), (result) => result.summary.status === 'passed');
+  if (cmd === 'receipt') return printWithExit(await generateReceipt(root, { ...checkOptions(args), decisions: args.decisions }), (result) => result.summary.status === 'passed');
+  if (cmd === 'memory' && sub === 'build') return print(await memoryBuild(root));
   if (cmd === 'runtime' && sub === 'start') return startRuntime(root, Number(args.port ?? 7844));
   if (cmd === 'mcp') return startMcp(root) ?? true;
   if (cmd === 'ci' && sub === 'generate') return generateCi(root, args.provider ?? 'local');

@@ -28,4 +28,6 @@ Este projeto usa **Nano Flow**. O contrato operacional vive em `.nano/` e as fer
 8. Quando aplicável, confirme o contrato com `nano_observability`; a implementação pertence ao projeto.
 9. `nano_run_check` → `nano_accept` → `nano_generate_receipt`.
 
+Memória do repositório: `.nano/memory/index.md` (consulte sob demanda; são propostas, não regras).
+
 O ciclo é simétrico: `nano_trace` (planejamento) → `nano_start` (entrada/DoR) → `nano_accept` (saída/DoD). O kernel nunca escreve no board: ele emite o protocolo e você executa.

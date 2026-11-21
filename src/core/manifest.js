@@ -2,6 +2,10 @@ import { renderCi } from './ci.js';
 import { ADR_TEMPLATE } from './adr.js';
 import { specFiles } from './specs.js';
 import { DEFAULT_RULES } from './emitters.js';
+import { renderIndex } from './memory.js';
+
+// Empty memory index, so the pointer in the emitted rules never dangles.
+const MEMORY_INDEX = renderIndex([]);
 import {
   agentRoles,
   codeownersTemplate,
@@ -131,6 +135,7 @@ function nanoFiles(input, stack, ciPath) {
     ['.nano/runbooks/fix-ci.yml', FIX_CI_RUNBOOK],
     ['.nano/model/rules.md', DEFAULT_RULES],
     ['.nano/model/skills/nano-project-workflow/SKILL.md', PROJECT_SKILL],
+    ['.nano/memory/index.md', MEMORY_INDEX],
     ['.nano/trace-input.example.json', TRACE_INPUT_EXAMPLE],
     ['docs/operations/observability.md', observabilityRunbook]
   ];

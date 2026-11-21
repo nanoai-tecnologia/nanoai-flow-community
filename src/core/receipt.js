@@ -2,6 +2,7 @@ import path from 'node:path';
 import { ensureDir, writeText } from './fs.js';
 import { runCheck } from './checks.js';
 import { headSha } from './git.js';
+import { normalizeDecisions, renderDecisions } from './decisions.js';
 
 function stamp() {
   return new Date().toISOString().replace(/[:.]/g, '-');
@@ -37,6 +38,7 @@ function buildSummary(root, check, options, receiptId, head) {
     status: check.status, exitCode: check.status === 'passed' ? 0 : 1, createdAt: new Date().toISOString(),
     projectCommandsRun: check.projectCommandsRun === true, headSha: head,
     ...(check.affected ? { affected: check.affected } : {}),
+    ...(options.decisions?.length ? { decisions: options.decisions } : {}),
     ...(options.role ? { role: options.role } : {}),
     capabilities: capabilitySummary(check.capabilities),
     checks: check.checks.map((item) => ({ name: item.name, status: item.status, message: item.message })),
@@ -47,7 +49,7 @@ function buildSummary(root, check, options, receiptId, head) {
 async function persistReceipt(root, dir, summary, check) {
   await writeText(path.join(dir, 'summary.json'), `${JSON.stringify(portable(summary, root), null, 2)}\n`);
   await writeText(path.join(dir, 'checks.json'), `${JSON.stringify(portable(check, root), null, 2)}\n`);
-  await writeText(path.join(dir, 'agent-decisions.md'), '# Agent Decisions\n\nReceipt portátil gerado pelo Nano Flow.\n');
+  await writeText(path.join(dir, 'agent-decisions.md'), renderDecisions(summary.decisions ?? []));
 }
 
 export async function generateReceipt(root, options = {}) {
@@ -55,7 +57,8 @@ export async function generateReceipt(root, options = {}) {
   const receiptId = stamp();
   const dir = path.join(root, '.nano/receipts', receiptId);
   await ensureDir(dir);
-  const summary = buildSummary(root, check, options, receiptId, await headSha(root));
+  // Spec 006 RF-21: decisions the agent declares feed the repository memory.
+  const summary = buildSummary(root, check, { ...options, decisions: normalizeDecisions(options.decisions) }, receiptId, await headSha(root));
   await persistReceipt(root, dir, summary, check);
   return { dir, summary };
 }

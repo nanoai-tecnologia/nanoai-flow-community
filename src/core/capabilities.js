@@ -23,7 +23,7 @@ export const CAPABILITIES = [
   { name: 'override', cli: 'override add', mcp: ['nano_log_override'], help: 'override add <nota> | override stats' },
   { name: 'commands', cli: 'commands list', mcp: ['nano_list_commands', 'nano_run_command'], help: 'commands list | commands run <name>' },
   { name: 'check', cli: 'check', mcp: ['nano_run_check'], help: 'check [--input arquivo] [--skip-project-commands] [--role <papel>] [--base <ref>] [--affected]' },
-  { name: 'receipt', cli: 'receipt', mcp: ['nano_generate_receipt'], help: 'receipt [--input arquivo] [--skip-project-commands] [--role <papel>]' },
+  { name: 'receipt', cli: 'receipt | memory build', mcp: ['nano_generate_receipt'], help: 'receipt | memory build [--input arquivo] [--skip-project-commands] [--role <papel>] [--decisions <json>]' },
   { name: 'ci', cli: 'ci generate', mcp: ['nano_generate_ci'], help: 'ci generate --provider <provider>' },
   { name: 'spec', cli: 'spec create', mcp: ['nano_create_spec', 'nano_list_specs'], help: 'spec create <nome> | spec list' },
   { name: 'adr', cli: 'adr create', mcp: ['nano_create_adr'], help: 'adr create <título>' },
