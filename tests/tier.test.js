@@ -64,10 +64,10 @@ test('CA-15: faixa trivial — check + receipt bastam; start não exige critéri
   const started = await callTool(root, 'nano_start', { issueId: 'ISSUE-1' });
   assert.equal(started.ready, true);
   assert.equal(started.tier, 'trivial');
-  assert.equal(started.next[0].tool, 'nano_run_check');
+  assert.equal(started.next[0].tool, 'nano_check');
   const check = await callTool(root, 'nano_run_check', { issue: 'ISSUE-1' });
   assert.equal(check.status, 'passed', JSON.stringify(check.failed));
-  assert.equal(check.next[0].tool, 'nano_generate_receipt');
+  assert.equal(check.next[0].tool, 'nano_receipt');
   const receipt = await callTool(root, 'nano_generate_receipt', { issue: 'ISSUE-1' });
   assert.equal(receipt.summary.status, 'passed');
   assert.deepEqual(receipt.next, []);

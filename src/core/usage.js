@@ -1,7 +1,6 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createReadStream, promises as fsp } from 'node:fs';
-import { createInterface } from 'node:readline';
 import { readText, exists, ensureDir } from './fs.js';
 import { readProject } from './config.js';
 import { priceUsage } from './pricing.js';
@@ -79,16 +78,25 @@ function accumulate(state, item) {
 }
 
 // Streams the JSONL (RNF-06): constant memory whatever the transcript size.
+function consumeLine(state, line, map) {
+  if (!line.trim()) return;
+  let entry;
+  try { entry = JSON.parse(line); } catch { return; }
+  const item = assistantEntry(entry, map);
+  if (item) accumulate(state, item);
+}
+
+// Streams the JSONL in 1 MB chunks (RNF-06): constant memory whatever the
+// transcript size, and cheaper than a line-by-line reader.
 export async function readTranscript(file, map = TRANSCRIPT_DEFAULTS) {
   const state = { turns: 0, toolCalls: 0, tokens: emptyTokens(), perModel: {}, seen: new Set() };
-  const lines = createInterface({ input: createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
-  for await (const line of lines) {
-    if (!line.trim()) continue;
-    let entry;
-    try { entry = JSON.parse(line); } catch { continue; }
-    const item = assistantEntry(entry, map);
-    if (item) accumulate(state, item);
+  let rest = '';
+  for await (const chunk of createReadStream(file, { encoding: 'utf8', highWaterMark: 1 << 20 })) {
+    const lines = (rest + chunk).split('\n');
+    rest = lines.pop();
+    for (const line of lines) consumeLine(state, line, map);
   }
+  consumeLine(state, rest, map);
   return { source: 'transcript-jsonl', models: Object.keys(state.perModel), turns: state.turns, toolCalls: state.toolCalls, tokens: state.tokens, perModel: state.perModel };
 }
 

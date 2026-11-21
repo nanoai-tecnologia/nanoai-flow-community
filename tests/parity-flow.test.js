@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toolList } from '../src/core/mcp.js';
+import { legacyToolList as toolList } from '../src/core/mcp.js';
 import { CAPABILITIES } from '../src/core/capabilities.js';
 
 // CA-20: every new parameter of spec 005 exists on both surfaces — as a property

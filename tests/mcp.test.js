@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toolList, callTool } from '../src/core/mcp.js';
+import { legacyToolList as toolList, callTool } from '../src/core/mcp.js';
 
-test('toolList expõe 42 tools com descrição e schema úteis', () => {
+test('aliases legados: 42 tools com descrição e schema úteis (uma minor)', () => {
   const tools = toolList();
   assert.equal(tools.length, 42);
   for (const tool of tools) {

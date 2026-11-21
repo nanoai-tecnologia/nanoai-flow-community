@@ -25,15 +25,18 @@ test('detectEdition: community por padrão, professional com overlay', () => {
 test('MCP tools/list: Community esconde tools Professional', async () => {
   const { tools } = await dispatch(communityRoot(), { method: 'tools/list' });
   const names = tools.map((t) => t.name);
-  assert.ok(names.includes('nano_run_check'), 'community tool presente');
-  assert.ok(names.includes('nano_read_file'), 'file-op core presente');
-  assert.ok(!names.includes('nano_overview'), 'tool Professional deve ficar oculta');
-  assert.ok(!names.includes('nano_trace'), 'tool Professional deve ficar oculta');
+  assert.ok(names.includes('nano_check'), 'community tool presente');
+  assert.ok(names.includes('nano_files'), 'file-op core presente');
+  const targets = tools.find((t) => t.name === 'nano_inspect').inputSchema.properties.target.enum;
+  assert.ok(!targets.includes('overview'), 'ação Professional deve ficar oculta');
+  assert.ok(!targets.includes('trace'), 'ação Professional deve ficar oculta');
+  assert.ok(!names.includes('nano_plan'), 'tool só com ações Professional deve ficar oculta');
 });
 
 test('MCP tools/list: Professional expõe tudo', async () => {
   const { tools } = await dispatch(proRoot(), { method: 'tools/list' });
-  assert.ok(tools.map((t) => t.name).includes('nano_overview'));
+  assert.ok(tools.find((t) => t.name === 'nano_inspect').inputSchema.properties.target.enum.includes('overview'));
+  assert.ok(tools.map((t) => t.name).includes('nano_plan'));
 });
 
 test('MCP tools/call: Community nega tool Professional', async () => {

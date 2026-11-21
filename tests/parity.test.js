@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAPABILITIES, MCP_ONLY_TOOLS, TRANSPORT_ONLY, CAPABILITY_EDITIONS, EDITIONS, CAPABILITY_OFFERING, OFFERINGS, renderHelp, offeringForCli, offeringForTool } from '../src/core/capabilities.js';
-import { toolList } from '../src/core/mcp.js';
+import { legacyToolList as toolList } from '../src/core/mcp.js';
 import { main } from '../src/cli/main.js';
 
 // Rule architecture-mcp-core: CLI and MCP are thin shells over the core and
