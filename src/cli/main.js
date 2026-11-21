@@ -1,10 +1,12 @@
+import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { parseArgs } from './args.js';
+import { renderStats } from '../core/receipt-stats.js';
 import { detectProject } from '../core/detect.js';
 import { initProject } from '../core/init.js';
 import { listCommands } from '../core/commands.js';
 import { runCommand } from '../core/runner.js';
-import { runCheck, createBaseline } from '../core/checks.js';
-import { generateReceipt } from '../core/receipt.js';
+import { createBaseline } from '../core/checks.js';
 import { startRuntime } from '../core/runtime.js';
 import { startMcp } from '../core/mcp.js';
 import { renderCi } from '../core/ci.js';
@@ -17,12 +19,10 @@ import { installHooks } from '../core/hooks.js';
 import { checkScope, listRoles } from '../core/scope.js';
 import { createMilestone, createBrief, appendDecision, reviewChangeRequest } from '../core/artifacts.js';
 import { scaffoldRepo } from '../core/scaffold.js';
-import { doctorScore } from '../core/doctor.js';
 import { emit } from '../core/emitters.js';
 import { sync } from '../core/sync.js';
 import { watch, startDaemon } from '../core/watch.js';
 import { detectStacks, detectStacksDetailed } from '../core/stacks.js';
-import { overview } from '../core/overview.js';
 import { assess } from '../core/assess.js';
 import { onboardingScore } from '../core/onboarding.js';
 import { onboardingGuide } from '../core/onboarding-guide.js';
@@ -33,14 +33,15 @@ import { watchStatus } from '../core/watch.js';
 import { writeText } from '../core/fs.js';
 import { renderHelp, renderCommandHelp, offeringForCli } from '../core/capabilities.js';
 import { detectEdition } from '../core/edition.js';
-import { start } from '../core/start.js';
 import { renderUpdateNotice } from '../core/kernel-update.js';
 import { trace } from '../core/trace.js';
-import { accept } from '../core/accept.js';
 import { observability } from '../core/observability.js';
 import { integrations } from '../core/integrations.js';
 import { inspectForCli } from '../core/inspect.js';
 import { graphQuery, renderGraph } from '../core/graph-query.js';
+import { checkFlow, startFlow, acceptFlow, receiptFlow, doctorFlow, overviewFlow } from '../core/flow.js';
+import { printFlow, flowArgs } from './flow-cli.js';
+import { validTier } from '../core/tier.js';
 
 function print(data) {
   if (typeof data === 'string') console.log(data);
@@ -64,8 +65,18 @@ function checkOptions(args) {
   };
 }
 
+function printStats(stats, args) {
+  console.log(args.json ? JSON.stringify(stats, null, 2) : renderStats(stats));
+  return stats;
+}
+
+function receiptOptions(args) {
+  const decisions = args.decisions ? JSON.parse(readFileSync(path.resolve(args.decisions), 'utf8')) : undefined;
+  return { ...checkOptions(args), issue: args.issue, detail: args.detail, decisions, usageFile: args['usage-from'] ? path.resolve(args['usage-from']) : undefined };
+}
+
 function workItemOptions(args) {
-  return { spec: args.spec, milestone: args.milestone };
+  return { spec: args.spec, milestone: args.milestone, tier: validTier(args.tier) ?? undefined };
 }
 
 function enterpriseNotice(cmd) {
@@ -92,10 +103,10 @@ export async function main(argv) {
 
 async function runAnalysis(root, cmd, sub, args) {
   const opts = { deep: Boolean(args.deep), write: !args.json, inputPath: args.input };
-  if (cmd === 'start') return printWithExit(await start(root, { ...opts, issueId: sub ?? args.issue }), (result) => result.status !== 'failed');
+  if (cmd === 'start') return printFlow(await startFlow(root, { ...opts, ...flowArgs(args), issueId: sub ?? args.issue }), (result) => result.status !== 'failed', args);
   if (cmd === 'stacks' && args.detailed) return print(await detectStacksDetailed(root));
   if (cmd === 'stacks') return print((await detectStacks(root)).map(({ id, priority }) => ({ id, priority })));
-  if (cmd === 'overview') return print(await overview(root, opts));
+  if (cmd === 'overview') return print(await overviewFlow(root, { ...opts, detail: args.detail ?? 'full' }));
   if (cmd === 'graph') return graphCli(root, sub, rest, args);
   if (cmd === 'assess') return print(await assess(root, opts));
   if (cmd === 'onboarding-score') return print(await onboardingScore(root));
@@ -104,7 +115,7 @@ async function runAnalysis(root, cmd, sub, args) {
   if (cmd === 'observability') return printWithExit(await observability(root, { run: Boolean(args.run) }), (result) => result.status !== 'failed');
   if (cmd === 'integrations') return printWithExit(await integrations(root, { run: Boolean(args.run), event: args.event }), (result) => result.status !== 'failed');
   if (cmd === 'trace') return printWithExit(await trace(root, opts), (result) => result.status !== 'failed');
-  if (cmd === 'accept') return printWithExit(await accept(root, { ...opts, runTests: !args['no-tests'] }), (result) => result.status !== 'failed');
+  if (cmd === 'accept') return printFlow(await acceptFlow(root, { ...opts, issue: args.issue, runTests: !args['no-tests'] }), (result) => result.status !== 'failed', args);
   return undefined;
 }
 
@@ -132,15 +143,17 @@ async function runCore(root, cmd, sub, rest, args) {
   if (cmd === 'doctor') return doctor(root, args);
   if (cmd === 'commands' && sub === 'list') return print(await listCommands(root));
   if (cmd === 'commands' && sub === 'run') return printWithExit(await runCommand(root, rest[0]), (result) => result.ok);
-  if (cmd === 'check') return printWithExit(await runCheck(root, checkOptions(args)), (result) => result.status === 'passed');
-  if (cmd === 'receipt') return printWithExit(await generateReceipt(root, checkOptions(args)), (result) => result.summary.status === 'passed');
+  if (cmd === 'check') return printFlow(await checkFlow(root, { ...checkOptions(args), ...flowArgs(args) }), (result) => result.status === 'passed', args);
+  if (cmd === 'receipt' && sub === 'migrate') return print(await receiptFlow(root, { migrate: true }));
+  if (cmd === 'receipt' && sub === 'stats') return printStats(await receiptFlow(root, { stats: true, by: args.by, since: args.since }), args);
+  if (cmd === 'receipt') return printFlow(await receiptFlow(root, receiptOptions(args)), (result) => result.summary.status === 'passed', args);
   if (cmd === 'runtime' && sub === 'start') return startRuntime(root, Number(args.port ?? 7844));
   if (cmd === 'mcp') return startMcp(root) ?? true;
   if (cmd === 'ci' && sub === 'generate') return generateCi(root, args.provider ?? 'local');
   if (cmd === 'emit') return print(await emit(root, { ide: args.ide, dryRun: Boolean(args['dry-run']) }));
   if (cmd === 'sync') return print(await sync(root, { apply: Boolean(args.apply), force: Boolean(args.force) }));
   if (cmd === 'watch') return runWatch(root, sub, args);
-  if (cmd === 'override' && sub === 'add') return print(await logOverride(root, rest.join(' ')));
+  if (cmd === 'override' && sub === 'add') return print(await logOverride(root, rest.join(' '), { issue: args.issue, finding: args.finding }));
   if (cmd === 'override' && sub === 'stats') return print(await overrideStats(root));
   return undefined;
 }
@@ -174,14 +187,15 @@ async function generateCi(root, provider) {
 async function doctor(root, args = {}) {
   const detected = await detectProject(root);
   if (!detected.hasNano) return print({ node: process.version, project: detected, suggestions: ['Run: nanoctl init --yes'] });
-  const score = await doctorScore(root, { checkUpdate: Boolean(args['check-update']) });
+  if (args.detail === 'concise') return print(await doctorFlow(root, { checkUpdate: Boolean(args['check-update']), detail: 'concise' }));
+  const score = await doctorFlow(root, { checkUpdate: Boolean(args['check-update']), detail: 'full' });
   const notice = renderUpdateNotice(score.update);
   if (notice) console.log(notice);
   if (args.save) {
     const onboarding = await onboardingScore(root);
     await appendHistory(root, { score: score.score, level: score.level, onboarding: onboarding.score });
   }
-  return print({ node: process.version, project: detected, maturity: `${score.level}/5 — ${score.levelName}`, score: `${score.score}/100`, passed: `${score.passed}/${score.total}`, saved: Boolean(args.save), missing: score.missing, advisories: score.advisories, checks: score.checks });
+  return print({ node: process.version, project: detected, maturity: `${score.level}/5 — ${score.levelName}`, score: `${score.score}/100`, passed: `${score.passed}/${score.total}`, saved: Boolean(args.save), missing: score.missing, advisories: score.advisories, checks: score.checks, next: score.next });
 }
 
 function help(root = process.cwd(), cmd = undefined) {

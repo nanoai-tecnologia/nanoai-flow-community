@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { runCheck } from '../src/core/checks.js';
 import { generateReceipt } from '../src/core/receipt.js';
+import { latestReceipt } from '../src/core/receipt-store.js';
 import { readFile } from 'node:fs/promises';
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-verify-'));
@@ -94,8 +95,8 @@ test('generateReceipt grava projectCommandsRun e headSha do commit atual', async
   await writeValidProject(root, { requireProof: false });
   const head = initGit(root);
   const check = { status: 'passed', projectCommandsRun: true, checks: [], capabilities: {} };
-  const { dir: receiptDir } = await generateReceipt(root, { check });
-  const summary = JSON.parse(await readFile(path.join(receiptDir, 'summary.json'), 'utf8'));
+  await generateReceipt(root, { check });
+  const summary = await latestReceipt(root);
   assert.equal(summary.projectCommandsRun, true);
   assert.equal(summary.headSha, head);
 });

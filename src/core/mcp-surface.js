@@ -1,0 +1,78 @@
+// Consolidated MCP surface (spec 005, RF-29, RF-30; blueprint P3). Eight
+// high-level tools with a short enum argument replace the ~40 fine-grained
+// ones. A smaller tools/list costs fewer tokens on every turn and leaves a
+// small model fewer wrong tools to pick. No forced grammar: plain enums and
+// optional fields. The old names stay callable as aliases for one minor.
+
+export const SURFACE = [
+  {
+    name: 'nano_inspect', param: 'target',
+    description: 'Lê o estado do projeto sem mudar código; target escolhe o quê (doctor devolve next).',
+    actions: {
+      project: 'nano_inspect_project', stacks: 'nano_detect_stacks', commands: 'nano_list_commands', specs: 'nano_list_specs',
+      doctor: 'nano_doctor', overview: 'nano_overview', assess: 'nano_assess', onboarding: 'nano_onboarding',
+      onboarding_score: 'nano_onboarding_score', bench: 'nano_bench', watch: 'nano_watch_status',
+      observability: 'nano_observability', integrations: 'nano_integrations', scope: 'nano_check_scope', trace: 'nano_trace'
+    }
+  },
+  {
+    name: 'nano_plan', param: 'action',
+    description: 'Cria artefatos de planejamento (spec, ADR, work item, worktree, change request).',
+    actions: {
+      spec: 'nano_create_spec', adr: 'nano_create_adr', work_item: 'nano_create_work_item', decompose: 'nano_decompose_work_item',
+      milestone: 'nano_create_milestone', brief: 'nano_create_brief', decision: 'nano_add_decision', worktree: 'nano_create_worktree',
+      change_request: 'nano_create_change_request', review: 'nano_review_change_request'
+    }
+  },
+  { name: 'nano_start', description: 'Gate de entrada (DoR) da issue: prontidão, faixa e next. Rode antes de codar.', actions: { start: 'nano_start' } },
+  {
+    name: 'nano_check', param: 'action', default: 'check',
+    description: 'Verifica: gates do projeto (padrão), um comando do catálogo ou rank de candidatas. Devolve next e fix.',
+    actions: { check: 'nano_run_check', command: 'nano_run_command', rank: 'nano_rank_candidates' }
+  },
+  { name: 'nano_accept', description: 'Gate de saída (DoD): aceite no-bypass, faixa medida pelo diff, oráculo íntegro. Devolve next.', actions: { accept: 'nano_accept' } },
+  {
+    name: 'nano_receipt', param: 'action', default: 'generate',
+    description: 'Evidência da tarefa: receipt com usage (padrão), stats de custo por tarefa aceita ou override humano.',
+    actions: { generate: 'nano_generate_receipt', stats: 'nano_generate_receipt', override: 'nano_log_override' },
+    preset: { stats: { stats: true } }
+  },
+  { name: 'nano_files', param: 'action', description: 'Lê, escreve ou lista arquivos dentro da raiz do projeto (sandbox).', actions: { read: 'nano_read_file', write: 'nano_write_file', list: 'nano_list_files' } },
+  {
+    name: 'nano_setup', param: 'action',
+    description: 'Configura o contrato .nano/ (init, hooks, CI, emit, sync). Policy é decisão humana.',
+    actions: { init: 'nano_init', scaffold: 'nano_scaffold', hooks: 'nano_install_hooks', baseline: 'nano_create_baseline', ci: 'nano_generate_ci', emit: 'nano_emit', sync: 'nano_sync' }
+  }
+];
+
+const BY_NAME = new Map(SURFACE.map((tool) => [tool.name, tool]));
+
+// Legacy name → { tool, action } of the consolidated surface (for `next`).
+export const LEGACY = new Map(SURFACE.flatMap((tool) => Object.entries(tool.actions)
+  .filter(([action]) => !(tool.preset?.[action]))
+  .map(([action, legacy]) => [legacy, { tool: tool.name, action }])));
+
+export function surfaceTool(name) {
+  return BY_NAME.get(name) ?? null;
+}
+
+// Resolves a consolidated call into the legacy tool that runs it.
+export function resolveSurfaceCall(name, args = {}) {
+  const tool = BY_NAME.get(name);
+  if (!tool) return null;
+  if (!tool.param) return { legacy: Object.values(tool.actions)[0], args };
+  const action = args[tool.param] ?? tool.default;
+  const legacy = tool.actions[action];
+  if (!legacy) throw new Error(`${name}: ${tool.param} inválido: ${action ?? '(vazio)'}. Aceitos: ${Object.keys(tool.actions).join(', ')}`);
+  const { [tool.param]: _drop, ...rest } = args;
+  return { legacy, args: { ...rest, ...(tool.preset?.[action] ?? {}) } };
+}
+
+// Rewrites a `next` step from legacy names to the consolidated surface.
+export function surfaceStep(step) {
+  const target = step?.tool ? LEGACY.get(step.tool) : null;
+  if (!target) return step;
+  const tool = BY_NAME.get(target.tool);
+  const args = tool.param ? { [tool.param]: target.action, ...step.args } : step.args;
+  return { ...step, tool: target.tool, args };
+}
