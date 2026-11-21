@@ -39,6 +39,7 @@ import { trace } from '../core/trace.js';
 import { accept } from '../core/accept.js';
 import { observability } from '../core/observability.js';
 import { integrations } from '../core/integrations.js';
+import { inspectForCli } from '../core/inspect.js';
 
 function print(data) {
   if (typeof data === 'string') console.log(data);
@@ -119,7 +120,7 @@ async function runGovernance(root, cmd, sub, rest, args) {
 
 async function runCore(root, cmd, sub, rest, args) {
   if (cmd === 'init') return print(await initProject(root, { ...args, dryRun: Boolean(args['dry-run']) }));
-  if (cmd === 'detect') return print(await detectProject(root));
+  if (cmd === 'detect' || cmd === 'inspect') return print(await inspectForCli(root, args));
   if (cmd === 'doctor') return doctor(root, args);
   if (cmd === 'commands' && sub === 'list') return print(await listCommands(root));
   if (cmd === 'commands' && sub === 'run') return printWithExit(await runCommand(root, rest[0]), (result) => result.ok);

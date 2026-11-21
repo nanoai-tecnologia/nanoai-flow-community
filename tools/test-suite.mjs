@@ -49,7 +49,9 @@ function enforceLegacyCoverage(help, output) {
 
 function spawnTests(args) {
   let result;
-  const env = sanitizedCommandEnvironment();
+  // The suite is itself one heavy run: commands its tests spawn must not queue
+  // behind it for a slot of the cross-session semaphore (spec 006).
+  const env = { ...sanitizedCommandEnvironment(), NANO_SLOT_HELD: process.env.NANO_SLOT_HELD || 'test-suite' };
   for (let attempt = 0; attempt < 3; attempt += 1) {
     result = spawnSync(process.execPath, args, { cwd: ROOT, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
     const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;

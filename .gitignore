@@ -4,6 +4,7 @@ node_modules/
 *.vsix
 *.tgz
 .nano/receipts/
+.nano/cache/
 
 # Relatorios gerados pelo nanoctl (regeneraveis, nao versionar)
 ACCEPTANCE.json

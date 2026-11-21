@@ -5,7 +5,7 @@
 
 export const CAPABILITIES = [
   { name: 'init', cli: 'init', mcp: ['nano_init'], help: 'init [--yes] [--dry-run] [--scm ...] [--ci ...]' },
-  { name: 'detect', cli: 'detect | stacks', mcp: ['nano_inspect_project', 'nano_detect_stacks'], help: 'detect | stacks                (stacks data-driven, nunca unknown)' },
+  { name: 'detect', cli: 'detect | stacks | inspect', mcp: ['nano_inspect_project', 'nano_detect_stacks'], help: 'detect | stacks | inspect [--resources] (stacks data-driven; --resources: capacidade da máquina)' },
   { name: 'doctor', cli: 'doctor', mcp: ['nano_doctor'], help: 'doctor [--save] [--check-update] (saúde: presente → válido → executável → comprovado)' },
   { name: 'trace', cli: 'trace', mcp: ['nano_trace'], help: 'trace [--input arquivo]        (PRD → requisito → milestone → issue → change request)' },
   { name: 'start', cli: 'start', mcp: ['nano_start'], help: 'start <issue> [--input arquivo] (gate DoR: issue pronta p/ codar? emite protocolo)' },

@@ -29,9 +29,15 @@ function applyStackGates(commands, stack) {
 
 // A stack hint (e.g. a parallel test runner) becomes a comment: a suggestion,
 // not a default — it depends on an installed plugin and order-independent tests.
+//
+// `heavy: true` puts the command in the cross-session queue (spec 006): suites,
+// builds and e2e are what make two sessions on one machine fight for memory.
+const HEAVY = new Set(['test', 'coverage', 'build', 'e2e']);
+
 function serializeCommand(name, cmd, hint) {
   const comment = hint ? `  # dica: ${hint}\n` : '';
-  return `${comment}  ${name}:\n    description: ${cmd.description}\n    command: ${cmd.command}\n    safe: true\n    timeout_seconds: ${cmd.timeout}\n`;
+  const heavy = HEAVY.has(name) ? '    heavy: true\n' : '';
+  return `${comment}  ${name}:\n    description: ${cmd.description}\n    command: ${cmd.command}\n    safe: true\n${heavy}    timeout_seconds: ${cmd.timeout}\n`;
 }
 
 // `parallel: true`: direct children run concurrently and ALL failures show up.

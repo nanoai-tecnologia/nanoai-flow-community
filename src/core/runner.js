@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
 import { listCommands, flattenCommand, assertRunnable } from './commands.js';
 import { stepStart, stepEnd, progress } from './progress.js';
+import { takeSlot } from './heavy.js';
+import { recordRun, memoryWatch } from './runs.js';
 
 const TRANSIENT_SPAWN = new Set(['EACCES', 'EBUSY', 'EPERM']);
 const TRANSIENT_CHILD_OUTPUT = /\bspawn (?:EACCES|EBUSY|EPERM)\b|access is denied|permission denied|acesso negado\.?/i;
@@ -16,10 +18,10 @@ export function sanitizedCommandEnvironment(environment = process.env) {
   return Object.fromEntries(Object.entries(environment).filter(([name]) => !LOCAL_GIT_ENV.has(name.toUpperCase())));
 }
 
-async function spawnWithRetry(command, cwd) {
+async function spawnWithRetry(command, cwd, extraEnv = {}) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      return spawn(command, { cwd, shell: true, env: sanitizedCommandEnvironment() });
+      return spawn(command, { cwd, shell: true, env: sanitizedCommandEnvironment({ ...process.env, ...extraEnv }) });
     } catch (error) {
       if (!TRANSIENT_SPAWN.has(error.code) || attempt === 2) throw error;
       await pause(50 * (attempt + 1));
@@ -28,8 +30,8 @@ async function spawnWithRetry(command, cwd) {
   throw new Error('spawn retry esgotado');
 }
 
-async function runShellOnce(command, cwd, timeoutSeconds) {
-  const child = await spawnWithRetry(command, cwd);
+async function runShellOnce(command, cwd, timeoutSeconds, extraEnv) {
+  const child = await spawnWithRetry(command, cwd, extraEnv);
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
@@ -48,10 +50,10 @@ async function runShellOnce(command, cwd, timeoutSeconds) {
   });
 }
 
-async function runShell(command, cwd, timeoutSeconds) {
+async function runShell(command, cwd, timeoutSeconds, extraEnv = {}) {
   let result;
   for (let attempt = 0; attempt < MAX_COMMAND_ATTEMPTS; attempt += 1) {
-    result = await runShellOnce(command, cwd, timeoutSeconds);
+    result = await runShellOnce(command, cwd, timeoutSeconds, extraEnv);
     const transient = TRANSIENT_CHILD_OUTPUT.test(`${result.stdout}\n${result.stderr}`);
     const emptyFailure = !result.ok && !result.timedOut && !result.stdout.trim() && !result.stderr.trim();
     // A timeout is never transient: retrying multiplies the wait (a suite that
@@ -81,7 +83,32 @@ async function executeCommand(root, name, options) {
   if (!command) throw new Error(`Unknown command: ${name}`);
   if (command.composed_of) return runComposed(root, name, options);
   assertRunnable(command);
-  return runShell(command.command, root, command.timeout_seconds ?? 300);
+  return runCatalogued(root, name, command);
+}
+
+// Every real execution lands in `.nano/cache/runs.jsonl` (duration, exit code,
+// free memory before/after and the peak it ate) — the cost `capacity` reports.
+async function runMeasured(root, name, command, timeoutSeconds, extraEnv, slotted) {
+  const startedAt = Date.now();
+  const stopWatch = memoryWatch();
+  const result = await runShell(command.command, root, timeoutSeconds, extraEnv);
+  const memory = stopWatch();
+  await recordRun(root, { at: new Date(startedAt).toISOString(), command: name, ms: Date.now() - startedAt, code: result.code, ...memory, heavy: Boolean(command.heavy), slotted });
+  return result;
+}
+
+// `heavy: true` takes a slot of the cross-session semaphore first (spec 006).
+// Reused results never get here (the memo answers before), so they take no slot.
+async function runCatalogued(root, name, command) {
+  const timeoutSeconds = command.timeout_seconds ?? 300;
+  if (!command.heavy) return runMeasured(root, name, command, timeoutSeconds, {}, false);
+  const slot = await takeSlot(root, name, command, timeoutSeconds);
+  if (slot.expired) return slot.expired;
+  try {
+    return { ...(await runMeasured(root, name, command, timeoutSeconds, slot.env, Boolean(slot.env.NANO_SLOT_HELD))), ...slot.report };
+  } finally {
+    await slot.release();
+  }
 }
 
 // A reuse is not timed: the step did not run again, it only shows as reused.

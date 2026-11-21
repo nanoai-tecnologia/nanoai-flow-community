@@ -1,6 +1,5 @@
 import path from 'node:path';
 import { readText, writeText, listFiles } from './fs.js';
-import { detectProject } from './detect.js';
 import { listCommands } from './commands.js';
 import { runCommand } from './runner.js';
 import { runCheck } from './checks.js';
@@ -36,6 +35,7 @@ import { createBaseline } from './checks.js';
 import { renderCi } from './ci.js';
 import { observability } from './observability.js';
 import { integrations } from './integrations.js';
+import { inspectProject } from './inspect.js';
 
 async function generateCiFile(root, provider) {
   const file = renderCi(provider);
@@ -56,7 +56,7 @@ const TOOLS = [
   { name: 'nano_install_hooks', description: 'Instala os hooks git pre-commit e pre-push que rodam os gates. Resolve o git dir real, funcionando também dentro de worktree.', inputSchema: schema(), run: (root) => installHooks(root) },
   { name: 'nano_create_baseline', description: 'Aceita a dívida técnica atual como baseline, unindo as assinaturas novas às já aceitas. União monotônica: recriar nunca descarta exceção anterior.', inputSchema: schema(), run: (root) => createBaseline(root) },
   { name: 'nano_generate_ci', description: 'Gera CI pelo adapter explicitamente escolhido; padrão local.', inputSchema: schema({ provider: str('Id do adapter; padrão local.') }), run: (root, args) => generateCiFile(root, args.provider ?? 'local') },
-  { name: 'nano_inspect_project', description: 'Detecta stack, package manager, framework, git, docker e estado do diretório .nano.', inputSchema: schema(), run: (root) => detectProject(root) },
+  { name: 'nano_inspect_project', description: 'Detecta stack, package manager, framework, git, docker e estado do diretório .nano. resources=true anexa a capacidade da máquina (sessões, subagents e comandos pesados que cabem).', inputSchema: schema({ resources: bool('Anexa capacidade medida e recomendações.') }), run: (root, args) => inspectProject(root, { resources: Boolean(args?.resources) }) },
   { name: 'nano_list_commands', description: 'Lista o catálogo versionado em .nano/commands.yml. Consulte antes de executar; não invente comandos.', inputSchema: schema(), run: (root) => listCommands(root) },
   { name: 'nano_doctor', description: 'Audita maturidade AI-First e devolve score, nível e lacunas comportamentais. Com checkUpdate=true consulta o registry e anexa o campo update (fora do score) avisando se há versão nova do kernel.', inputSchema: schema({ checkUpdate: bool('Consulta o registry e anexa update. Opt-in: sem isso não há rede.') }), run: (root, args) => doctorScore(root, { checkUpdate: Boolean(args?.checkUpdate), basic: detectEdition(root) === 'community' }) },
   { name: 'nano_trace', description: 'Verifica rastreabilidade PRD→requisitos→milestones→issues→change requests. Zero-token e provider-neutral.', inputSchema: schema({ inputPath: str('Arquivo trace-input.json relativo à raiz.'), write: bool('Grava TRACE.json e TRACE.md.') }), run: (root, args) => trace(root, { inputPath: args.inputPath, write: args.write !== false }) },

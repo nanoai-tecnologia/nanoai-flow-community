@@ -29,7 +29,7 @@ Este projeto usa **Nano Flow**. O contrato operacional vive em \`.nano/\` e as f
 3. Decisão técnica relevante? \`nano_create_adr\`.
 4. Tarefa grande? \`nano_create_work_item\` (com \`spec\`) + \`nano_decompose_work_item\`.
 5. **Gate de entrada:** \`nano_start\` — só comece a codar com a issue pronta e o card movido.
-6. Em trabalho paralelo, crie a worktree com \`nano_create_worktree\` e coordene recursos externos.
+6. Em trabalho paralelo, consulte antes a capacidade (\`nano_inspect_project\` com \`resources: true\`), crie a worktree com \`nano_create_worktree\` e coordene recursos externos.
 7. Implementar respeitando runbooks e o escopo de \`.nano/agents/\`.
 8. \`nano_run_check\` → \`nano_accept\` → \`nano_generate_receipt\`.
 
