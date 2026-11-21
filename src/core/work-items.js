@@ -8,7 +8,7 @@ const DOD_BLOCK = '## DoD\n- [ ] Lint passou\n- [ ] Testes passaram\n- [ ] Contr
 
 function workItemBody(id, title, opts) {
   const branch = `feat/${id.replace('WI-', '')}-${slug(title)}`;
-  const head = `# ${title}\n\nStatus: open\nSpec: ${opts.spec ?? 'PENDENTE'}\nMilestone: ${opts.milestone ?? '-'}\nBranch: ${branch}`;
+  const head = `# ${title}\n\nStatus: open\nSpec: ${opts.spec ?? 'PENDENTE'}\nMilestone: ${opts.milestone ?? '-'}\nBranch: ${branch}${opts.tier ? `\nTier: ${opts.tier}` : ''}`;
   return `${head}\n\n${SCOPE_BLOCK}\n\n${DOD_BLOCK}\n\n${opts.body ?? ''}`;
 }
 

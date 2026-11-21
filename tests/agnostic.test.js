@@ -31,7 +31,7 @@ test('auto-detecção e init usam somente o contexto portátil agents', async ()
   await mkdir(path.join(root, '.github'));
   assert.deepEqual(await detectIdes(root), ['agents'], 'diretório de SCM não implica adapter de agent host');
   await initProject(root, { type: 'library' });
-  assert.match(await readFile(path.join(root, 'AGENTS.md'), 'utf8'), /nano_run_check/);
+  assert.match(await readFile(path.join(root, 'AGENTS.md'), 'utf8'), /nano_check/);
   assert.match(await readFile(path.join(root, '.agents', 'skills', 'nano-project-workflow', 'SKILL.md'), 'utf8'), /nano-project-workflow/);
   await assert.rejects(() => readFile(path.join(root, 'CLAUDE.md'), 'utf8'), /ENOENT/);
 });
