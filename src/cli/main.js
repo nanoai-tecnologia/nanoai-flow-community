@@ -37,6 +37,7 @@ import { observability } from '../core/observability.js';
 import { integrations } from '../core/integrations.js';
 import { checkFlow, startFlow, acceptFlow, receiptFlow, doctorFlow, overviewFlow } from '../core/flow.js';
 import { printFlow, flowArgs } from './flow-cli.js';
+import { validTier } from '../core/tier.js';
 
 function print(data) {
   if (typeof data === 'string') console.log(data);
@@ -60,7 +61,7 @@ function checkOptions(args) {
 }
 
 function workItemOptions(args) {
-  return { spec: args.spec, milestone: args.milestone };
+  return { spec: args.spec, milestone: args.milestone, tier: validTier(args.tier) ?? undefined };
 }
 
 function professionalNotice(cmd) {
@@ -129,7 +130,7 @@ async function runCore(root, cmd, sub, rest, args) {
   if (cmd === 'emit') return print(await emit(root, { ide: args.ide, dryRun: Boolean(args['dry-run']) }));
   if (cmd === 'sync') return print(await sync(root, { apply: Boolean(args.apply), force: Boolean(args.force) }));
   if (cmd === 'watch') return runWatch(root, sub, args);
-  if (cmd === 'override' && sub === 'add') return print(await logOverride(root, rest.join(' ')));
+  if (cmd === 'override' && sub === 'add') return print(await logOverride(root, rest.join(' '), { issue: args.issue, finding: args.finding }));
   if (cmd === 'override' && sub === 'stats') return print(await overrideStats(root));
   return undefined;
 }

@@ -7,8 +7,12 @@ import { appendHistory, readHistory } from './history.js';
 // output after the receipt becomes an event. A high rate means context/gates
 // need improving.
 
-export async function logOverride(root, note) {
-  await appendHistory(root, { type: 'override', note });
+// `issue` + `finding` (`<kind>:<file>` of oracle:tamper, or `tier:<tier>`)
+// turn the override into the human release of that one finding (spec 005,
+// RF-18 and RF-26). Without them it is the classic post-receipt correction.
+export async function logOverride(root, note, scope = {}) {
+  const extra = { ...(scope.issue ? { issue: String(scope.issue) } : {}), ...(scope.finding ? { finding: String(scope.finding) } : {}) };
+  await appendHistory(root, { type: 'override', note, ...extra });
   return overrideStats(root);
 }
 

@@ -51,3 +51,52 @@ export async function readCeremony(root) {
 export function tierPolicy(ceremony, tier) {
   return ceremony.tiers[tier] ?? ceremony.tiers[ceremony.default_tier];
 }
+
+// Emitted by init and proposed by sync (block YAML: the core parser does not
+// read inline maps).
+export const CEREMONY_TEMPLATE = `# Faixas de cerimônia (spec 005): passos exigidos, limites do diff, orçamento e best-of-N por faixa.
+# A faixa vem da issue (campo tier ou label tier:<faixa>); ausente = default_tier. Subir é livre; rebaixar exige override humano.
+schema_version: 1.0
+default_tier: standard
+escalate_after: 3
+ci_rounds: 2
+sensitive_paths:
+  - "contracts/**"
+  - "schemas/**"
+  - "**/migrations/**"
+  - ".nano/policies/**"
+  - ".nano/permissions.yml"
+tiers:
+  trivial:
+    steps:
+      - check
+      - receipt
+    max_files: 3
+    max_lines: 60
+    allow_sensitive: false
+    best_of_n: 1
+    budget:
+      turns: 15
+  standard:
+    steps:
+      - start
+      - check
+      - accept
+      - receipt
+    max_files: 15
+    max_lines: 600
+    allow_sensitive: true
+    best_of_n: 1
+    budget:
+      turns: 60
+  complex:
+    steps:
+      - spec
+      - execplan
+      - start
+      - check
+      - accept
+      - receipt
+    allow_sensitive: true
+    best_of_n: 3
+`;

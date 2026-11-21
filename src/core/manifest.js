@@ -13,6 +13,7 @@ import {
   squadDod
 } from './squad-templates.js';
 import { catalogYaml } from './catalog-template.js';
+import { CEREMONY_TEMPLATE } from './ceremony.js';
 import {
   architecturePolicy,
   permissionsTemplate,
@@ -125,6 +126,7 @@ function nanoFiles(input, stack, ciPath) {
     ['.nano/policies/quality.yml', qualityPolicy],
     ['.nano/policies/security.yml', securityPolicy],
     ['.nano/policies/architecture.yml', architecturePolicy],
+    ['.nano/policies/ceremony.yml', CEREMONY_TEMPLATE],
     ['.nano/neutrality.yml', neutralityTemplate],
     ['.nano/observability.yml', observabilityTemplate(input)],
     ['.nano/runbooks/feature-tdd.yml', FEATURE_RUNBOOK],
