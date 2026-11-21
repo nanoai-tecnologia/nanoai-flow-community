@@ -1,3 +1,23 @@
+// Name declared on the line that opens a function, so a violation has a
+// STABLE identity. Keyed by line number (`function:file:42`), any edit above
+// the function shifted the key, the gate reported an already accepted violation
+// as new, and the stale baseline entry went on granting amnesty to whatever
+// landed on that line later. One list covers every analyzer because each
+// supported language declares the name after a keyword or before a `=`/`(`.
+const NAMES = [
+  /\b(?:function|def|func|fn)\s+([A-Za-z_$][\w$]*)/,
+  /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/,
+  /^\s*(?:[\w<>[\],.?]+\s+)*([A-Za-z_$][\w$]*)\s*\(/
+];
+
+export function functionName(line) {
+  for (const pattern of NAMES) {
+    const match = pattern.exec(line);
+    if (match?.[1]) return match[1];
+  }
+  return null;
+}
+
 // Braces inside a string, regex or comment do not open a block: without this
 // the counter goes out of balance and the function "never closes", inflating
 // its size all the way to EOF.
@@ -35,7 +55,7 @@ export function braceFunctionAnalysis(text, limit, startPattern, analyzer) {
     if (!startPattern.test(lines[index])) continue;
     const end = functionEnd(lines, index, limit);
     const length = end - index + 1;
-    if (length > limit) failures.push({ line: index + 1, length, confidence: 'heuristic', analyzer });
+    if (length > limit) failures.push({ line: index + 1, name: functionName(lines[index]), length, confidence: 'heuristic', analyzer });
     index = end;
   }
   return failures;
@@ -55,7 +75,7 @@ export function indentationFunctionAnalysis(text, limit, startPattern, analyzer)
       end = cursor;
     }
     const length = end - index + 1;
-    if (length > limit) failures.push({ line: index + 1, length, confidence: 'heuristic', analyzer });
+    if (length > limit) failures.push({ line: index + 1, name: functionName(lines[index]), length, confidence: 'heuristic', analyzer });
     index = Math.max(index, end);
   }
   return failures;

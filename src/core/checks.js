@@ -1,6 +1,7 @@
 import path from 'node:path';
-import { readText, listFiles, exists } from './fs.js';
-import { readQuality, readSecurity, readArchitecture, numericRule, ruleEnabled, isCodeFile } from './policy.js';
+import { readText, exists } from './fs.js';
+import { readQuality, readSecurity, readArchitecture, numericRule, ruleEnabled, isCodeFile, excludePaths } from './policy.js';
+import { analyzableFiles } from './sources.js';
 import { runCommand } from './runner.js';
 import { listCommands } from './commands.js';
 import { secretScan, debugScan, injectionScan } from './scan.js';
@@ -26,14 +27,28 @@ async function checkFile(root, file, maxFile, maxFn) {
   return checks;
 }
 
+// The signature uses the function NAME, not the line, so an edit above the
+// function does not turn an accepted violation into a new one. `legacy` keeps
+// the line-based signature so baselines written before this change are still
+// honoured; without it every project would see its accepted exceptions go red
+// at once after upgrading. An anonymous function falls back to the line: it is
+// the only identity it has.
 function functionFailure(rel, fail) {
-  return { name: `function:${rel}:${fail.line}`, status: 'failed', message: `${fail.length} linhas`, confidence: fail.confidence, analyzer: fail.analyzer };
+  return {
+    name: `function:${rel}:${fail.name ?? fail.line}`,
+    legacy: `function:${rel}:${fail.line}`,
+    status: 'failed',
+    message: `${fail.length} linhas`,
+    line: fail.line,
+    confidence: fail.confidence,
+    analyzer: fail.analyzer
+  };
 }
 
 async function staticChecks(root, quality) {
   const maxFile = numericRule(quality, 'max_file_lines', 300);
   const maxFn = numericRule(quality, 'max_function_lines', 20);
-  const files = (await listFiles(root)).filter(isCodeFile);
+  const files = (await analyzableFiles(root, excludePaths(quality))).filter(isCodeFile);
   const checks = [];
   for (const file of files) checks.push(...await checkFile(root, file, maxFile, maxFn));
   return checks;

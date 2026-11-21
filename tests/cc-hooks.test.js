@@ -1,6 +1,80 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ccHookTargets, codexHookTarget } from '../src/core/cc-hooks.js';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import os from 'node:os';
+import path from 'node:path';
+import { ccHookTargets, codexHookTarget, gateScriptTargets } from '../src/core/cc-hooks.js';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// Fake CLI: records that the check ran and exits with the requested code.
+const FAKE_CLI = `import { writeFileSync } from 'node:fs';
+writeFileSync(process.env.FAKE_MARK, 'ran');
+process.exit(Number(process.env.FAKE_EXIT));
+`;
+
+function runStopGate(input, checkExit, { stdinIgnored = false } = {}) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'nano-stop-gate-'));
+  try {
+    const gate = path.join(dir, 'stop-gate.mjs');
+    const fake = path.join(dir, 'fake-cli.mjs');
+    const mark = path.join(dir, 'check-ran');
+    writeFileSync(gate, gateScriptTargets()[0].content);
+    writeFileSync(fake, FAKE_CLI);
+    const env = { ...process.env, NANO_CLI: `"${process.execPath}" "${fake}"`, FAKE_MARK: mark, FAKE_EXIT: String(checkExit) };
+    const options = stdinIgnored
+      ? { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+      : { cwd: dir, input, env, encoding: 'utf8' };
+    const result = spawnSync(process.execPath, [gate], options);
+    return { status: result.status, stderr: result.stderr, checkRan: existsSync(mark) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('stop-gate libera a parada sem rodar o check quando stop_hook_active é true', () => {
+  const result = runStopGate(JSON.stringify({ hook_event_name: 'Stop', stop_hook_active: true }), 1);
+  assert.equal(result.status, 0);
+  assert.equal(result.checkRan, false);
+  assert.match(result.stderr, /stop_hook_active/);
+});
+
+test('stop-gate bloqueia com exit 2 quando inativo e o check está vermelho', () => {
+  const result = runStopGate(JSON.stringify({ hook_event_name: 'Stop', stop_hook_active: false }), 1);
+  assert.equal(result.status, 2);
+  assert.equal(result.checkRan, true);
+});
+
+test('stop-gate libera com exit 0 quando inativo e o check está verde', () => {
+  const result = runStopGate(JSON.stringify({ hook_event_name: 'Stop', stop_hook_active: false }), 0);
+  assert.equal(result.status, 0);
+  assert.equal(result.checkRan, true);
+});
+
+test('stop-gate trata stdin vazio ou inválido como inativo e preserva o bloqueio', () => {
+  // Only a literal boolean true releases: strings, numbers and other JSON
+  // shapes must fall back to running the check.
+  const inputs = ['', 'não é json', 'null', '{"stop_hook_active":"true"}', '1', '[true]', '{"stop_hook_active":1}', '"x"', 'true'];
+  for (const input of inputs) {
+    const result = runStopGate(input, 1);
+    assert.equal(result.status, 2, `input=${input}`);
+    assert.equal(result.checkRan, true, `input=${input}`);
+  }
+});
+
+test('stop-gate sem stdin (ignorado) não libera a parada e preserva o bloqueio', () => {
+  const result = runStopGate('', 1, { stdinIgnored: true });
+  assert.equal(result.status, 2);
+  assert.equal(result.checkRan, true);
+});
+
+test('stop-gate emitido em .nano/hooks é idêntico ao template do gerador (sem drift, independente de CRLF/LF)', () => {
+  const lf = (text) => text.replace(/\r\n/g, '\n');
+  const emitted = readFileSync(path.join(REPO_ROOT, '.nano/hooks/stop-gate.mjs'), 'utf8');
+  assert.equal(lf(emitted), lf(gateScriptTargets()[0].content));
+});
 
 test('ccHookTargets emite settings create-only e dois scripts determinísticos', () => {
   const targets = ccHookTargets();

@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { readText, listFiles } from './fs.js';
+import { readText } from './fs.js';
+import { analyzableFiles } from './sources.js';
 import { isCodeFile } from './policy.js';
 
 const SECRET_PATTERNS = [
@@ -73,7 +74,9 @@ function scanLines(text, patterns, allowMarker = ALLOW_MARKER) {
 }
 
 async function scanFiles(root, patterns, filter, allowGlobs = [], allowMarker = ALLOW_MARKER) {
-  const files = (await listFiles(root)).filter(filter);
+  // Same cut as the size gates: a file the policy excludes must not keep
+  // blocking the commit through a scan.
+  const files = (await analyzableFiles(root)).filter(filter);
   const findings = [];
   for (const file of files) {
     const rel = path.relative(root, file);
