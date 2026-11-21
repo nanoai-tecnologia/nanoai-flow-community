@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { memoryBuild, deriveEntries, renderIndex, INDEX } from '../src/core/memory.js';
 import { readReceipts } from '../src/core/memory-sources.js';
-import { emit } from '../src/core/emitters.js';
+import { emit, DEFAULT_RULES } from '../src/core/emitters.js';
 import { listFiles } from '../src/core/fs.js';
 
 async function project() {
@@ -100,6 +100,17 @@ test('CA-21: index.md tem no máximo 60 linhas mesmo com muitas entradas', () =>
   assert.ok(index.trimEnd().split('\n').length <= 60);
   assert.match(index, /mais \d+ entradas em entries\.jsonl/);
   assert.equal(renderIndex(many), index);
+});
+
+test('CA-21: texto emitido aponta para .nano/memory/index.md em no máximo 120 caracteres', async () => {
+  const pointer = (text) => text.split('\n').filter((line) => line.includes('.nano/memory/index.md'));
+  assert.equal(pointer(DEFAULT_RULES).length, 1);
+  const dir = await project();
+  await emit(dir, { ide: 'all' });
+  const lines = [];
+  for (const file of (await listFiles(dir)).filter((item) => !item.includes(`${path.sep}.nano${path.sep}`))) lines.push(...pointer(await readFile(file, 'utf8')));
+  assert.ok(lines.length > 0, 'nenhum arquivo emitido aponta para a memória');
+  for (const line of lines) assert.ok(line.length <= 120, `${line.length} caracteres: ${line}`);
 });
 
 test('overrides do histórico viram entradas; sem fonte nenhuma o build é skipped', async () => {
