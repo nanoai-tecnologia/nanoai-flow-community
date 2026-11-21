@@ -20,8 +20,8 @@ Depois desta mudança, um agente (inclusive com modelo pequeno) segue o contrato
 - [x] (2026-11-21) **Marco 3 — uso e custo** (PR `feat/005-m3-usage-e-custo`): `src/core/usage.js` (adapters `file` e `transcript-jsonl` em streaming, chaves configuráveis em `project.yml`, deduplicação por id de mensagem, só números e id de modelo), `src/core/pricing.js` (`.nano/pricing.yml`, validação com caminho da chave), receipt 1.1 (`issue`, `tier`, `usage`, `usageReason`, `usageWarnings`; schema atualizado), `usage.attempts` (checks + candidatas do best-of-N da issue), `src/core/receipt-stats.js` (`receipt stats` / `{ stats: true }`: mediana e p90 por faixa e modelo, taxa de cache, sem média), orçamento por faixa avaliado no `next` quando há `usage`. CA-07..CA-13, CA-26, CA-29.
 - [x] (2026-11-21) Oráculo à prova de trapaça entrou no Marco 2 (ver acima); o Marco 4 passou a ser o formato do receipt (frente 5 da spec 006).
 - [x] (2026-11-21) **Marco 4 — formato do receipt** (frente 5 da spec 006, aqui porque mexe em `receipt.js`; PR `feat/005-m4-formato-do-receipt`): `src/core/receipt-format.js` (stdout/stderr às últimas 40 linhas com `omittedLines`, `decisions` → `agent-decisions.md`, linha JSONL compacta), `src/core/receipt-store.js` (`receipts.jsonl` lido em streaming junto com as pastas; `receipt.layout: jsonl | dir | both`, padrão `jsonl`; `receipt migrate` idempotente), `verificationProof` e `override stats` lendo o store. CA-18, CA-22..CA-24 e RF-29a da spec 006. Medição CA-22 neste repo: receipt em pasta 10.692 caracteres (summary + checks indentados + decisões) vs linha JSONL 945 (8,8%).
-- [ ] **Marco 5 — consolidação de tools** (~8 tools, enum, aliases por uma minor). CA-33.
-- [ ] Atualizar `rules.md`/skill (≤ 400 caracteres) e `nanoctl emit`. CA-22.
+- [x] (2026-11-21) **Marco 5 — consolidação de tools** (PR `feat/005-m5-consolida-tools-mcp`): `src/core/mcp-surface.js` com 8 tools de alto nível (`nano_inspect`, `nano_plan`, `nano_start`, `nano_check`, `nano_accept`, `nano_receipt`, `nano_files`, `nano_setup`), argumento em enum curto (`target`/`action`), enum filtrado pela edição; as 42 tools antigas seguem chamáveis como alias por uma minor (`legacyToolList`); `next` aponta para a superfície nova. CA-33.
+- [x] (2026-11-21) `rules.md`/skill emitidos falam a superfície nova e ensinam `next` e faixas: +305 caracteres nas regras, +~40 na skill (CA-22, teste mede). `CLAUDE.md`, `AGENTS.md` e `.github/copilot-instructions.md` deste repo atualizados com o mesmo texto.
 - [ ] Dogfood: rodar o fluxo completo nesta spec com adapter ativo e registrar o resultado.
 
 Ordem: Marco 1 → 2 → 4 → 3 → 5. Marco 2 usa `next`; Marco 4 usa as faixas (N por faixa) e reforça o oráculo antes de medir custo; Marco 3 usa `tier` nas agregações; Marco 5 muda a superfície e vem por último.
@@ -73,6 +73,15 @@ Script reprodutível: `node tools/measure-mcp.mjs` (caracteres do `text` do enve
 
 A `tools/list` cresce no Marco 1 porque as tools de fluxo ganharam `detail`, `issue` e `ciRound`; a redução dela é o Marco 5 (consolidação).
 
+## Medições do Marco 5 (2026-11-21)
+
+| `tools/list` | 1.5.0 | Depois do M1 | Depois do M5 |
+|---|---|---|---|
+| Community | 17 tools, 6.166 | 17 tools, 6.965 | 7 tools, 5.786 (−6% vs 1.5.0) |
+| Overlay | 42 tools, 13.630 | 42 tools, 14.563 | 8 tools, 7.846 (−42% vs 1.5.0) |
+
+Depois do merge da oferta por comprador (Community #13, ADR 0008), a Community expõe a superfície inteira: 42 tools antigas (13.630 caracteres) viram as mesmas 8 tools do overlay, 7.846 caracteres (−42%). O enum continua filtrado pela oferta, para o caso de alguma ação voltar a ser só Enterprise.
+
 ## Decisões
 
 - Sem tool MCP nova: `stats` entra como parâmetro de `nano_generate_receipt` (coerente com a fase 2 de consolidar tools).
@@ -90,6 +99,10 @@ A `tools/list` cresce no Marco 1 porque as tools de fluxo ganharam `detail`, `is
 - (M4) `receipts.jsonl` fica **fora** do git por padrão (o `database-contract.md` da spec 006 dizia versionado): versionar a linha depois do receipt muda o HEAD e invalida a própria prova de verificação (`headSha`), criando um laço receipt → commit → prova perdida. Quem quiser versionar tira a linha do `.gitignore`; o diff da tarefa já ignora `.nano/receipts/`.
 - (M4) Os leitores (`verificationProof`, `stats`, `override stats`) leem JSONL **e** pastas, deduplicando por `receiptId`; o layout só decide onde se escreve. Assim trocar o layout não some nem cria prova (RF-29a).
 - (M4) Receipt id ganha sufixo (`-1`, `-2`) quando dois receipts caem no mesmo milissegundo, para a linha não colidir no JSONL.
+- (M5) A oferta é decidida pela tool antiga por trás da chamada (`resolveCall`): a tool consolidada só expõe no enum as ações da edição instalada, e uma ação do overlay chamada na Community é recusada como antes.
+- (M5) Schemas das tools consolidadas são a união dos parâmetros das ações, com a primeira frase de cada descrição; só `target`/`action` é obrigatório quando não há padrão. Cada ação continua validando seus obrigatórios na chamada. Sem `additionalProperties: false` nem gramática forçada (RF-30).
+- (M5) `next.js` continua puro e com os nomes antigos; a tradução para a superfície nova (`surfaceStep`) acontece na borda MCP. A CLI não muda.
+
 - (M1) A CLI mantém `detail: full` como padrão (saída humana não muda, fora de escopo); o MCP usa `concise`. A linha `Próximo:` vai para stderr para não quebrar quem lê o JSON do stdout.
 - (M1) Falha de gate gera `next` = repetir o check com o `fix` do primeiro gate reprovado (a tabela dizia `[]` com `why`; uma lista vazia não carrega `why` nem `fix`). Depois de `escalate_after` falhas seguidas do mesmo gate, o passo vira humano com a dica neutra.
 - (M1) Check completo (comandos do projeto) é a própria prova de verificação: o gate `verification:proof` passa nele, senão a primeira prova ficaria inalcançável (o check completo exigiria um receipt que só ele produz). O check rápido continua exigindo o receipt verde do commit atual.
@@ -118,4 +131,6 @@ A `tools/list` cresce no Marco 1 porque as tools de fluxo ganharam `detail`, `is
 
 ## Resultado e retrospectiva
 
-(preencher ao concluir)
+(2026-11-21) Cinco PRs empilhados na Community (M1 #15, M2 #16, M3 #19, M4 #21, M5 nesta branch). Suíte cresceu de 414 para ~560 testes, todos verdes; gates de idioma, pacote e o self-check (agora com `oracle:tamper` sobre o próprio diff) verdes.
+
+Pendente fora desta pilha: catálogo `eng.*` no umbrella (visão Enterprise), stop-gate repassando o transcript ao `receipt` (hoje o host chama `receipt --usage-from`), dogfood do fluxo completo com adapter ativo, `nano_overview` read-only por padrão.

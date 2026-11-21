@@ -1,8 +1,8 @@
-import { toolList, callTool } from './mcp-tools.js';
+import { toolList, callTool, resolveCall, legacyToolList } from './mcp-tools.js';
 import { offeringForTool } from './capabilities.js';
 import { detectEdition } from './edition.js';
 
-export { toolList, callTool };
+export { toolList, callTool, legacyToolList };
 
 const SUPPORTED_PROTOCOLS = new Set(['2024-11-05', '2025-03-26', '2025-06-18']);
 const LATEST_PROTOCOL = '2025-06-18';
@@ -24,6 +24,12 @@ async function callToolResult(root, params) {
   }
 }
 
+// Offering is decided by the legacy tool behind the call, so a consolidated
+// tool exposes only the actions of the installed edition.
+function legacyName(params = {}) {
+  try { return resolveCall(params.name, params.arguments ?? {}).legacy; } catch { return params.name; }
+}
+
 function isOffered(name, edition) {
   return edition === 'enterprise' || offeringForTool(name) === 'COMMUNITY';
 }
@@ -32,9 +38,9 @@ export async function dispatch(root, request) {
   const edition = detectEdition(root);
   if (request.method === 'initialize') return serverInfo(request.params?.protocolVersion);
   if (request.method === 'ping') return {};
-  if (request.method === 'tools/list') return { tools: toolList().filter((tool) => isOffered(tool.name, edition)) };
+  if (request.method === 'tools/list') return { tools: toolList((legacy) => isOffered(legacy, edition)) };
   if (request.method === 'tools/call') {
-    if (!isOffered(request.params?.name, edition)) {
+    if (!isOffered(legacyName(request.params), edition)) {
       return { content: [{ type: 'text', text: `${request.params?.name}: recurso da edição Enterprise. Instale o overlay para habilitar — https://nanoai.com.br` }], isError: true };
     }
     return callToolResult(root, request.params);
