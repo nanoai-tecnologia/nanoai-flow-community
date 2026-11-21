@@ -16,6 +16,7 @@ import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
 import { oracleStrength } from './oracle.js';
 import { verificationProof } from './verification.js';
+import { tamperGate } from './tamper.js';
 
 async function checkFile(root, file, maxFile, maxFn) {
   const text = await readText(file);
@@ -83,7 +84,7 @@ async function capabilityChecks(root, options) {
   const doctor = await doctorScore(root);
   const oracle = await oracleStrength(root);
   const traceReport = await trace(root, common);
-  const acceptReport = await accept(root, { ...common, runTests: !options.skipProjectCommands, memo: options.memo });
+  const acceptReport = await accept(root, { ...common, runTests: !options.skipProjectCommands, memo: options.memo, measureIssue: options.issue, base: options.base, tiers: options.tiers, tamper: false });
   const observabilityReport = await observability(root);
   const checks = [
     { name: 'capability:doctor', status: doctor.score === 100 ? 'passed' : 'warning', score: doctor.score, level: doctor.level, missing: doctor.missing },
@@ -162,6 +163,7 @@ async function appendExecutionGates(root, quality, options, checks) {
   checks.push({ name: 'nano:project', status: projectReady ? 'passed' : 'failed' });
   await scopeGate(root, options, checks);
   await verificationProofGate(root, quality, checks, options);
+  checks.push(await tamperGate(root, { issue: options.issue, base: options.base }));
   if (!options.skipProjectCommands && projectReady) await runProjectCommand(root, options, checks);
   await coverageGate(root, quality, options, checks);
   await catalogGate(root, options, 'audit', 'security:dependencies', checks);

@@ -1,7 +1,5 @@
-import path from 'node:path';
-import { promises as fs } from 'node:fs';
-import { readText, exists } from './fs.js';
 import { headSha } from './git.js';
+import { latestReceipt } from './receipt-store.js';
 
 // Verification proof gate. The Stop hook runs the check with
 // --skip-project-commands (no LLM, no arbitrary command in a hook), so the fast
@@ -11,17 +9,6 @@ import { headSha } from './git.js';
 // commands) passed for the current commit. Opt-in via policy
 // require_verification_proof: off in the Community defaults, on in the
 // Enterprise organizational quality policy.
-
-async function latestReceipt(root) {
-  const dir = path.join(root, '.nano', 'receipts');
-  if (!(await exists(dir))) return null;
-  const entries = (await fs.readdir(dir, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
-  if (!entries.length) return null;
-  const newest = entries.sort().at(-1);
-  const summaryPath = path.join(dir, newest, 'summary.json');
-  if (!(await exists(summaryPath))) return null;
-  try { return JSON.parse(await readText(summaryPath)); } catch { return null; }
-}
 
 export async function verificationProof(root) {
   const receipt = await latestReceipt(root);

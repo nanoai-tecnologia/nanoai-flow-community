@@ -1,4 +1,7 @@
+import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { parseArgs } from './args.js';
+import { renderStats } from '../core/receipt-stats.js';
 import { detectProject } from '../core/detect.js';
 import { initProject } from '../core/init.js';
 import { listCommands } from '../core/commands.js';
@@ -36,6 +39,7 @@ import { observability } from '../core/observability.js';
 import { integrations } from '../core/integrations.js';
 import { checkFlow, startFlow, acceptFlow, receiptFlow, doctorFlow, overviewFlow } from '../core/flow.js';
 import { printFlow, flowArgs } from './flow-cli.js';
+import { validTier } from '../core/tier.js';
 
 function print(data) {
   if (typeof data === 'string') console.log(data);
@@ -58,8 +62,18 @@ function checkOptions(args) {
   };
 }
 
+function printStats(stats, args) {
+  console.log(args.json ? JSON.stringify(stats, null, 2) : renderStats(stats));
+  return stats;
+}
+
+function receiptOptions(args) {
+  const decisions = args.decisions ? JSON.parse(readFileSync(path.resolve(args.decisions), 'utf8')) : undefined;
+  return { ...checkOptions(args), issue: args.issue, detail: args.detail, decisions, usageFile: args['usage-from'] ? path.resolve(args['usage-from']) : undefined };
+}
+
 function workItemOptions(args) {
-  return { spec: args.spec, milestone: args.milestone };
+  return { spec: args.spec, milestone: args.milestone, tier: validTier(args.tier) ?? undefined };
 }
 
 function enterpriseNotice(cmd) {
@@ -121,14 +135,16 @@ async function runCore(root, cmd, sub, rest, args) {
   if (cmd === 'commands' && sub === 'list') return print(await listCommands(root));
   if (cmd === 'commands' && sub === 'run') return printWithExit(await runCommand(root, rest[0]), (result) => result.ok);
   if (cmd === 'check') return printFlow(await checkFlow(root, { ...checkOptions(args), ...flowArgs(args) }), (result) => result.status === 'passed', args);
-  if (cmd === 'receipt') return printFlow(await receiptFlow(root, { ...checkOptions(args), issue: args.issue }), (result) => result.summary.status === 'passed', args);
+  if (cmd === 'receipt' && sub === 'migrate') return print(await receiptFlow(root, { migrate: true }));
+  if (cmd === 'receipt' && sub === 'stats') return printStats(await receiptFlow(root, { stats: true, by: args.by, since: args.since }), args);
+  if (cmd === 'receipt') return printFlow(await receiptFlow(root, receiptOptions(args)), (result) => result.summary.status === 'passed', args);
   if (cmd === 'runtime' && sub === 'start') return startRuntime(root, Number(args.port ?? 7844));
   if (cmd === 'mcp') return startMcp(root) ?? true;
   if (cmd === 'ci' && sub === 'generate') return generateCi(root, args.provider ?? 'local');
   if (cmd === 'emit') return print(await emit(root, { ide: args.ide, dryRun: Boolean(args['dry-run']) }));
   if (cmd === 'sync') return print(await sync(root, { apply: Boolean(args.apply), force: Boolean(args.force) }));
   if (cmd === 'watch') return runWatch(root, sub, args);
-  if (cmd === 'override' && sub === 'add') return print(await logOverride(root, rest.join(' ')));
+  if (cmd === 'override' && sub === 'add') return print(await logOverride(root, rest.join(' '), { issue: args.issue, finding: args.finding }));
   if (cmd === 'override' && sub === 'stats') return print(await overrideStats(root));
   return undefined;
 }

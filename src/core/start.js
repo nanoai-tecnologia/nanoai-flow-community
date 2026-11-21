@@ -42,9 +42,13 @@ function adviceGaps(issue, workflow) {
   return gaps;
 }
 
-function evaluate(issue, workflow) {
+// A trivial issue needs nothing beyond its id to start (spec 005, CA-15).
+const TRIVIAL_WAIVED = new Set(['no-criteria', 'still-refining']);
+
+function evaluate(issue, workflow, tier) {
   const doing = isDoing(issue, workflow);
-  const gaps = [...blockerGaps(issue, workflow, doing), ...adviceGaps(issue, workflow)];
+  const blockers = blockerGaps(issue, workflow, doing).filter((item) => tier !== 'trivial' || !TRIVIAL_WAIVED.has(item.kind));
+  const gaps = [...blockers, ...adviceGaps(issue, workflow)];
   if (doing) gaps.push(gap('already-started', 'info', issue.id, 'Issue já está em andamento; siga da onde parou.', { column: issue.column }));
   return { gaps, doing };
 }
@@ -89,7 +93,7 @@ export async function start(root, options = {}) {
   const issueId = String(options.issueId ?? '').trim();
   const issue = input.issues.find((item) => item.id === issueId);
   if (!issue) throw new Error(`Issue não encontrada no trace-input: ${issueId || '(vazio)'}`);
-  const { gaps, doing } = evaluate(issue, input.workflow);
+  const { gaps, doing } = evaluate(issue, input.workflow, options.tier);
   const ready = !gaps.some((item) => item.severity === 'blocker');
   const report = {
     schemaVersion: TRACE_SCHEMA_VERSION, capability: 'start', configured: true,

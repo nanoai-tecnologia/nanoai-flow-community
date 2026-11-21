@@ -18,7 +18,7 @@ function findingFix(rule, advice) {
 }
 
 function commandFix(name, advice) {
-  return () => [`.nano/commands.yml ${name}: ${advice}`, `rode nano_run_command { name: "${name}" } para ver a saída completa.`];
+  return () => [`.nano/commands.yml ${name}: ${advice}`, `rode nano_check { action: "command", name: "${name}" } para ver a saída completa.`];
 }
 
 function gapFix(check) {
@@ -66,7 +66,7 @@ const EXACT = {
   'capability:accept': gapFix,
   'nano:project': () => ['.nano/project.yml: ausente — rode nano_init para instanciar o contrato.'],
   'verification:proof': (check) => [`require_verification_proof (quality.yml): ${check.message ?? 'sem prova'}.`, 'rode o check completo (sem --skip-project-commands) e gere o receipt.'],
-  'commands:check': (check) => [`.nano/commands.yml check: ${check.message ?? 'falhou'}.`, 'rode nano_run_command com o comando que falhou para ver a saída completa.'],
+  'commands:check': (check) => [`.nano/commands.yml check: ${check.message ?? 'falhou'}.`, 'rode nano_check { action: "command" } com o comando que falhou para ver a saída completa.'],
   'quality:coverage': commandFix('coverage', 'falhou ou ficou abaixo de min_coverage (quality.yml); adicione testes, não baixe o limite.'),
   'security:dependencies': commandFix('audit', 'dependência vulnerável; atualize ou substitua o pacote.'),
   'quality:e2e-smoke': commandFix('e2e', 'smoke ponta a ponta falhou; corrija o fluxo quebrado.'),
