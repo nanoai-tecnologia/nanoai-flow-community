@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:nano-flow:schema:receipt:1.0",
+  "$id": "urn:nano-flow:schema:receipt:1.1",
   "title": "Nano Flow Portable Receipt",
   "type": "object",
   "required": ["schemaVersion", "receiptId", "project", "status", "exitCode", "createdAt", "checks", "capabilities", "evidence"],
@@ -14,7 +14,42 @@
     "role": { "type": "string" },
     "checks": { "type": "array" },
     "capabilities": { "type": "object" },
-    "evidence": { "type": "array", "items": { "type": "string" } }
+    "evidence": { "type": "array", "items": { "type": "string" } },
+    "projectCommandsRun": { "type": "boolean" },
+    "headSha": { "type": ["string", "null"] },
+    "issue": { "type": "string" },
+    "tier": { "enum": ["trivial", "standard", "complex"] },
+    "usage": {
+      "type": ["object", "null"],
+      "required": ["source", "models", "turns", "toolCalls", "tokens", "cost"],
+      "properties": {
+        "source": { "enum": ["file", "transcript-jsonl"] },
+        "session": { "type": ["string", "null"] },
+        "models": { "type": "array", "items": { "type": "string" } },
+        "turns": { "type": "integer", "minimum": 0 },
+        "toolCalls": { "type": "integer", "minimum": 0 },
+        "attempts": { "type": "integer", "minimum": 1 },
+        "tokens": {
+          "type": "object",
+          "required": ["input", "output", "cacheRead", "cacheWrite"],
+          "properties": {
+            "input": { "type": "number", "minimum": 0 },
+            "output": { "type": "number", "minimum": 0 },
+            "cacheRead": { "type": "number", "minimum": 0 },
+            "cacheWrite": { "type": "number", "minimum": 0 }
+          }
+        },
+        "cost": {
+          "type": ["object", "null"],
+          "required": ["currency", "amount"],
+          "properties": { "currency": { "type": "string" }, "amount": { "type": "number", "minimum": 0 } }
+        },
+        "issue": { "type": "string" },
+        "tier": { "enum": ["trivial", "standard", "complex"] }
+      }
+    },
+    "usageReason": { "type": "string" },
+    "usageWarnings": { "type": "array", "items": { "type": "string" } }
   },
   "additionalProperties": true
 }

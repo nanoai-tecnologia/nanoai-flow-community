@@ -18,6 +18,9 @@ import { withFixes, fixFor } from './fixes.js';
 import { nextForStart, nextForCheck, nextForAccept, nextForReceipt, budgetState } from './next.js';
 import { nextForDoctor } from './next-doctor.js';
 import { detailOf, conciseCheck, conciseDoctor, conciseOverview, conciseStart } from './concise.js';
+import { collectUsage } from './usage.js';
+import { receiptStats } from './receipt-stats.js';
+import { resolveProjectPathSafe } from './path-sandbox.js';
 
 // Flow layer (spec 005): wraps the core flow capabilities with `next`, `fix`,
 // `detail` and the tier of the issue, shared by the MCP tools and the CLI
@@ -63,6 +66,20 @@ export async function flowContext(root, issue, options = {}) {
 
 const tiersFor = (issue, tier) => (issue ? { [issue]: tier } : undefined);
 
+// MCP receives a path relative to the project (sandboxed); the CLI may pass
+// the host transcript anywhere on disk. The path itself never reaches the
+// receipt.
+async function usageFile(root, args) {
+  if (args.usageFile) return args.usageFile;
+  return args.usageFrom ? resolveProjectPathSafe(root, args.usageFrom) : undefined;
+}
+
+// Attempts = every check of the issue plus every best-of-N candidate (RF-12).
+export async function usageForFlow(root, args, { issue, tier, state }) {
+  const attempts = Math.max(1, (state?.checks ?? 0) + (state?.candidates ?? 0));
+  return collectUsage(root, { usageFile: await usageFile(root, args), issue, tier, attempts });
+}
+
 export async function checkFlow(root, args = {}) {
   const detail = detailOf(args.detail);
   const issue = issueOf(args);
@@ -70,8 +87,9 @@ export async function checkFlow(root, args = {}) {
   const raw = await runCheck(root, { ...args, issue, tiers: tiersFor(issue, tier) });
   const result = { ...raw, checks: withFixes(raw.checks) };
   const state = await recordCheck(root, issue, result, { ciRound: Boolean(args.ciRound) });
-  const next = nextForCheck(result, await flowContext(root, issue, { state, inputPath: args.inputPath }));
-  return detail === 'full' ? { ...result, next } : { ...conciseCheck(result), next };
+  const usageInfo = await usageForFlow(root, args, { issue, tier, state });
+  const next = nextForCheck(result, await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath }));
+  return detail === 'full' ? { ...result, usageReason: usageInfo.usageReason, next } : { ...conciseCheck(result), next };
 }
 
 async function startTier(root, args, issue) {
@@ -101,12 +119,14 @@ export async function acceptFlow(root, args = {}) {
 }
 
 export async function receiptFlow(root, args = {}) {
+  if (args.stats) return receiptStats(root, args);
   const issue = issueOf(args);
   const state = await issueState(root, issue);
   const tier = issue ? await issueTier(root, issue, { state, inputPath: args.inputPath }) : undefined;
-  const result = await generateReceipt(root, { ...args, issue, tier, tiers: tiersFor(issue, tier) });
+  const usageInfo = await usageForFlow(root, args, { issue, tier, state });
+  const result = await generateReceipt(root, { ...args, issue, tier, tiers: tiersFor(issue, tier), usageInfo });
   const checks = (result.summary.checks ?? []).map((check) => (check.status === 'failed' ? { ...check, fix: fixFor(check) } : check));
-  const ctx = await flowContext(root, issue, { state, inputPath: args.inputPath });
+  const ctx = await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath });
   return { ...result, next: nextForReceipt({ ...result.summary, checks }, ctx) };
 }
 

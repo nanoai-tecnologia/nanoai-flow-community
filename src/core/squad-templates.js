@@ -2,7 +2,7 @@ export const prTemplate = '## Issue\n\n- Closes #\n- Spec: specs/\n\n## O que fo
 
 export const codeownersTemplate = '# Áreas críticas exigem revisão humana. Ajuste os identificadores ao adapter de revisão do projeto.\n* @time-core\n.nano/ @tech-lead\ncontracts/ @tech-lead\ndocs/adr/ @tech-lead\n';
 
-export const gitignoreTemplate = 'node_modules/\n.worktrees/\n.env\n.nano/receipts/\n.nano/state/\n';
+export const gitignoreTemplate = 'node_modules/\n.worktrees/\n.env\n.nano/receipts/\n.nano/state/\n.nano/usage.json\n';
 
 export const workflowMd = '# Workflow do squad\n\nIdeia → Brief → Spec/ExecPlan → ADR → Milestone → Issue → Branch/Worktree → Change Request → Review → CI → QA → Trace → Accept → Receipt → Merge humano → Release\n\nEm paralelo, cada executor recebe uma issue, branch, worktree e responsabilidade. A worktree separa checkout, índice e HEAD; portas, bancos, containers, filas e credenciais precisam de coordenação própria.\n';
 

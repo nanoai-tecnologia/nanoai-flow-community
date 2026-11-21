@@ -2,6 +2,12 @@ import path from 'node:path';
 import { ensureDir, writeText } from './fs.js';
 import { runCheck } from './checks.js';
 import { headSha } from './git.js';
+import { collectUsage, consumeUsageFile } from './usage.js';
+
+// Receipt 1.1 (spec 005, RF-07..RF-12): additive over 1.0 — `issue`, `tier`,
+// `usage`, `usageReason`, `usageWarnings`. `projectCommandsRun` and `headSha`
+// stay: the verification gate reads them.
+export const RECEIPT_SCHEMA_VERSION = '1.1';
 
 function stamp() {
   return new Date().toISOString().replace(/[:.]/g, '-');
@@ -31,15 +37,21 @@ function evidenceFiles(check, receiptId) {
   return evidence;
 }
 
-function buildSummary(root, check, options, receiptId, head) {
+function usageFields(info) {
+  return { usage: info.usage, ...(info.usageReason ? { usageReason: info.usageReason } : {}), usageWarnings: info.usageWarnings ?? [] };
+}
+
+function buildSummary(root, check, options, receiptId, head, usageInfo) {
   return {
-    schemaVersion: '1.0', receiptId, project: { name: path.basename(path.resolve(root)) },
+    schemaVersion: RECEIPT_SCHEMA_VERSION, receiptId,
+    ...(options.issue ? { issue: String(options.issue) } : {}), ...(options.tier ? { tier: options.tier } : {}), project: { name: path.basename(path.resolve(root)) },
     status: check.status, exitCode: check.status === 'passed' ? 0 : 1, createdAt: new Date().toISOString(),
     projectCommandsRun: check.projectCommandsRun === true, headSha: head,
     ...(options.role ? { role: options.role } : {}),
     capabilities: capabilitySummary(check.capabilities),
     checks: check.checks.map((item) => ({ name: item.name, status: item.status, message: item.message })),
-    evidence: evidenceFiles(check, receiptId)
+    evidence: evidenceFiles(check, receiptId),
+    ...usageFields(usageInfo)
   };
 }
 
@@ -54,7 +66,9 @@ export async function generateReceipt(root, options = {}) {
   const receiptId = stamp();
   const dir = path.join(root, '.nano/receipts', receiptId);
   await ensureDir(dir);
-  const summary = buildSummary(root, check, options, receiptId, await headSha(root));
+  const usageInfo = options.usageInfo ?? await collectUsage(root, { usageFile: options.usageFile, issue: options.issue, tier: options.tier, attempts: options.attempts });
+  const summary = buildSummary(root, check, options, receiptId, await headSha(root), usageInfo);
   await persistReceipt(root, dir, summary, check);
+  if (summary.usage?.source === 'file') await consumeUsageFile(root);
   return { dir, summary };
 }

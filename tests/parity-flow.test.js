@@ -14,7 +14,12 @@ export const FLOW_PARAMS = [
   ['nano_overview', 'detail', '--detail'],
   ['nano_start', 'detail', '--detail'],
   ['nano_accept', 'issue', '--issue'],
-  ['nano_generate_receipt', 'issue', '--issue']
+  ['nano_generate_receipt', 'issue', '--issue'],
+  ['nano_generate_receipt', 'usageFrom', '--usage-from'],
+  ['nano_generate_receipt', 'stats', 'receipt stats'],
+  ['nano_generate_receipt', 'by', '--by'],
+  ['nano_generate_receipt', 'since', '--since'],
+  ['nano_start', 'tier', '--tier']
 ];
 
 for (const [tool, param, flag] of FLOW_PARAMS) {

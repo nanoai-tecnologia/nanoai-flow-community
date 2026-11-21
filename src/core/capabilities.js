@@ -23,7 +23,7 @@ export const CAPABILITIES = [
   { name: 'override', cli: 'override add', mcp: ['nano_log_override'], help: 'override add <nota> [--issue <id> --finding <achado>] | override stats' },
   { name: 'commands', cli: 'commands list', mcp: ['nano_list_commands', 'nano_run_command'], help: 'commands list | commands run <name>' },
   { name: 'check', cli: 'check', mcp: ['nano_run_check'], help: 'check [--input arquivo] [--skip-project-commands] [--role <papel>] [--base <ref>] [--issue <id>] [--detail concise|full] [--ci-round]' },
-  { name: 'receipt', cli: 'receipt', mcp: ['nano_generate_receipt'], help: 'receipt [--input arquivo] [--skip-project-commands] [--role <papel>] [--issue <id>]' },
+  { name: 'receipt', cli: 'receipt', mcp: ['nano_generate_receipt'], help: 'receipt [--input arquivo] [--skip-project-commands] [--role <papel>] [--issue <id>] [--usage-from <transcript>]\n  receipt stats [--by tier|model] [--since <data>]' },
   { name: 'ci', cli: 'ci generate', mcp: ['nano_generate_ci'], help: 'ci generate --provider <provider>' },
   { name: 'spec', cli: 'spec create', mcp: ['nano_create_spec', 'nano_list_specs'], help: 'spec create <nome> | spec list' },
   { name: 'adr', cli: 'adr create', mcp: ['nano_create_adr'], help: 'adr create <título>' },
