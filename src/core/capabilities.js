@@ -39,11 +39,12 @@ export const CAPABILITIES = [
   { name: 'decision', cli: 'decision add', mcp: ['nano_add_decision'], help: 'decision add <texto>' }
 ];
 
-// Commercial edition per capability (open core). See
-// docs/community-professional-audit/03. SHARED_CORE = base used by both
-// editions; COMMUNITY = free. The PROFESSIONAL differentiator lives in the
-// private overlay and in the separate apps (nanoai-flow-mcp,
-// nanoai-flow-metabase), not in this array.
+// Edition per capability: where the engine lives (open core). See the
+// umbrella ADR 0008 (editions by buyer). SHARED_CORE = base used by both
+// editions; COMMUNITY = free, for the developer and the repository. The
+// ENTERPRISE layer (company view: teams, delivery speed, team ranking,
+// aggregated data) lives in the private overlay and in the separate apps
+// (nanoai-flow-mcp, nanoai-flow-metabase), not in this array.
 export const CAPABILITY_EDITIONS = {
   init: 'SHARED_CORE', detect: 'SHARED_CORE', doctor: 'COMMUNITY', trace: 'SHARED_CORE',
   start: 'COMMUNITY', accept: 'COMMUNITY', overview: 'COMMUNITY', assess: 'COMMUNITY',
@@ -57,41 +58,44 @@ export const CAPABILITY_EDITIONS = {
   brief: 'COMMUNITY', decision: 'COMMUNITY'
 };
 
-export const EDITIONS = ['SHARED_CORE', 'COMMUNITY', 'PROFESSIONAL', 'ENTERPRISE_FUTURE'];
+export const EDITIONS = ['SHARED_CORE', 'COMMUNITY', 'ENTERPRISE'];
 
 export function capabilityEdition(name) {
   return CAPABILITY_EDITIONS[name] ?? 'UNDECIDED';
 }
 
 // Commercial OFFERING (what each product documents/emits/presents), distinct
-// from edition (where the engine lives). See docs/adr/0004. Rule: Community
-// demonstrates the basic local method; Professional is squad
-// governance/intelligence/scale. Several items stay SHARED_CORE in the engine
-// (coupled to the check) but are only OFFERED in Professional — they are
-// neither emitted nor documented in Community.
-export const OFFERINGS = ['COMMUNITY', 'PROFESSIONAL'];
+// from edition (where the engine lives). ADR 0008 splits by buyer, not by
+// feature: Community is the whole core for the developer and the repository
+// (full SDD, repository analysis, full doctor, local data that never leaves
+// the machine). Enterprise adds what only makes sense above one repository:
+// advanced stack packs, specialized roles, organizational policies, remote
+// change requests, the Intelligence MCP and the nanoai-flow-intelligence
+// skill — overlay content, not CLI capabilities. Remote change requests are
+// gated by provider in scm.js; the capability itself (local fallback) is
+// Community.
+export const OFFERINGS = ['COMMUNITY', 'ENTERPRISE'];
 
 export const CAPABILITY_OFFERING = {
-  // Community: minimal local flow + the infrastructure the check needs.
+  // Nano Engine: local flow and the infrastructure the check needs.
   init: 'COMMUNITY', detect: 'COMMUNITY', emit: 'COMMUNITY', sync: 'COMMUNITY',
   start: 'COMMUNITY', check: 'COMMUNITY', accept: 'COMMUNITY', receipt: 'COMMUNITY',
-  hooks: 'COMMUNITY', doctor: 'COMMUNITY', commands: 'COMMUNITY',
-  // Professional: advanced analysis, governance at scale, intelligence.
-  overview: 'PROFESSIONAL', assess: 'PROFESSIONAL', onboarding: 'PROFESSIONAL',
-  'onboarding-score': 'PROFESSIONAL', bench: 'PROFESSIONAL', trace: 'PROFESSIONAL',
-  scope: 'PROFESSIONAL', observability: 'PROFESSIONAL', integrations: 'PROFESSIONAL',
-  'change-request': 'PROFESSIONAL', override: 'PROFESSIONAL',
-  // SDD/artifacts and adoption infrastructure: reserved to Professional in the
-  // initial offering (the engine stays available; see ADR 0004 — spec/adr are
-  // Community candidates).
-  spec: 'PROFESSIONAL', adr: 'PROFESSIONAL', 'work-item': 'PROFESSIONAL',
-  milestone: 'PROFESSIONAL', brief: 'PROFESSIONAL', decision: 'PROFESSIONAL',
-  worktree: 'PROFESSIONAL', scaffold: 'PROFESSIONAL', baseline: 'PROFESSIONAL',
-  ci: 'PROFESSIONAL', watch: 'PROFESSIONAL'
+  hooks: 'COMMUNITY', commands: 'COMMUNITY', trace: 'COMMUNITY', watch: 'COMMUNITY',
+  ci: 'COMMUNITY', baseline: 'COMMUNITY', scope: 'COMMUNITY', override: 'COMMUNITY',
+  observability: 'COMMUNITY', integrations: 'COMMUNITY',
+  // Full SDD (ADR 0008 §2).
+  spec: 'COMMUNITY', adr: 'COMMUNITY', 'work-item': 'COMMUNITY', milestone: 'COMMUNITY',
+  brief: 'COMMUNITY', decision: 'COMMUNITY', worktree: 'COMMUNITY', scaffold: 'COMMUNITY',
+  'change-request': 'COMMUNITY',
+  // Repository analysis with local maturity and history (ADR 0008 §2).
+  overview: 'COMMUNITY', assess: 'COMMUNITY', onboarding: 'COMMUNITY',
+  'onboarding-score': 'COMMUNITY', bench: 'COMMUNITY', doctor: 'COMMUNITY'
 };
 
+// A capability with no declared offering is not exposed by Community: new
+// surface must be classified on purpose (the parity test enforces it).
 export function capabilityOffering(name) {
-  return CAPABILITY_OFFERING[name] ?? 'PROFESSIONAL';
+  return CAPABILITY_OFFERING[name] ?? 'ENTERPRISE';
 }
 
 // Offering from the first CLI token (e.g. 'overview', 'change-request',
@@ -116,11 +120,13 @@ export const MCP_ONLY_TOOLS = ['nano_read_file', 'nano_write_file', 'nano_list_f
 // served.
 export const TRANSPORT_ONLY = ['runtime start', 'mcp', 'help'];
 
-// Note pointing at the Professional commands (Community offering only).
-function professionalNote() {
-  const roots = CAPABILITIES.filter((c) => capabilityOffering(c.name) === 'PROFESSIONAL')
+// Note pointing at the Enterprise commands (Community offering only). Empty
+// when every capability is offered in Community.
+function enterpriseNote() {
+  const roots = CAPABILITIES.filter((c) => capabilityOffering(c.name) === 'ENTERPRISE')
     .map((c) => c.cli.split(/[\s|]+/).filter(Boolean)[0]);
-  return ['', 'Professional (requer overlay — nanoai.com.br):', `  ${[...new Set(roots)].join(' ')}`];
+  if (!roots.length) return [];
+  return ['', 'Enterprise (requer overlay — nanoai.com.br):', `  ${[...new Set(roots)].join(' ')}`];
 }
 
 export function renderHelp(edition = 'full') {
@@ -134,7 +140,7 @@ export function renderHelp(edition = 'full') {
     ...lines,
     '  runtime start [--port 7844]',
     '  mcp',
-    ...(community ? professionalNote() : []),
+    ...(community ? enterpriseNote() : []),
     '',
     'Exit codes: 0 sucesso; 1 gate reprovado; 2 erro operacional.'
   ].join('\n');

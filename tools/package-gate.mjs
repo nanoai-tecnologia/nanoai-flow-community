@@ -4,7 +4,7 @@
 //
 // This runs BEFORE publishing because publishing is close to irreversible: the
 // unpublish window is 72h, and the version number stays burned forever either
-// way. A Professional file that ships once has shipped.
+// way. An Enterprise overlay file that ships once has shipped.
 //
 // Three independent questions, because each catches what the others miss:
 //
@@ -13,14 +13,14 @@
 //      the open core just went to a private registry — it reports success.
 //   2. Is every packed path something we meant to ship? Catches a whole new
 //      directory arriving.
-//   3. Do the shipped EXAMPLE PROJECTS name Professional packs? An example is
+//   3. Do the shipped EXAMPLE PROJECTS name Enterprise overlay packs? An example is
 //      a working project someone copies, so an advanced pack id there is a
 //      promise the open core cannot keep.
 //
 // Check 3 covers `examples/` only, and that scope was earned. Run over `src/`
 // it fired four times, all legitimate: the detection engine maps `deps.next` to
 // `nextjs`, bench tasks list advanced packs in their applicability, and a
-// comment in squad-templates names the Professional roles precisely to document
+// comment in squad-templates names the overlay roles precisely to document
 // the boundary. Pack and role ids are SHARED_CORE vocabulary by design — the
 // core must know them for when the overlay arrives (ADR 0004). A marker list
 // over the core is guaranteed to cry wolf; over example DATA it is exact.
@@ -35,12 +35,12 @@ const ALLOWED_FILES = ['package.json', 'LICENSE', 'NOTICE', 'README.md', 'README
 // Pack ids that exist only in the overlay's stacks/advanced.json. Omits `go`,
 // `rust`, `ruby` and `php`: real pack ids, but words common enough in prose to
 // fire on unrelated text.
-const PROFESSIONAL = [
+const OVERLAY_PACKS = [
   'laravel', 'cakephp', 'spring', 'django', 'fastapi', 'flask', 'rails',
   'node-monorepo', 'nextjs', 'node-vue', 'php-composer', 'java-maven', 'dotnet',
 ];
 
-const MARKER = new RegExp(`(?<![\\w-])(${PROFESSIONAL.join('|')})(?![\\w-])`, 'i');
+const MARKER = new RegExp(`(?<![\\w-])(${OVERLAY_PACKS.join('|')})(?![\\w-])`, 'i');
 
 // execSync, not execFile: npm is a .cmd on Windows, which Node refuses to spawn
 // without a shell since the CVE-2024-27980 fix. The command is a literal with
@@ -78,7 +78,7 @@ function exampleProblems(files) {
   const problems = [];
   for (const file of files.filter((f) => f.startsWith('examples/'))) {
     const match = readFileSync(file, 'utf8').match(MARKER);
-    if (match) problems.push(`exemplo promete pack Professional — ${file}: "${match[1]}"`);
+    if (match) problems.push(`exemplo promete pack do overlay Enterprise — ${file}: "${match[1]}"`);
   }
   return problems;
 }

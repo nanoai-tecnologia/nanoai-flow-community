@@ -5,7 +5,7 @@ import { readQuality, ruleEnabled } from './policy.js';
 // for this project. A probabilistic agent only reaches the accuracy its
 // verifier can prove — a weak oracle caps the hit rate. This surfaces the
 // weakness instead of hiding it. Mechanism lives in the shared core; the
-// Professional overlay raises the score by shipping richer commands/policies.
+// Enterprise overlay raises the score by shipping richer commands/policies.
 
 async function catalogCommand(root, name) {
   const command = (await readCommands(root))?.commands?.[name];

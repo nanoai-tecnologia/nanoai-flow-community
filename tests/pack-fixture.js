@@ -2,7 +2,7 @@ import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 // Synthetic packs to exercise the stack ENGINE without depending on any advanced
-// pack: those are Professional overlay content (ADR 0004 §6) and do not live in
+// pack: those are Enterprise overlay content (ADR 0004 §6, ADR 0008 §4) and do not live in
 // the open core. The format is the same one the overlay delivers in
 // `.nano/stacks.json`.
 export const ACME_PACK = [

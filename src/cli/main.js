@@ -69,8 +69,8 @@ function workItemOptions(args) {
   return { spec: args.spec, milestone: args.milestone };
 }
 
-function professionalNotice(cmd) {
-  return `nano: "${cmd}" é um recurso do Nano AI Code Professional. Instale o overlay Professional para habilitar. Saiba mais: https://nanoai.com.br`;
+function enterpriseNotice(cmd) {
+  return `nano: "${cmd}" é um recurso da edição Enterprise. Instale o overlay Enterprise para habilitar. Saiba mais: https://nanoai.com.br`;
 }
 
 export async function main(argv) {
@@ -78,8 +78,8 @@ export async function main(argv) {
   const [cmd, sub, ...rest] = args._;
   const root = process.cwd();
   if (!cmd || cmd === 'help' || args.help) return help(root, cmd === 'help' ? sub : cmd);
-  if (detectEdition(root) === 'community' && offeringForCli(cmd) === 'PROFESSIONAL') {
-    console.error(professionalNotice(cmd));
+  if (detectEdition(root) === 'community' && offeringForCli(cmd) === 'ENTERPRISE') {
+    console.error(enterpriseNotice(cmd));
     process.exitCode = 2;
     return true;
   }
@@ -171,15 +171,11 @@ async function generateCi(root, provider) {
   return print(file);
 }
 
-// Community runs the basic doctor (ADR 0004 §5): level maturity, history
-// (--save) and organizational recommendations are a Professional offering.
+// Full doctor in every edition (ADR 0008 §2): five-level maturity, local
+// history (--save) and update check.
 async function doctor(root, args = {}) {
   const detected = await detectProject(root);
   if (!detected.hasNano) return print({ node: process.version, project: detected, suggestions: ['Run: nanoctl init --yes'] });
-  if (detectEdition(root) === 'community') {
-    const basic = await doctorScore(root, { basic: true });
-    return print({ node: process.version, project: detected, edition: 'community', ...basic });
-  }
   const score = await doctorScore(root, { checkUpdate: Boolean(args['check-update']) });
   const notice = renderUpdateNotice(score.update);
   if (notice) console.log(notice);

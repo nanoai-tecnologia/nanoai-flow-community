@@ -20,14 +20,14 @@
   <a href="#como-funciona">Como funciona</a> ·
   <a href="#instalacao">Instalação</a> ·
   <a href="#inicio-rapido">Início rápido</a> ·
-  <a href="#professional">Professional</a>
+  <a href="#enterprise">Enterprise</a>
 </p>
 
 ---
 
 O **Nano AI Code** é uma camada instalável de metodologia, skills, instruções, hooks, policies, gates, contratos e receipts para agentes de desenvolvimento — dentro do seu repositório e do seu agente. É **zero-token** (o kernel nunca chama LLM), **100% agnóstico** (defaults locais e portáteis, sem presumir fornecedor), **local-first** e **MCP-first**. Não é um sistema web: vive no seu repo.
 
-> **Para que serve a Community:** dar a um desenvolvedor ou time o **método essencial**, funcionando localmente, de graça — do primeiro `init` ao `receipt` que comprova a entrega.
+> **Para que serve a Community:** o **core inteiro** para quem desenvolve e para o repositório, funcionando localmente, de graça — SDD completo, análise do repositório e os seus próprios dados, do primeiro `init` ao `receipt` que comprova a entrega. Nada sai da sua máquina.
 
 ## Por quê
 
@@ -40,7 +40,8 @@ O **Nano AI Code** é uma camada instalável de metodologia, skills, instruçõe
 ## O que você recebe
 
 - **Instalação em um projeto** (`nanoctl init`), uso **local e offline**.
-- **Fluxo essencial (SDD):** `init` → `start` → `check` → `accept` → `receipt`.
+- **SDD completo:** `spec`, `adr`, `work-item`, `trace` e o fluxo `init` → `start` → `check` → `accept` → `receipt`.
+- **Análise do repositório:** `overview`, `assess`, `onboarding`, `bench` local e `doctor` completo com maturidade e histórico locais.
 - **Gates fundamentais:** tamanho de arquivo e função, cobertura, testes/lint, secret-scan, bloqueio de `no-verify`, exigência de receipt.
 - **Hooks:** `pre-commit`/`pre-push` e hooks nativos do agente (Stop/PreToolUse) que rodam o `check` e protegem a branch.
 - **Multi-skill:** carregue várias skills; começa com a `nano-project-workflow`.
@@ -91,10 +92,13 @@ No Claude Code (e agentes compatíveis), o `init` registra o servidor MCP `nano-
 ### Comandos
 
 ```text
-nanoctl init      nanoctl start     nanoctl accept
-nanoctl detect    nanoctl check     nanoctl receipt
-nanoctl emit      nanoctl doctor    nanoctl hooks install
-nanoctl sync      nanoctl mcp
+nanoctl init      nanoctl start       nanoctl accept
+nanoctl detect    nanoctl check       nanoctl receipt
+nanoctl emit      nanoctl doctor      nanoctl hooks install
+nanoctl sync      nanoctl mcp         nanoctl trace
+nanoctl spec      nanoctl adr         nanoctl work-item
+nanoctl overview  nanoctl assess      nanoctl onboarding
+nanoctl bench     nanoctl worktree    nanoctl change-request
 ```
 
 **Exit codes:** `0` sucesso · `1` gate reprovado · `2` erro operacional.
@@ -105,16 +109,15 @@ nanoctl sync      nanoctl mcp
 
 ---
 
-<h2 id="professional">🚀 Nano AI Code Professional</h2>
+<h2 id="enterprise">🚀 Enterprise</h2>
 
-Quando o método deixa de ser hábito individual e vira **operação de squad e empresa**, o **Professional** entra — instalado por cima da Community, sem fork:
+A Community é o core inteiro para quem desenvolve e para o repositório. O **Enterprise** acrescenta a **visão da empresa** — o que só faz sentido acima de um repositório — instalado por cima da Community, sem fork:
 
-- **Inteligência & métricas:** Intelligence MCP, coleta de estatísticas, **PostgreSQL analítico**, **Metabase**, dashboards e **relatórios técnicos e executivos**.
-- **Escala:** gestão **multi-squad** e **multi-repositório**, papéis especializados, **policies organizacionais** e gates avançados.
-- **Governança:** rastreabilidade completa, benchmarks, análise histórica e de maturidade, change requests remotos (GitHub/GitLab/Bitbucket).
-- **Packs avançados por stack:** Next.js, NestJS, React, Node APIs, FastAPI/Django, Spring, .NET, Go, Rust, microsserviços, monorepos, segurança e compliance.
-- **Operação:** atualizações privadas e assinadas, implantação, onboarding, **treinamento** e **suporte/SLA**.
+- **Dados agregados:** vários repositórios e times num só lugar, via telemetria hospedada pela Nano AI e API de consulta multi-tenant. A Community não envia nada.
+- **Times:** squads, papéis especializados, **policies organizacionais**, packs avançados por stack (Next.js, NestJS, Spring, .NET, Go, Rust, monorepos, segurança e compliance…), change requests remotos (GitHub/GitLab/Bitbucket) e overrides em escala.
+- **Aprendizado e evolução:** memória organizacional entre repositórios, skills da empresa, maturidade por time ao longo do tempo.
+- **Velocidade de entrega:** lead time, cycle time, vazão, custo por tarefa aceita por time e por modelo.
+- **Ranking de times, nunca de pessoas:** times, squads, repositórios, modelos e tipos de tarefa.
+- **Serviço:** onboarding, **treinamento**, **suporte/SLA**, atualizações privadas e assinadas e opção air-gapped.
 
-Meça a evolução do seu time, padronize a entrega e transforme qualidade em dado.
-
-**Fale com a gente:** [nanoai.com.br](https://nanoai.com.br) · **[Conhecer o Professional →](https://nanoai.com.br)**
+**Fale com a gente:** [nanoai.com.br](https://nanoai.com.br) · **[Conhecer o Enterprise →](https://nanoai.com.br)**
