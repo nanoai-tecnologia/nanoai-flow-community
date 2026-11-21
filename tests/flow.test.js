@@ -58,7 +58,7 @@ test('CA-01: toda resposta MCP é JSON compacto (sem indentação)', async () =>
 
 test('CA-02: doctor e overview concise reduzem ≥ 25% os bytes vs 1.5.0 (indentado, full) no próprio repo', async () => {
   const root = process.cwd();
-  const doctor = await doctorScore(root, { basic: true });
+  const doctor = await doctorScore(root);
   const oracle = await oracleStrength(root);
   const next = nextForDoctor(doctor, oracle);
   const baseDoctor = JSON.stringify(doctor, null, 2).length;
@@ -81,7 +81,7 @@ test('CA-03: detail full contém todas as chaves da saída 1.5.0', async () => {
   const fullCheck = await callTool(root, 'nano_run_check', { skipProjectCommands: true, detail: 'full' });
   for (const key of keys(legacyCheck)) assert.ok(keys(fullCheck).includes(key), `check full sem ${key}`);
   const fullDoctor = await callTool(root, 'nano_doctor', { detail: 'full' });
-  for (const key of keys(await doctorScore(root, { basic: true }))) assert.ok(keys(fullDoctor).includes(key), `doctor full sem ${key}`);
+  for (const key of keys(await doctorScore(root))) assert.ok(keys(fullDoctor).includes(key), `doctor full sem ${key}`);
   const fullStart = await callTool(root, 'nano_start', { issueId: 'ISSUE-1', detail: 'full' });
   assert.match(fullStart.protocol, /ISSUE-1/, 'protocolo em prosa só em full');
   const conciseStart = await callTool(root, 'nano_start', { issueId: 'ISSUE-1' });

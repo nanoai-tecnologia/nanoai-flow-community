@@ -25,7 +25,7 @@ async function callToolResult(root, params) {
 }
 
 function isOffered(name, edition) {
-  return edition === 'professional' || offeringForTool(name) === 'COMMUNITY';
+  return edition === 'enterprise' || offeringForTool(name) === 'COMMUNITY';
 }
 
 export async function dispatch(root, request) {
@@ -35,7 +35,7 @@ export async function dispatch(root, request) {
   if (request.method === 'tools/list') return { tools: toolList().filter((tool) => isOffered(tool.name, edition)) };
   if (request.method === 'tools/call') {
     if (!isOffered(request.params?.name, edition)) {
-      return { content: [{ type: 'text', text: `${request.params?.name}: recurso do Nano AI Code Professional. Instale o overlay para habilitar — https://nanoai.com.br` }], isError: true };
+      return { content: [{ type: 'text', text: `${request.params?.name}: recurso da edição Enterprise. Instale o overlay para habilitar — https://nanoai.com.br` }], isError: true };
     }
     return callToolResult(root, request.params);
   }
