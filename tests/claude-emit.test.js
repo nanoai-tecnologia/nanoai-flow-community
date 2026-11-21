@@ -36,7 +36,7 @@ test('subdiretório com stack própria recebe contexto Claude local', async () =
   assert.ok(result.changes.some((change) => change.file === 'api/CLAUDE.md'));
   const scope = await readFile(path.join(root, 'api', 'CLAUDE.md'), 'utf8');
   assert.match(scope, /Regras obrigatórias/);
-  assert.match(scope, /nano_run_check/);
+  assert.match(scope, /nano_check/);
   assert.match(scope, /raiz/);
 });
 

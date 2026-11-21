@@ -10,9 +10,9 @@ test('init gera contrato portátil com AGENTS.md robusto', async () => {
   const result = await initProject(dir, {});
   assert.equal(result.initialized, true);
   const agents = await readFile(path.join(dir, 'AGENTS.md'), 'utf8');
-  assert.match(agents, /nano_list_commands/);
-  assert.match(agents, /nano_run_check/);
-  assert.match(agents, /nano_generate_receipt/);
+  assert.match(agents, /nano_inspect/);
+  assert.match(agents, /nano_check/);
+  assert.match(agents, /nano_receipt/);
   const mcp = JSON.parse(await readFile(path.join(dir, '.mcp.json'), 'utf8'));
   assert.equal(mcp.mcpServers['nano-flow'].command, 'nanoctl');
   assert.match(await readFile(path.join(dir, '.agent', 'PLANS.md'), 'utf8'), /plano é vivo/i);

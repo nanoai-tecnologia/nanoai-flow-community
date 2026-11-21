@@ -6,6 +6,7 @@ import path from 'node:path';
 import { bench } from '../src/core/bench.js';
 import { logOverride, overrideStats } from '../src/core/overrides.js';
 import { generateReceipt } from '../src/core/receipt.js';
+import { latestReceipt } from '../src/core/receipt-store.js';
 import { emit } from '../src/core/emitters.js';
 import { callTool } from '../src/core/mcp.js';
 
@@ -36,8 +37,8 @@ test('override add grava evento e stats calcula taxa sobre receipts', async () =
 test('receipt persiste força do oráculo como sinal de fitness agregável', async () => {
   const root = await dir();
   const check = { status: 'passed', projectCommandsRun: true, checks: [], capabilities: { oracle: { score: 40, missing: ['e2e smoke'] } } };
-  const { dir: receiptDir } = await generateReceipt(root, { check });
-  const summary = JSON.parse(await readFile(path.join(receiptDir, 'summary.json'), 'utf8'));
+  await generateReceipt(root, { check });
+  const summary = await latestReceipt(root);
   assert.equal(summary.capabilities.oracle.score, 40);
 });
 

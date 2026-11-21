@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { detectEdition } from '../src/core/edition.js';
-import { dispatch } from '../src/core/mcp.js';
+import { dispatch, legacyToolList } from '../src/core/mcp.js';
 import { main } from '../src/cli/main.js';
 import { doctorScore } from '../src/core/doctor.js';
 import { createChangeRequest } from '../src/core/scm.js';
@@ -44,14 +44,20 @@ test('detectEdition: NANOAI_EDITION aceita enterprise e o valor antigo professio
 test('MCP tools/list: Community expõe SDD e análise do repositório (ADR 0008)', async () => {
   const { tools } = await dispatch(communityRoot(), { method: 'tools/list' });
   const names = tools.map((t) => t.name);
+  assert.ok(names.includes('nano_check'), 'superfície consolidada presente');
+  assert.ok(names.includes('nano_files'), 'file-op core presente');
+  assert.ok(names.includes('nano_plan'), 'SDD na Community');
+  const targets = tools.find((t) => t.name === 'nano_inspect').inputSchema.properties.target.enum;
+  for (const target of ['overview', 'trace', 'assess', 'bench', 'onboarding']) assert.ok(targets.includes(target), `${target} deve estar na Community`);
+  const aliases = legacyToolList().map((t) => t.name);
   for (const name of ['nano_run_check', 'nano_read_file', 'nano_overview', 'nano_trace', 'nano_assess', 'nano_create_spec', 'nano_create_adr', 'nano_create_work_item', 'nano_bench', 'nano_onboarding']) {
-    assert.ok(names.includes(name), `${name} deve estar na Community`);
+    assert.ok(aliases.includes(name), `${name} deve seguir chamável como alias`);
   }
 });
 
 test('MCP tools/list: Enterprise expõe a mesma superfície', async () => {
-  const community = (await dispatch(communityRoot(), { method: 'tools/list' })).tools.map((t) => t.name);
-  const enterprise = (await dispatch(enterpriseRoot(), { method: 'tools/list' })).tools.map((t) => t.name);
+  const community = (await dispatch(communityRoot(), { method: 'tools/list' })).tools;
+  const enterprise = (await dispatch(enterpriseRoot(), { method: 'tools/list' })).tools;
   assert.deepEqual(enterprise, community);
 });
 
