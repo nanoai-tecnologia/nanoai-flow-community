@@ -19,10 +19,15 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 - **Falhas agregadas:** o resultado composto traz `failed: [...]` e `commands:check` nomeia todas as etapas que falharam.
 - Catálogo da própria Community: `check` paralelo com `coverage` + `static` (suíte 1×); `test`/`coverage` com timeout de 600s.
 
-- **Conteúdo Professional retirado do open-core (ADR 0004 §2/§5/§6).** A Community passa a distribuir:
-  - **packs por stack básicos** — `generic`, `node` (JS/TS) e `python`. Os 16 packs avançados (laravel, cakephp, spring, django, fastapi, flask, rails, node-monorepo, nextjs, node-vue, go, rust, ruby, php-composer, java-maven, dotnet) saíram de `stack-defs.js` e vivem no overlay Professional, entrando pelo ponto de extensão `.nano/stacks.json`;
-  - **um papel genérico** `developer` no `init`. Os papéis especializados (dev-backend, dev-frontend, integration-qa, reviewer, security) são conteúdo do overlay;
-  - **`doctor` básico** — instalação válida, policies presentes, hooks instalados, comandos configurados, gates aprovados e receipt existente. Maturidade em 5 níveis, histórico (`--save`) e recomendações organizacionais são oferta Professional (o motor segue no core e continua sendo usado pelo `check`).
+- **Edições por comprador: Community e Enterprise (ADR 0008 do umbrella).** A Community passa a ser o core inteiro para quem desenvolve e para o repositório; o Enterprise é a visão da empresa (times, velocidade de entrega, ranking de times, dados agregados). "Professional" deixa de ser edição e vira o plano de entrada do Enterprise.
+  - **Oferta Community:** `spec`, `adr`, `work-item`, `trace`, `overview`, `assess`, `onboarding`, `onboarding-score`, `bench`, `doctor` completo e o restante do motor (`scope`, `observability`, `integrations`, `override`, `milestone`, `brief`, `decision`, `worktree`, `scaffold`, `baseline`, `ci`, `watch`, `change-request` local). Nada fica oculto no `help`, negado no CLI ou fora de `tools/list` na Community.
+  - **`doctor` completo na Community:** maturidade em 5 níveis, histórico local (`--save`) e `--check-update`. O modo básico (`doctorScore({ basic: true })`, ADR 0004 §5) foi removido.
+  - **`change-request` remoto (GitHub/GitLab/Bitbucket) é Enterprise:** na Community o pedido com provider remoto é registrado localmente em `.nano/change-requests/` com `providerFallback` e um `notice`; nenhuma chamada de rede sai.
+  - **Valores de edição:** `EDITIONS = ['SHARED_CORE', 'COMMUNITY', 'ENTERPRISE']` e `OFFERINGS = ['COMMUNITY', 'ENTERPRISE']`; `PROFESSIONAL` virou `ENTERPRISE` e `ENTERPRISE_FUTURE` deixou de existir. `detectEdition` devolve `'community'` ou `'enterprise'`.
+  - **Ficam no overlay (ADR 0004 §6, mantida pela ADR 0008):** packs avançados por stack — os 16 packs (laravel, cakephp, spring, django, fastapi, flask, rails, node-monorepo, nextjs, node-vue, go, rust, ruby, php-composer, java-maven, dotnet) saíram de `stack-defs.js` e entram pelo ponto de extensão `.nano/stacks.json`; a Community distribui `generic`, `node` (JS/TS) e `python`. Também ficam no overlay os papéis especializados (dev-backend, dev-frontend, integration-qa, reviewer, security; o `init` da Community instala só o papel genérico `developer`), as policies organizacionais, o Intelligence MCP e a skill `nanoai-flow-intelligence`.
+
+### Deprecated
+- `NANOAI_EDITION=professional` continua aceito como `enterprise` por uma versão minor; use `NANOAI_EDITION=enterprise`. A config do overlay segue em `.nano-pro/config.json`.
 
 ### Fixed
 - **Incorporação da linha `nano-flow` (ADR 0008 §7 do umbrella).** Correções que só existiam na linha congelada `jeanstayne/nano-flow`:
@@ -34,7 +39,7 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 - **Timeout não é mais re-executado.** `runShell` tratava um comando que estourou o timeout como falha transitória quando a saída continha "access is denied"/"permission denied" — o que a própria suíte imprime nos testes de retry — e o rodava até 3× o timeout. Timeout agora devolve na primeira tentativa.
 
 ### Notes
-- Nenhum módulo de `src/core` saiu: o motor de stacks, de papéis e o `doctorScore` completo continuam no core compartilhado. Mudou o **conteúdo distribuído** e a **oferta**, não a arquitetura.
+- Nenhum módulo de `src/core` saiu: o motor de stacks, de papéis e o `doctorScore` completo continuam no core compartilhado. Mudou a **oferta**, não a arquitetura.
 
 ## [1.5.0] - 2026-07-21
 
