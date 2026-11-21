@@ -7,11 +7,26 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 ## [Unreleased]
 
 ### Added
+- **`next` estruturado e saída compacta (spec 005, Marco 1).** As tools de fluxo (`nano_start`, `nano_run_check`, `nano_accept`, `nano_generate_receipt`, `nano_doctor`) devolvem `next`: até 3 passos `{ tool, args, cli, why, fix? }` calculados por uma tabela de transição pura (`src/core/next.js`). `tool: null` é decisão humana; `[]` é concluído. O `next` respeita o gate de verificação (check rápido sem prova leva ao check completo), a faixa `trivial` pula o `accept`, e permissões negadas em `.nano/permissions.yml` viram passo humano.
+- **`fix` em toda falha de gate:** 1 a 3 linhas acionáveis, arquivo e regra primeiro, sem log cru (`src/core/fixes.js`).
+- **`detail: concise | full`** em `nano_run_check`, `nano_doctor`, `nano_overview` e `nano_start` (padrão `concise` no MCP, `full` na CLI). `full` preserva o payload 1.5.0; o protocolo em prosa do `start` só sai em `full`.
+- **Escalonamento, orçamento e cap de CI:** depois de `escalate_after` (padrão 3) falhas seguidas do mesmo gate, o `next` traz a dica neutra de escalonamento; `ci_rounds` (padrão 2) limita rodadas de CI por issue (`--ci-round`); orçamento por faixa estourado pede humano. Estado local em `.nano/state/flow.json` (não versionado).
+- **Faixas de cerimônia (spec 005, Marco 2).** Issue declara `tier: trivial | standard | complex` (campo ou label `tier:<faixa>`; ausente = `standard`). `.nano/policies/ceremony.yml` (emitido pelo `init`, proposto pelo `sync`) define passos, limites do diff, paths sensíveis, `best_of_n`, orçamento, `escalate_after` e `ci_rounds`. `trivial` = check + receipt, sem card nem critério obrigatório.
+- **`tier-underdeclared`:** `accept` (e `check`/`receipt` com `--issue`) mede o diff da issue e reprova acima do limite da faixa ou em path sensível, indicando a faixa mínima. Subir a faixa (`start --tier`) é livre; rebaixar exige `nanoctl override add --issue <id> --finding tier:<faixa>`.
+- **Gate `oracle:tamper`:** reprova diff que apaga ou esvazia teste, adiciona `skip`/`only`/`todo`/`xfail`, rebaixa coverage, edita `.nano/policies/**`/`permissions.yml` ou troca o comando de teste do catálogo. Só override humano por achado e issue libera; o MCP não aceita liberar achado.
+- **Best-of-N:** com `best_of_n` > 1 na faixa, o `next` do `start` sugere N candidatos e `nano_rank_candidates` (`issue` conta as candidatas como tentativas).
+- **Receipt 1.1 com `usage` (spec 005, Marco 3).** Adapters opt-in em `.nano/project.yml` (`usage.adapter: file | transcript-jsonl`, chaves configuráveis): tokens, turnos, tool calls, modelos e tentativas, sem conteúdo de mensagem nem caminho. Sem adapter: `usage: null` + `usageReason`, receipt segue verde. Custo só com `.nano/pricing.yml` do projeto.
+- **`nanoctl receipt stats`** (`nano_generate_receipt { stats: true }`): custo, tokens, turnos, tentativas e taxa de cache por tarefa aceita, por faixa e por modelo, em mediana e p90 (nunca média). Local; nada sai da máquina.
+- **Formato do receipt (spec 006, frente 5; entregue na pilha da spec 005).** Cada receipt vira uma linha compacta em `.nano/receipts/receipts.jsonl` (`receipt.layout: jsonl | dir | both` em `project.yml`, padrão `jsonl`; ~9% dos bytes da pasta). stdout/stderr no receipt cortados às últimas 40 linhas com `omittedLines` (`--detail full` guarda tudo). `decisions` do agente (`--decisions <arquivo.json>`) vão para `agent-decisions.md`. `nanoctl receipt migrate` converte pastas antigas, idempotente e sem apagar nada. Sem formato tabular/TOON.
+- `--issue <id>` em `check`, `accept` e `receipt`; `accept --issue` avalia só a issue pedida.
 - **Runner paralelo (spec 004).** `parallel: true` num comando composto roda os filhos diretos concorrentes e reporta **todas** as falhas; filho composto sem a flag roda em série (isola cadeias com dependência de artefato). Progresso por etapa em stderr (`▶`/`✔`/`✘`; `NANO_QUIET=1` silencia).
 - `doctor.advisories` (fora do score) e itens `low`/`desempenho` no `assess`: avisam suíte rodando 2× no `check` e `check` serial com ≥3 filhos.
 - `hints` em `stack-defs`, emitidos como comentário `# dica:` no catálogo. O pack `python` sugere `pytest -n auto` (pytest-xdist) e ganha gate `coverage: pytest --cov --cov-fail-under=80`.
 
 ### Changed
+- **Superfície MCP consolidada (spec 005, Marco 5).** `tools/list` passa de 42 tools (overlay) para 8 de alto nível — `nano_inspect`, `nano_plan`, `nano_start`, `nano_check`, `nano_accept`, `nano_receipt`, `nano_files`, `nano_setup` — com `target`/`action` em enum curto filtrado pela oferta (13.630 → 7.846 caracteres; com a oferta da ADR 0008 a Community recebe a superfície inteira). As tools antigas continuam chamáveis como alias **até a próxima minor**; o `next` já aponta para os nomes novos. Regras e skill emitidas atualizadas (+305 caracteres, ensinando `next` e faixas).
+- **Envelope MCP compacto:** resultados de tool saem em `JSON.stringify(data)` sem indentação (`nano_doctor` −47%, `nano_run_check` −97% em `concise`; medições no ExecPlan da spec 005). A saída humana da CLI não muda; a linha `Próximo:` vai para stderr.
+- **`verification:proof` no check completo:** quando os comandos do projeto rodam, a própria execução é a prova; antes a primeira prova era inalcançável com `require_verification_proof` ligado.
 - **`check` rápido e sem duplicação por padrão (ADR 0007 do umbrella).** Num projeto real o `nanoctl check` levava 12–19 min porque a suíte unitária rodava 3× em série: `test` e `coverage` no `check` do template, e depois o gate `min_coverage` rodava `coverage` de novo. Agora cada comando do catálogo roda **no máximo uma vez por invocação**: os gates `coverage`/`audit`/`e2e` e os `testCommandRef` do `accept` reaproveitam o resultado (inclusive falha), marcado com `reused: true` e `↺ nome (reaproveitado)` no progresso. Opt-out: `reuse_check_results: {enabled: false}` em `quality.yml`.
 - **Template do catálogo:** `check` gerado com `parallel: true`, compondo `lint`, `typecheck`, `coverage`, `build` (sem `test`: `coverage` roda a mesma suíte). Catálogos existentes sem `parallel` continuam seriais.
 - **Falhas agregadas:** o resultado composto traz `failed: [...]` e `commands:check` nomeia todas as etapas que falharam.
@@ -26,6 +41,9 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ### Deprecated
 - `NANOAI_EDITION=professional` continua aceito como `enterprise` por uma versão minor; use `NANOAI_EDITION=enterprise`. A config do overlay segue em `.nano-pro/config.json`.
+
+### Deprecated
+- Nomes antigos das tools MCP (`nano_run_check`, `nano_generate_receipt`, `nano_list_commands`, … 42 no total): seguem funcionando como alias da superfície consolidada nesta minor e saem na seguinte.
 
 ### Fixed
 - **Incorporação da linha `nano-flow` (ADR 0008 §7 do umbrella).** Correções que só existiam na linha congelada `jeanstayne/nano-flow`:

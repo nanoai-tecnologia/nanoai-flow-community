@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { tail, truncateOutputs, renderDecisions } from '../src/core/receipt-format.js';
+import { generateReceipt } from '../src/core/receipt.js';
+import { migrateReceipts, readReceipts, latestReceipt } from '../src/core/receipt-store.js';
+import { verificationProof } from '../src/core/verification.js';
+import { callTool } from '../src/core/mcp.js';
+import { flowProject, put } from './flow-fixture.js';
+
+const many = (n) => Array.from({ length: n }, (_, i) => `linha ${i + 1}`).join('\n');
+const check = (stdout) => ({ status: 'failed', projectCommandsRun: true, capabilities: {}, checks: [{ name: 'commands:check', status: 'failed', message: 'falharam: test', result: { ok: false, stdout, stderr: 'erro' } }] });
+
+test('CA-23: stdout truncado às últimas 40 linhas com omittedLines correto', () => {
+  const cut = tail(many(100));
+  assert.equal(cut.omitted, 60);
+  assert.equal(cut.text.split('\n').length, 40);
+  assert.equal(cut.text.split('\n')[0], 'linha 61');
+  const payload = truncateOutputs({ checks: [{ result: { stdout: many(45), stderr: 'x' } }] });
+  assert.deepEqual(payload.checks[0].result.omittedLines, { stdout: 5 });
+  assert.equal(truncateOutputs({ stdout: many(10) }).omittedLines, undefined);
+});
+
+test('CA-23: receipt com detail full guarda a saída inteira', async () => {
+  const root = await flowProject();
+  const full = await generateReceipt(root, { check: check(many(100)), detail: 'full' });
+  assert.equal(full.check.checks[0].result.stdout.split('\n').length, 100);
+  const cut = await generateReceipt(root, { check: check(many(100)) });
+  assert.equal(cut.check.checks[0].result.omittedLines.stdout, 60);
+});
+
+test('CA-22: linha do receipts.jsonl ocupa ≤ 20% dos bytes do receipt em pasta', async () => {
+  const root = process.cwd();
+  const { runCheck } = await import('../src/core/checks.js');
+  const result = await runCheck(root, { skipProjectCommands: true });
+  const { receiptLine, renderDecisions: render } = await import('../src/core/receipt-format.js');
+  const summary = { schemaVersion: '1.1', receiptId: 'x', status: result.status, checks: result.checks.map(({ name, status, message }) => ({ name, status, message })) };
+  const folder = JSON.stringify(summary, null, 2).length + JSON.stringify(result, null, 2).length + render([]).length;
+  const line = receiptLine(summary, result).length;
+  assert.ok(line <= folder * 0.2, `linha ${line} vs pasta ${folder}`);
+});
+
+test('layout padrão jsonl: uma linha por receipt, sem pasta; dir e both continuam disponíveis', async () => {
+  const root = await flowProject();
+  await generateReceipt(root, { check: check('ok') });
+  const dir = path.join(root, '.nano', 'receipts');
+  assert.deepEqual(await readdir(dir), ['receipts.jsonl']);
+  await put(root, '.nano/project.yml', 'name: x\nreceipts:\n  layout: both\n');
+  const both = await generateReceipt(root, { check: check('ok') });
+  assert.ok((await readdir(dir)).includes(both.summary.receiptId));
+  const lines = (await readFile(path.join(dir, 'receipts.jsonl'), 'utf8')).trim().split('\n');
+  assert.equal(lines.length, 2);
+  assert.equal((await readReceipts(root)).length, 2, 'linha e pasta do mesmo receipt contam uma vez');
+});
+
+test('CA-18: decisions renderizadas em agent-decisions.md; sem decisions o arquivo diz que não houve', async () => {
+  const root = await flowProject();
+  await put(root, '.nano/project.yml', 'name: x\nreceipts:\n  layout: dir\n');
+  const decisions = [{ what: 'Usar JSONL', why: 'append barato', files: ['src/core/receipt.js'] }];
+  const withDecisions = await callTool(root, 'nano_generate_receipt', { skipProjectCommands: true, decisions });
+  const text = await readFile(path.join(withDecisions.dir, 'agent-decisions.md'), 'utf8');
+  assert.match(text, /Usar JSONL/);
+  assert.match(text, /append barato/);
+  assert.deepEqual(withDecisions.summary.decisions, decisions);
+  assert.match(renderDecisions([]), /Nenhuma decisão registrada/);
+});
+
+test('CA-24: receipt migrate é idempotente e não apaga pastas', async () => {
+  const root = await flowProject();
+  for (const id of ['2026-01-01T00-00-00-000Z', '2026-01-02T00-00-00-000Z']) {
+    await mkdir(path.join(root, '.nano', 'receipts', id), { recursive: true });
+    await writeFile(path.join(root, '.nano', 'receipts', id, 'summary.json'), JSON.stringify({ schemaVersion: '1.0', receiptId: id, status: 'passed' }));
+  }
+  const first = await migrateReceipts(root);
+  const second = await migrateReceipts(root);
+  assert.equal(first.migrated, 2);
+  assert.equal(second.migrated, 0);
+  const lines = (await readFile(path.join(root, '.nano', 'receipts', 'receipts.jsonl'), 'utf8')).trim().split('\n');
+  assert.equal(lines.length, 2);
+  assert.equal((await readdir(path.join(root, '.nano', 'receipts'))).length, 3);
+});
+
+test('RF-29a: prova de verificação não some nem aparece ao trocar o layout', async () => {
+  const root = await flowProject();
+  await generateReceipt(root, { check: { status: 'passed', projectCommandsRun: true, capabilities: {}, checks: [] } });
+  assert.equal((await verificationProof(root)).proven, true);
+  await put(root, '.nano/project.yml', 'name: x\nreceipts:\n  layout: dir\n');
+  assert.equal((await verificationProof(root)).proven, true, 'jsonl continua sendo lido com layout dir');
+  await generateReceipt(root, { check: { status: 'failed', projectCommandsRun: true, capabilities: {}, checks: [] } });
+  assert.equal((await latestReceipt(root)).status, 'failed');
+  assert.equal((await verificationProof(root)).proven, false);
+});
