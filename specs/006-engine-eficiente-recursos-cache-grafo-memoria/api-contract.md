@@ -50,11 +50,21 @@ resources:
 ## `.nano/commands.yml` (trecho)
 
 ```yaml
-test:
-  command: node tools/test-suite.mjs
-  heavy: true
-  weight: 1
+commands:
+  test:
+    command: node tools/test-suite.mjs
+    affected_command: node tools/test-suite.mjs {tests}
+    heavy: true
+    weight: 1
 ```
+
+| Campo | Tipo | Padrão | Semântica |
+|---|---|---|---|
+| `heavy` | boolean | `false` | Comando entra na fila entre sessões: pega uma vaga do semáforo (`resources.slots_dir`) antes de rodar e a devolve ao terminar. Resultado reaproveitado pelo memo da invocação não pega vaga. Filho de quem já tem vaga (`NANO_SLOT_HELD`) não entra na fila de novo. |
+| `weight` | inteiro ≥ 1 | `1` | Quantas vagas o comando ocupa. Peso acima do total ainda roda sozinho. Só vale com `heavy: true`. |
+| `affected_command` | string | — | Só no comando `test`. Linha usada por `check --affected`; `{tests}` é trocado pelos arquivos de teste alcançados pelo diff (com aspas quando têm espaço). Sem ele, `--affected` cai para a suíte completa com `fallbackReason: "catálogo sem affected_command no comando test"`. Herda `heavy`, `weight` e `timeout_seconds` do `test`. |
+
+Cada execução real (não reaproveitada) vira uma linha em `.nano/cache/runs.jsonl` com `heavy` e `slotted`.
 
 ## Resultado de comando pesado
 
@@ -93,7 +103,8 @@ Receipt com `affected.mode: "affected"` não é prova para o gate de verificaç�
 
 ## Formato
 
-- `.nano/receipts/receipts.jsonl`: uma linha = summary compacto + `checks` com stdout truncado.
+- `.nano/receipts/receipts.jsonl`: uma linha = summary compacto + `failures` (comandos que falharam) com stdout/stderr cortados às últimas 20 linhas; a pasta (`checks.json`) guarda 40. `omittedLines` conta sobre a saída original.
+- Layout em `.nano/project.yml`: `receipt.layout` ou `receipts.layout` (`jsonl` padrão, `dir`, `both`); com as duas chaves, `receipts.layout` vence.
 - `detail: "full"` mantém saída completa.
 - Saída para o modelo: JSON compacto. Sem `format: "table"` (experimento removido; ver ExecPlan).
 
@@ -105,4 +116,4 @@ Receipt com `affected.mode: "affected"` não é prova para o gate de verificaç�
 
 ## Versionamento
 
-Receipt continua `1.1` (spec 005) com campos aditivos `affected`, `decisions`. Formato de linha do `receipts.jsonl` versionado por `schemaVersion` em cada linha.
+Receipt continua `1.1` (spec 005) com campos aditivos `affected`, `decisions` e, só nas linhas do `receipts.jsonl`, `failures` (declarados em `schemas/receipt.schema.json`). Formato de linha do `receipts.jsonl` versionado por `schemaVersion` em cada linha.

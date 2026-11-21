@@ -9,6 +9,7 @@ import { acquireSlot, isOrphan, resolveSlotsDir, slotStatus } from '../src/core/
 import { runCommand } from '../src/core/runner.js';
 import { queueTimeoutMessage } from '../src/core/heavy.js';
 import { rankCandidates } from '../src/core/rank.js';
+import { runCheck } from '../src/core/checks.js';
 
 delete process.env.NANO_SLOT_HELD;
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'nanoctl.js');
@@ -121,6 +122,23 @@ test('CA-28: comando pesado reaproveitado pelo memo não pega vaga nem roda de n
   assert.equal(second.reused, true);
   const runs = (await readFile(path.join(dir, '.nano', 'cache', 'runs.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
   assert.deepEqual(runs.map((run) => [run.command, run.heavy, run.slotted]), [['coverage', true, true]]);
+});
+
+// Through the whole check: the composed parallel `check` runs test and
+// coverage (both heavy); the min_coverage gate then reuses coverage from the
+// memo, so it neither runs again nor takes a slot.
+test('CA-28: check com parallel e reuso: comando pesado reaproveitado não pega vaga (vagas = execuções reais)', async () => {
+  const body = `${heavy('test', 't 50')}${heavy('coverage', 'c 50')}  check:\n    parallel: true\n    composed_of:\n      - test\n      - coverage\n`;
+  const { dir } = await heavyProject(body);
+  await mkdir(path.join(dir, '.nano', 'policies'), { recursive: true });
+  await writeFile(path.join(dir, '.nano', 'policies', 'quality.yml'), 'schema_version: 1.0\nrules:\n  min_coverage:\n    enabled: true\n    minimum: 80\n');
+  const result = await runCheck(dir, {});
+  const gate = result.checks.find((item) => item.name === 'quality:coverage');
+  assert.equal(gate.reused, true);
+  assert.equal(result.checks.find((item) => item.name === 'commands:check').status, 'passed');
+  const runs = (await readFile(path.join(dir, '.nano', 'cache', 'runs.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(runs.map((run) => run.command).sort(), ['coverage', 'test']);
+  assert.equal(runs.filter((run) => run.slotted).length, runs.length);
 });
 
 test('CA-29: rank com 3 candidatos e 1 vaga executa os comandos pesados em série', async () => {

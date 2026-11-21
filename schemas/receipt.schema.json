@@ -49,7 +49,52 @@
       }
     },
     "usageReason": { "type": "string" },
-    "usageWarnings": { "type": "array", "items": { "type": "string" } }
+    "usageWarnings": { "type": "array", "items": { "type": "string" } },
+    "affected": {
+      "description": "Spec 006: present when the check ran with --affected. mode affected is not a verification proof; full (fallback) is.",
+      "type": "object",
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["affected", "full"] },
+        "tests": { "type": "array", "items": { "type": "string" } },
+        "fallbackReason": { "type": ["string", "null"] }
+      }
+    },
+    "decisions": {
+      "description": "Spec 006: decisions given by the agent; rendered into agent-decisions.md and read by memory build.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["what", "why", "files"],
+        "properties": {
+          "what": { "type": "string" },
+          "why": { "type": "string" },
+          "files": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "failures": {
+      "description": "Spec 006, receipts.jsonl lines only: failing command outputs with stdout/stderr cut to the last 20 lines and omittedLines counted against the original output.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "result"],
+        "properties": {
+          "name": { "type": "string" },
+          "result": {
+            "type": "object",
+            "properties": {
+              "stdout": { "type": "string" },
+              "stderr": { "type": "string" },
+              "omittedLines": {
+                "type": "object",
+                "properties": { "stdout": { "type": "integer", "minimum": 1 }, "stderr": { "type": "integer", "minimum": 1 } }
+              }
+            }
+          }
+        }
+      }
+    }
   },
   "additionalProperties": true
 }
