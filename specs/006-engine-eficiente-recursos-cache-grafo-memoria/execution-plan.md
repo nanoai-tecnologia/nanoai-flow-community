@@ -14,7 +14,7 @@ Depois desta mudança, várias sessões e worktrees rodando o Nano Engine na mes
 - [ ] Work item + 5 issues (uma por frente).
 - [x] (2026-11-21) **Marco 1 — recursos** (PR empilhado `feat/006-m1-capacidade-e-semaforo`). Ver "Marco 1 — entregue" abaixo.
 - [ ] **Marco 2 — formato** (fora desta rodada na Community; ver "Ordem de entrega") (barato, destrava stats e memória): `receipts.jsonl`, truncamento de stdout, `receipt migrate`, `decisions` no receipt, `verificationProof` lendo o layout configurado. CA-18, CA-22..CA-24, CA-30.
-- [ ] **Marco 3 — cache** (Community M2): gate `context:cache-stable`, teste de determinismo do `emit`, taxa de cache no `stats` (após spec 005 Marco 3). CA-09..CA-11.
+- [x] (2026-11-21) **Marco 3 — cache** (Community M2, `feat/006-m2-cache-e-contexto`; CA-11 depende do `usage` da spec 005): gate `context:cache-stable`, teste de determinismo do `emit`, taxa de cache no `stats` (após spec 005 Marco 3). CA-09..CA-11.
 - [ ] **Marco 4 — grafo + testes afetados** (Community M3): extração de imports nos analyzers, `src/core/graph.js`, `check --affected`, `verificationProof` recusando execução só com afetados, ligação com `tier`. Antes: confirmar motivo do `--test-concurrency=1`. CA-12..CA-17, CA-29.
 - [ ] **Marco 5 — memória do repositório** (Community M4): `src/core/memory.js`, `memory build`, `index.md`, expiração. CA-19..CA-21.
 
@@ -52,6 +52,15 @@ Quatro PRs empilhados, um por marco, sem a frente 5 (formato), que fica para dep
 - Reuso (memo da spec 004) responde antes da execução: resultado reaproveitado não pega vaga (CA-28).
 - `heavy: true` em `test`, `coverage`, `build`, `e2e` do template e em `test`, `coverage`, `e2e` do catálogo do engine; `.nano/cache/` no `.gitignore` do template e do repo.
 - Texto emitido (item 6 do fluxo) manda consultar `nano_inspect_project` com `resources: true` antes de abrir sessões.
+
+### Marco 2 — entregue
+
+- `src/core/context.js` com três gates sobre o que o `emit` escreve para qualquer host (regras, cópias por escopo, skills; scripts de hook e settings ficam fora porque não entram no prompt). Cada gate audita o conteúdo planejado **e** a cópia em disco quando ela diverge (edição manual).
+- `context:cache-stable`: data/hora ISO, UUID, hash ≥ 12 hex (com dígito e letra), timestamp de 10–13 dígitos, caminho absoluto (drive Windows ou `/Users|home|tmp|var|...`) e contador (`execução #42`, `run #3`). Allowlist por linha em `rules.context_cache_stable.allowlist`.
+- `context:budget`: `AGENTS.md`/`CLAUDE.md`/regras de host ≤ `max_lines` (100) e ≤ `max_bytes` (12.000, o blueprint P3 pede linhas e bytes); skill ≤ `max_skill_modules` (3) arquivos, `SKILL.md` incluso. Allowlist por arquivo ou nome de skill.
+- `context:fresh` (blueprint P3, teste de frescor): link relativo e caminho entre crases com barra que não existem reprovam; placeholders (`NNN`, `<id>`, glob, URL, `~`) não contam. O próprio repo declarou `.agent/PLANS.md` na allowlist: a skill cita o arquivo que o `init` cria nos projetos e este repo ignora `.agent/`.
+- Determinismo do `emit` (CA-10): duas execuções com `--ide all` geram os mesmos bytes e a segunda não muda nada.
+- `emitters.js` ganhou `emittedTargets` (todos os hosts) para os gates.
 
 ## Removido ou trocado (já existe na Community)
 

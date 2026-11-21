@@ -184,6 +184,13 @@ export async function emit(root, options = {}) {
   };
 }
 
+// Every file the engine emits for any host (rules, scoped copies, skills), with
+// the content it would write: what the context gates audit.
+export async function emittedTargets(root) {
+  const emitters = await allEmitters(root);
+  return planTargets(root, Object.keys(emitters), emitters);
+}
+
 export async function seedModel(root) {
   await writeText(path.join(MODEL_DIR(root), 'rules.md'), DEFAULT_RULES);
   return { file: path.join(MODEL_DIR(root), 'rules.md') };

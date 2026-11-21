@@ -12,3 +12,16 @@ rules:
     enabled: true
   no_done_without_receipt:
     enabled: true
+  # Spec 006: context gates over what `emit` writes. `.agent/PLANS.md` is created
+  # by `init` in user projects; this repository gitignores `.agent/`.
+  context_cache_stable:
+    enabled: true
+    allowlist: []
+  context_budget:
+    enabled: true
+    max_lines: 100
+    max_skill_modules: 3
+  context_fresh:
+    enabled: true
+    allowlist:
+      - .agent/PLANS.md
