@@ -5,7 +5,7 @@ import { analyzableFiles } from './sources.js';
 import { runCommand } from './runner.js';
 import { listCommands } from './commands.js';
 import { secretScan, debugScan, injectionScan } from './scan.js';
-import { contractsGate, specLinkGate, agentsGate, branchGate } from './governance.js';
+import { contractsGate, specLinkGate, agentsGate, branchGate, contextFiles, contextCacheGate, contextBudgetGate, contextFreshGate } from './governance.js';
 import { readBaseline, applyBaseline, writeBaseline, violationSignatures } from './baseline.js';
 import { checkScope } from './scope.js';
 import { doctorScore } from './doctor.js';
@@ -73,6 +73,8 @@ async function policyGates(root, quality, security, architecture) {
   checks.push(await specLinkGate(root, architecture));
   checks.push(await agentsGate(root));
   checks.push(await branchGate(root, architecture));
+  const emitted = await contextFiles(root);
+  for (const gate of [contextCacheGate, contextBudgetGate, contextFreshGate]) checks.push(await gate(root, quality, emitted));
   checks.push(await neutralityGate(root));
   const operations = await observability(root);
   checks.push({ name: 'operations:observability', status: operations.status === 'failed' ? 'failed' : 'passed', report: operations });
