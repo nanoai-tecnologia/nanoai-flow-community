@@ -40,10 +40,19 @@ function filterFindings(check, baseline) {
   return { ...check, findings: remaining };
 }
 
+const isStaticViolation = (check) => check.name.startsWith('file:') || check.name.startsWith('function:');
+
+// Accepts the CURRENT signature (by function name) and the OLD one (by line
+// number), which is what baselines written before the stable key contain.
+// Without it, upgrading would turn every accepted exception red at once, and
+// the natural reaction (recreating the baseline blindly) would also accept
+// whatever real violation appeared in between.
+const accepted = (check, baseline) => baseline.has(check.name) || (check.legacy !== undefined && baseline.has(check.legacy));
+
 export function applyBaseline(checks, baseline) {
   if (!baseline) return checks;
   return checks.map((check) => {
-    if ((check.name.startsWith('file:') || check.name.startsWith('function:')) && baseline.has(check.name)) {
+    if (isStaticViolation(check) && accepted(check, baseline)) {
       return { ...check, status: 'passed', baselined: true };
     }
     if (check.findings) return filterFindings(check, baseline);

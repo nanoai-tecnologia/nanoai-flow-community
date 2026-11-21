@@ -38,3 +38,16 @@ export function numericRule(policy, name, fallback) {
 export function isCodeFile(file) {
   return /\.(js|mjs|cjs|ts|tsx|jsx|py|go|rs|php|java|cs)$/.test(file);
 }
+
+// Globs the policy keeps out of static analysis, for a generated artifact that
+// is committed on purpose (what `.gitignore` cannot express). It sits at the top
+// of `quality.yml`, outside `rules`, because it is not a rule with a limit but
+// the cut of where the rules apply:
+//
+//     exclude:
+//       - "public/js/app.js"
+//       - "public/css/**"
+export function excludePaths(policy) {
+  const list = policy?.exclude;
+  return Array.isArray(list) ? list.filter((item) => typeof item === 'string') : [];
+}

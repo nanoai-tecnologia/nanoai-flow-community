@@ -30,7 +30,7 @@ export function commandsTemplate(pm) {
 
 export const permissionsTemplate = `agent:\n  mode: autopilot\nautonomy:\n  can_read: true\n  can_write: true\n  can_run_safe_tasks: true\n  can_create_branch: true\n  can_commit: true\n  can_open_change_request: true\nhuman_approval_required:\n  - deploy_production\n  - reset_database\n  - delete_database\n  - force_push\n  - modify_guardrails\nrequired_before_done:\n  - run_check\n  - generate_receipt\n`;
 
-export const qualityPolicy = `rules:\n  max_file_lines:\n    enabled: true\n    value: 300\n  max_function_lines:\n    enabled: true\n    value: 20\n  min_coverage:\n    enabled: true\n    minimum: 80\n  no_debug_code:\n    enabled: true\n  no_done_without_receipt:\n    enabled: true\n`;
+export const qualityPolicy = `# exclude: globs fora da análise estática, só para artefato gerado e versionado (bundle que o deploy usa sem rodar o empacotador). O .gitignore já é honrado; dívida real vai para o baseline.\nexclude: []\nrules:\n  max_file_lines:\n    enabled: true\n    value: 300\n  max_function_lines:\n    enabled: true\n    value: 20\n  min_coverage:\n    enabled: true\n    minimum: 80\n  no_debug_code:\n    enabled: true\n  no_done_without_receipt:\n    enabled: true\n`;
 
 export const securityPolicy = `rules:\n  block_destructive_commands:\n    enabled: true\n  block_no_verify:\n    enabled: true\n  require_human_for_deploy:\n    enabled: true\n  secret_scan:\n    enabled: true\n  prompt_injection_scan:\n    enabled: true\n`;
 

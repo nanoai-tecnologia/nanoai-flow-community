@@ -1,0 +1,86 @@
+# Plano de execução — harness econômico para modelos pequenos
+
+> Documento vivo. Use em mudanças complexas ou longas e mantenha as seções atualizadas.
+
+## Propósito
+
+Depois desta mudança, um agente (inclusive com modelo pequeno) segue o contrato do Nano Flow encadeando `next` sem planejar o fluxo, gasta menos tokens por resposta, paga cerimônia proporcional ao tamanho da tarefa, e cada receipt prova quanto custou entregar a tarefa aceita. `nanoctl receipt stats` mostra custo/tokens/turnos por tarefa aceita, por faixa e por modelo, só na máquina de quem usa.
+
+## Progresso
+
+- [x] (2026-11-21) Análise de pilares + medição do baseline 1.3.0 na linha `nano-flow`.
+- [x] (2026-11-21) Spec 005 escrita na linha `nano-flow` (spec, requisitos, contratos, aceite, DoD).
+- [x] (2026-11-21) ADR 0008 do umbrella: Community é o core canônico; spec trazida para cá (ADR 0008 §7 item 2).
+- [x] (2026-11-21) Ajuste ao que a Community já tem (ver "Removido da spec") e baseline remedido na Community 1.5.0.
+- [x] (2026-11-21) ADR local 0007 da linha `nano-flow` renumerada como ADR 0010 do umbrella.
+- [ ] Work item + decomposição em 3 issues (uma por alavanca).
+- [ ] **Marco 1 — saída compacta + `next`** (menor risco, ganho imediato): `src/core/mcp.js` (envelope), `src/core/mcp-tools.js` (`detail`), novo `src/core/next.js` (tabela de transição pura, lendo `verificationProof`), integração em `start.js`, `checks.js`, `accept.js`, `receipt.js`, `doctor.js`. CA-01..CA-06, CA-24.
+- [ ] **Marco 2 — faixas de cerimônia**: `ceremony.yml` em templates/`init`/`sync`, leitura de `tier` em `trace-input.js`/`work-items.js`, medição de diff em `git.js`, gap em `accept.js`, `next` por faixa. CA-14..CA-19.
+- [ ] **Marco 3 — uso e custo**: novo `src/core/usage.js` (adapters `file` e `transcript-jsonl`, streaming), `pricing.yml`, `receipt.js` (bloco `usage`), `receipt stats`, schema 1.1. CA-07..CA-13.
+- [ ] **Marco 4 — oráculo à prova de trapaça**: gate `oracle:tamper` (módulo novo `src/core/tamper.js`, lido por `oracle.js`), override por `nano_log_override`, best-of-N no `next`. CA-30..CA-32.
+- [ ] **Marco 5 — consolidação de tools** (~8 tools, enum, aliases por uma minor). CA-33.
+- [ ] Atualizar `rules.md`/skill (≤ 400 caracteres) e `nanoctl emit`. CA-22.
+- [ ] Dogfood: rodar o fluxo completo nesta spec com adapter ativo e registrar o resultado.
+
+Ordem: Marco 1 → 2 → 4 → 3 → 5. Marco 2 usa `next`; Marco 4 usa as faixas (N por faixa) e reforça o oráculo antes de medir custo; Marco 3 usa `tier` nas agregações; Marco 5 muda a superfície e vem por último.
+
+## Emendas do blueprint (2026-11-21)
+
+Fonte: blueprint `docs/strategy/2026-11-blueprint-melhor-do-mercado.md` do umbrella `nanoai-flow` (branch `docs/blueprint-2026-melhor-do-mercado`), seções 2 e 3 (P1, P2, P3, P7).
+
+- **P1 — oráculo à prova de trapaça:** nova alavanca 4, gate `oracle:tamper` (RF-25..RF-27) e best-of-N com N por faixa via `rank` (RF-28). Juiz LLM nunca é gate.
+- **P2 — correção, orçamento e escalonamento:** `fix` em toda falha de gate (RF-21), orçamento por faixa (RF-22), dica neutra de escalonamento depois de K falhas (RF-23), cap de rodadas de CI padrão 2 (RF-24).
+- **P7 — custo honesto:** custo por tarefa aceita soma todas as tentativas e registra `attempts`; `stats` reporta mediana e p90 por modelo, não média (RF-07, RF-11, RF-12).
+- **P3 — superfície de tools:** consolidação saiu do não-escopo e virou Marco 5 (RF-29, RF-30), com enum curto e sem gramática forçada; gramática rígida foi para o não-escopo.
+
+## Removido da spec (já existe na Community)
+
+- **Prova de verificação no receipt:** `projectCommandsRun` e `headSha` já existem (gate de verificação). O receipt 1.1 só acrescenta `usage`, `usageReason`, `usageWarnings`, `issue` e `tier`; o `next` reaproveita `verificationProof` em vez de criar outro critério de "pronto".
+- **Execução sem duplicação:** o reuso de resultados entre gates (spec 004) já garante que `coverage`/`audit`/`e2e` e o `accept` não rodam a suíte de novo. Nada a fazer aqui; o `next` só não pode reintroduzir repetição.
+- **Correção do stop-gate** (`stop_hook_active`): portada antes desta spec; o RF-19 apenas registra que as faixas não mudam o hook.
+- **Métricas no catálogo `contracts/nanoai-flow-mcp/v1/`** (RF-13 original): esse catálogo não mora na Community. As métricas agregadas são visão Enterprise (ADR 0008 §4) e entram no catálogo do umbrella (`docs/nanoai-flow-metrics.md`) em PR próprio. Aqui o RF-13 passa a ser "nenhum dado sai da máquina".
+- **Descoberta "gate `static` falhou na worktree da linha `nano-flow`"**: não se aplica; o self-check da Community está verde.
+
+## Descobertas
+
+- Baseline Community 1.5.0 (2026-11-21, caracteres; tokens ≈ caracteres/3,2), indentado / compacto:
+  - `tools/list`: 17 tools e 6.166 caracteres na edição Community; 42 tools e 13.620 com o overlay.
+  - `nano_inspect_project`: 206 / 169.
+  - `nano_doctor`: 822 / 535.
+  - `nano_list_commands`: 1.328 / 1.091.
+  - `nano_overview` (`write: false`): 2.954 / 2.189.
+- Referência histórica, linha `nano-flow` 1.3.0: `tools/list` 41 tools e 12.979 caracteres; `nano_doctor` 3.170 / 1.967; `nano_overview` 3.800 / 2.860. O `doctor` da Community é menor porque o `doctor` completo ainda está marcado como oferta do overlay (muda com a pendência 3 da ADR 0008; remedir depois).
+- `nano_overview` grava `OVERVIEW.md` por padrão (`write: false` desliga) — tool com cara de leitura tem efeito colateral. Follow-up fora do escopo.
+- O stop-gate roda `check --skip-project-commands` e libera em `stop_hook_active`; nenhuma mudança necessária.
+- Receipt é montado em `src/core/receipt.js` (`buildSummary`); `schemaVersion` validado por padrão `^1\.`, então 1.1 é aditivo.
+- `verificationProof` lê o receipt mais recente de `.nano/receipts/<id>/summary.json`. Qualquer mudança de layout do receipt (spec 006, Frente 5) tem de manter essa leitura.
+- O MCP `nano-flow` instalado nas máquinas roda o pacote global: validar sempre por `node ./bin/nanoctl.js`.
+
+## Decisões
+
+- Sem tool MCP nova: `stats` entra como parâmetro de `nano_generate_receipt` (coerente com a fase 2 de consolidar tools).
+- Engine não embute preços: custo só com `pricing.yml` do projeto.
+- Adapter de transcript lê chaves configuráveis (neutralidade); defaults documentados fora do core.
+- Faixa padrão `standard` (nada fica mais frouxo que hoje sem declaração explícita); só humano rebaixa.
+- `detail` padrão `concise`: economia por padrão, `full` preserva tudo.
+- Faixa não relaxa o gate de verificação: com `require_verification_proof` ligado, até `trivial` precisa do check completo verde no commit atual.
+- `usage` e `receipt stats` ficam locais (ADR 0008 §3); agregação entre repositórios é Enterprise.
+
+## Interfaces e dependências
+
+- Arquivos tocados: `src/core/mcp.js`, `src/core/mcp-tools.js`, `src/core/start.js`, `src/core/checks.js`, `src/core/accept.js`, `src/core/receipt.js`, `src/core/doctor.js`, `src/core/git.js`, `src/core/trace-input.js`, `src/core/work-items.js`, `src/core/templates.js`/`init.js`/`sync.js`, `src/core/capabilities.js`, `src/cli/main.js`, `schemas/receipt.schema.json`, `.nano/model/rules.md`.
+- Novos: `src/core/next.js`, `src/core/usage.js`, `src/core/ceremony.js`.
+- Lidos sem alteração: `src/core/verification.js`, `src/core/oracle.js`.
+- Sem dependências externas novas.
+
+## Validação
+
+- `node ./bin/nanoctl.js check` em processo novo (gates completos).
+- Script de medição de bytes por resposta (mesmo método do baseline) antes/depois, registrado em Descobertas.
+- Teste de simulação de agente: encadear `next[0]` do `start` ao `receipt` nas faixas `trivial` e `standard`, com e sem `require_verification_proof`.
+- Fixture de transcript com conteúdo-sentinela para o teste de vazamento.
+- `tests/network-egress.test.js` verde (nada novo sai da máquina).
+
+## Resultado e retrospectiva
+
+(preencher ao concluir)
