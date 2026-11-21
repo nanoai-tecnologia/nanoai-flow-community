@@ -28,6 +28,7 @@ import { createBaseline } from './checks.js';
 import { renderCi } from './ci.js';
 import { observability } from './observability.js';
 import { integrations } from './integrations.js';
+import { SURFACE, resolveSurfaceCall, surfaceStep } from './mcp-surface.js';
 import { checkFlow, startFlow, acceptFlow, receiptFlow, doctorFlow, overviewFlow, rankFlow } from './flow.js';
 import { DETAILS } from './concise.js';
 import { TIERS } from './next.js';
@@ -81,7 +82,7 @@ const TOOLS = [
   { name: 'nano_sync', description: 'Propaga evolução do kernel com merge 3-way. Dry-run por padrão.', inputSchema: schema({ apply: bool('Grava mudanças.'), force: bool('Sobrescreve customizações.') }), run: (root, args) => sync(root, { apply: args.apply, force: args.force }) },
   { name: 'nano_run_command', description: 'Executa um comando previamente cadastrado em .nano/commands.yml.', inputSchema: schema({ name: str('Nome do comando do catálogo.') }, ['name']), run: (root, args) => runCommand(root, args.name) },
   { name: 'nano_run_check', description: 'Roda capabilities determinísticas e gates do projeto.', inputSchema: schema({ skipProjectCommands: bool('Não executa comandos do projeto.'), role: str('Papel para checagem de escopo.'), inputPath: str('trace-input.json relativo à raiz.'), detail, issue, ciRound: bool('Conta esta execução como rodada de CI da issue (cap ci_rounds).') }), run: (root, args) => checkFlow(root, args) },
-  { name: 'nano_generate_receipt', description: 'Gera receipt portátil com doctor, trace, accept, gates e evidências.', inputSchema: schema({ skipProjectCommands: bool('Não executa comandos do projeto.'), role: str('Papel executor.'), inputPath: str('trace-input.json relativo à raiz.'), issue }), run: (root, args) => receiptFlow(root, args) },
+  { name: 'nano_generate_receipt', description: 'Gera receipt portátil com doctor, trace, accept, gates e evidências.', inputSchema: schema({ skipProjectCommands: bool('Não executa comandos do projeto.'), role: str('Papel executor.'), inputPath: str('trace-input.json relativo à raiz.'), issue, usageFrom: str('Transcript JSONL do host, relativo à raiz (adapter transcript-jsonl).'), stats: bool('Agrega receipts: custo, tokens e turnos por tarefa aceita (mediana e p90) por faixa e modelo.'), by: oneOf(['tier', 'model'], 'Agrupamento do stats.'), since: str('Data ISO mínima do stats.'), decisions: { type: 'array', items: { type: 'object', properties: { what: str('Decisão.'), why: str('Motivo.'), files: { type: 'array', items: { type: 'string' } } } }, description: 'Decisões do agente (vão para agent-decisions.md).' }, migrate: bool('Converte pastas de receipt em linhas de receipts.jsonl (idempotente).'), detail }), run: (root, args) => receiptFlow(root, args) },
   { name: 'nano_rank_candidates', description: 'Gera-N-filtra: dado N worktrees candidatos, roda o oráculo em cada e devolve o ranking (passa antes de falha, depois maior força de oráculo). O host gera as tentativas e adota o vencedor; o kernel só julga, sem LLM.', inputSchema: schema({ candidates: { type: 'array', items: { type: 'string' }, description: 'Caminhos de worktrees candidatos, relativos à raiz.' }, skipProjectCommands: bool('Não executa comandos do projeto em cada candidato.'), role: str('Papel para checagem de escopo.'), issue }, ['candidates']), run: (root, args) => rankFlow(root, args) },
   { name: 'nano_create_spec', description: 'Cria spec SDD com oito artefatos, incluindo um execution-plan vivo.', inputSchema: schema({ name: str('Nome da feature.') }, ['name']), run: (root, args) => createSpec(root, args.name) },
   { name: 'nano_list_specs', description: 'Lista os IDs das specs SDD existentes em specs/. Use para descobrir a spec a vincular em um work item ou para checar se a feature já foi especificada.', inputSchema: schema(), run: (root) => listSpecs(root) },
@@ -101,15 +102,56 @@ const TOOLS = [
   { name: 'nano_list_files', description: 'Lista arquivos confinados à raiz física do projeto.', inputSchema: schema({ root: str('Subdiretório relativo; padrão raiz.') }), run: async (root, args) => ({ files: (await listFiles(await resolveProjectPathSafe(root, args.root ?? '.'))).map((file) => path.relative(root, file)) }) }
 ];
 
-export function toolList() {
+export function legacyToolList() {
   return TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
 }
 
+const byName = (name) => TOOLS.find((item) => item.name === name);
+
+// First sentence only: the enum already says which action a field serves.
+function shortProps(properties = {}) {
+  return Object.fromEntries(Object.entries(properties).map(([key, value]) => {
+    const text = String(value.description ?? '');
+    const first = text.split(/(?<=\.)\s/)[0];
+    return [key, { ...value, description: first.length > 80 ? `${first.slice(0, 79)}…` : first }];
+  }));
+}
+
+// Union of the legacy schemas behind one consolidated tool: same names, first
+// description wins, nothing required beyond the action (each action checks its
+// own required arguments when called).
+function surfaceSchema(surface, offered) {
+  const actions = Object.entries(surface.actions).filter(([, legacy]) => offered(legacy)).map(([action]) => action);
+  const properties = {};
+  for (const action of actions) Object.assign(properties, { ...shortProps(byName(surface.actions[action]).inputSchema.properties), ...properties });
+  if (surface.param) properties[surface.param] = { type: 'string', enum: actions, description: surface.default ? `Padrão: ${surface.default}.` : 'Obrigatório.' };
+  return { type: 'object', properties, required: surface.param && !surface.default ? [surface.param] : [] };
+}
+
+// tools/list: the eight consolidated tools. `offered` trims the enum to the
+// actions of the installed edition.
+export function toolList(offered = () => true) {
+  return SURFACE.filter((surface) => Object.values(surface.actions).some(offered))
+    .map((surface) => ({ name: surface.name, description: surface.description, inputSchema: surfaceSchema(surface, offered) }));
+}
+
+const canonicalName = (name) => (typeof name === 'string' ? name.replace(/^nano\./, 'nano_') : name);
+
+// Legacy tool that actually runs a call (consolidated or alias).
+export function resolveCall(name, args = {}) {
+  const canonical = canonicalName(name);
+  return resolveSurfaceCall(canonical, args) ?? { legacy: canonical, args };
+}
+
+function withSurfaceNext(result) {
+  return Array.isArray(result?.next) ? { ...result, next: result.next.map(surfaceStep) } : result;
+}
+
 export async function callTool(root, name, args = {}) {
-  const canonical = typeof name === 'string' ? name.replace(/^nano\./, 'nano_') : name;
-  const tool = TOOLS.find((item) => item.name === canonical);
+  const call = resolveCall(name, args ?? {});
+  const tool = byName(call.legacy);
   if (!tool) throw new Error(`Unknown tool: ${name}`);
-  const missing = (tool.inputSchema.required ?? []).filter((key) => args[key] === undefined);
+  const missing = (tool.inputSchema.required ?? []).filter((key) => call.args[key] === undefined);
   if (missing.length) throw new Error(`${name}: argumentos obrigatórios ausentes: ${missing.join(', ')}`);
-  return tool.run(root, args);
+  return withSurfaceNext(await tool.run(root, call.args));
 }

@@ -5,6 +5,7 @@ node_modules/
 *.tgz
 .nano/receipts/
 .nano/state/
+.nano/usage.json
 
 # Relatorios gerados pelo nanoctl (regeneraveis, nao versionar)
 ACCEPTANCE.json
