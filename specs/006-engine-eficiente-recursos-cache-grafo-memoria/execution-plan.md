@@ -16,7 +16,7 @@ Depois desta mudança, várias sessões e worktrees rodando o Nano Engine na mes
 - [ ] **Marco 2 — formato** (fora desta rodada na Community; ver "Ordem de entrega") (barato, destrava stats e memória): `receipts.jsonl`, truncamento de stdout, `receipt migrate`, `decisions` no receipt, `verificationProof` lendo o layout configurado. CA-18, CA-22..CA-24, CA-30.
 - [x] (2026-11-21) **Marco 3 — cache** (Community M2, `feat/006-m2-cache-e-contexto`; CA-11 depende do `usage` da spec 005): gate `context:cache-stable`, teste de determinismo do `emit`, taxa de cache no `stats` (após spec 005 Marco 3). CA-09..CA-11.
 - [x] (2026-11-21) **Marco 4 — grafo + testes afetados** (Community M3, `feat/006-m3-grafo-e-afetados`; ligação com `tier` depende da spec 005): extração de imports nos analyzers, `src/core/graph.js`, `check --affected`, `verificationProof` recusando execução só com afetados, ligação com `tier`. Antes: confirmar motivo do `--test-concurrency=1`. CA-12..CA-17, CA-29.
-- [ ] **Marco 5 — memória do repositório** (Community M4): `src/core/memory.js`, `memory build`, `index.md`, expiração. CA-19..CA-21.
+- [x] (2026-11-21) **Marco 5 — memória do repositório** (Community M4, `feat/006-m4-memoria`): `src/core/memory.js`, `memory build`, `index.md`, expiração. CA-19..CA-21.
 
 ## Emendas do blueprint (2026-11-21)
 
@@ -86,6 +86,14 @@ Quatro PRs empilhados, um por marco, sem a frente 5 (formato), que fica para dep
 - Alcance por arquivo de `src/core` (95 arquivos): mínimo 10, p25 18, mediana 32, p75 35, máximo 52 dos 58 arquivos de teste.
 - **CA-15 (−60%) não foi atingido neste repo.** O grafo está certo; o repo é que concentra o custo em testes que alcançam tudo: `cli-help`, `cli`, `contracts-exit` e afins sobem `bin/nanoctl.js`, cujo `main.js` importa todos os módulos, e só o `cli-help` leva ≈150 s (103 invocações da CLI). Qualquer mudança em `src/core` alcança esses testes. Caminhos para a meta, fora deste marco: imports preguiçosos por subcomando no `main.js` (o teste de help deixa de depender de todo o core) e dividir o `cli-help` por subcomando.
 - RNF-04: `capacity` 514 ms (meta < 700 ms, inclui a amostra de 500 ms); vaga livre 9 ms (meta < 50 ms); grafo incremental com 1 arquivo tocado 225 ms e 1 arquivo relido (164 nós; meta < 1 s em 5.000 arquivos — não medido nesse tamanho).
+
+### Marco 4 — entregue
+
+- `src/core/memory.js` + `src/core/memory-sources.js`: `memory build` lê receipts (pastas e, se existir, `receipts.jsonl` da frente 5), decisões (com resultado verde/vermelho), overrides do `history.jsonl` e gates que falharam ≥ 3 vezes em 30 dias, com a correção do primeiro receipt verde seguinte.
+- Incremental e determinístico: sem relógio (datas das fontes; janela relativa ao receipt mais novo), contagem = máximo entre gravado e derivado (apagar receipt antigo não reduz nada), entradas nunca somem, campos de aprovação humana sobrevivem, chaves em ordem fixa.
+- `index.md` ≤ 60 linhas, ranqueado por recorrência × recência; entrada com arquivo inexistente vira `stale` e sai do índice.
+- Toda entrada nasce `status: proposed`. Nada lê a memória para emitir regra; o texto emitido só aponta para o índice.
+- `decisions` no receipt (`{ what, why, files }`, renderizadas em `agent-decisions.md`) veio pela pilha da spec 005 (`receipt-format.js`), no mesmo formato; o `memory build` lê as pastas e as linhas de `receipts.jsonl`. O `decisions.js` que a 006 tinha saiu na integração.
 
 ## Removido ou trocado (já existe na Community)
 

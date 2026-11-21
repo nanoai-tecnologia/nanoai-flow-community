@@ -32,4 +32,6 @@ Siga `next[0]` de cada resposta; `tool: null` = pare e peça decisão humana; `f
 8. Quando aplicável, confirme o contrato com `nano_inspect` (`observability`); a implementação pertence ao projeto.
 9. `nano_check` → `nano_accept` → `nano_receipt`.
 
+Memória sob demanda: `.nano/memory/index.md`.
+
 O ciclo é simétrico: `nano_inspect` (`trace`, planejamento) → `nano_start` (entrada/DoR) → `nano_accept` (saída/DoD). O kernel nunca escreve no board: ele emite o protocolo e você executa.

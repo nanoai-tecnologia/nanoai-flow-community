@@ -39,6 +39,7 @@ import { observability } from '../core/observability.js';
 import { integrations } from '../core/integrations.js';
 import { inspectForCli } from '../core/inspect.js';
 import { graphQuery, renderGraph } from '../core/graph-query.js';
+import { memoryBuild } from '../core/memory.js';
 import { checkFlow, startFlow, acceptFlow, receiptFlow, doctorFlow, overviewFlow } from '../core/flow.js';
 import { printFlow, flowArgs } from './flow-cli.js';
 import { validTier } from '../core/tier.js';
@@ -125,6 +126,7 @@ async function graphCli(root, query, rest, args) {
 }
 
 async function runGovernance(root, cmd, sub, rest, args) {
+  if (cmd === 'memory' && sub === 'build') return print(await memoryBuild(root));
   if (cmd === 'scaffold') return print(await scaffoldRepo(root));
   if (cmd === 'hooks' && sub === 'install') return print(await installHooks(root));
   if (cmd === 'baseline' && sub === 'create') return print(await createBaseline(root));
