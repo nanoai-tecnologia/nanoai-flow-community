@@ -80,7 +80,7 @@ A `tools/list` cresce no Marco 1 porque as tools de fluxo ganharam `detail`, `is
 | Community | 17 tools, 6.166 | 17 tools, 6.965 | 7 tools, 5.786 (−6% vs 1.5.0) |
 | Overlay | 42 tools, 13.630 | 42 tools, 14.563 | 8 tools, 7.846 (−42% vs 1.5.0) |
 
-Na Community a `nano_plan` some (todas as ações são do overlay) e o enum de `nano_inspect`/`nano_setup` só lista ações da oferta Community.
+Depois do merge da oferta por comprador (Community #13, ADR 0008), a Community expõe a superfície inteira: 42 tools antigas (13.630 caracteres) viram as mesmas 8 tools do overlay, 7.846 caracteres (−42%). O enum continua filtrado pela oferta, para o caso de alguma ação voltar a ser só Enterprise.
 
 ## Decisões
 

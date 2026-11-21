@@ -3,9 +3,9 @@
 // always. supersedes: ids this stack absorbs when both match (kills the false
 // polyglot).
 //
-// Community offering (ADR 0004 §6 / ADR 0005 §8): basic packs — generic, JS/TS
+// Community offering (ADR 0004 §6, kept by ADR 0008 §2): basic packs — generic, JS/TS
 // and Python. The advanced packs (frameworks, other languages,
-// security/regulatory) are Professional overlay content and arrive in the same
+// security/regulatory) are Enterprise overlay content and arrive in the same
 // format through `.nano/stacks.json` (see customStacks in stacks.js). The engine
 // is identical for both.
 //

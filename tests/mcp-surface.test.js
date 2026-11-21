@@ -20,9 +20,9 @@ test('CA-33: tools/list tem 8 tools de alto nível com argumento em enum curto',
   }
 });
 
-test('CA-33: tools/list consolidada é menor que a de 1.5.0 (6.166 caracteres na Community)', async () => {
+test('CA-33: tools/list consolidada é menor que a de 1.5.0 com a oferta inteira (13.630 caracteres)', async () => {
   const list = await dispatch('.', { method: 'tools/list' });
-  assert.ok(JSON.stringify(list).length < 6166, `${JSON.stringify(list).length}`);
+  assert.ok(JSON.stringify(list).length < 13630 * 0.65, `${JSON.stringify(list).length}`);
 });
 
 test('CA-33: toda tool antiga continua chamável como alias (uma minor)', () => {
@@ -53,10 +53,13 @@ test('next aponta para a superfície consolidada', async () => {
   assert.equal(started.next[0].args.action, 'check');
 });
 
-test('edição Community: ação Professional da tool consolidada é recusada', async () => {
+test('edição Community: a tool consolidada expõe a oferta inteira e ação inválida vira isError', async () => {
   const root = await flowProject();
-  const result = await dispatch(root, { method: 'tools/call', params: { name: 'nano_inspect', arguments: { target: 'overview' } } });
-  assert.equal(result.isError, true);
+  const overview = await dispatch(root, { method: 'tools/call', params: { name: 'nano_inspect', arguments: { target: 'overview', write: false } } });
+  assert.equal(overview.isError, undefined);
+  const invalid = await dispatch(root, { method: 'tools/call', params: { name: 'nano_inspect', arguments: { target: 'deploy' } } });
+  assert.equal(invalid.isError, true);
+  assert.match(invalid.content[0].text, /Aceitos: project/);
 });
 
 // CA-22 (spec 005): the emitted rules and skill grow by at most 400

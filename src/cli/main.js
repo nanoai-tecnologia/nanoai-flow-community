@@ -19,7 +19,6 @@ import { installHooks } from '../core/hooks.js';
 import { checkScope, listRoles } from '../core/scope.js';
 import { createMilestone, createBrief, appendDecision, reviewChangeRequest } from '../core/artifacts.js';
 import { scaffoldRepo } from '../core/scaffold.js';
-import { doctorScore } from '../core/doctor.js';
 import { emit } from '../core/emitters.js';
 import { sync } from '../core/sync.js';
 import { watch, startDaemon } from '../core/watch.js';
@@ -77,8 +76,8 @@ function workItemOptions(args) {
   return { spec: args.spec, milestone: args.milestone, tier: validTier(args.tier) ?? undefined };
 }
 
-function professionalNotice(cmd) {
-  return `nano: "${cmd}" é um recurso do Nano AI Code Professional. Instale o overlay Professional para habilitar. Saiba mais: https://nanoai.com.br`;
+function enterpriseNotice(cmd) {
+  return `nano: "${cmd}" é um recurso da edição Enterprise. Instale o overlay Enterprise para habilitar. Saiba mais: https://nanoai.com.br`;
 }
 
 export async function main(argv) {
@@ -86,8 +85,8 @@ export async function main(argv) {
   const [cmd, sub, ...rest] = args._;
   const root = process.cwd();
   if (!cmd || cmd === 'help' || args.help) return help(root, cmd === 'help' ? sub : cmd);
-  if (detectEdition(root) === 'community' && offeringForCli(cmd) === 'PROFESSIONAL') {
-    console.error(professionalNotice(cmd));
+  if (detectEdition(root) === 'community' && offeringForCli(cmd) === 'ENTERPRISE') {
+    console.error(enterpriseNotice(cmd));
     process.exitCode = 2;
     return true;
   }
@@ -174,23 +173,20 @@ async function generateCi(root, provider) {
   return print(file);
 }
 
-// Community runs the basic doctor (ADR 0004 §5): level maturity, history
-// (--save) and organizational recommendations are a Professional offering.
+// Full doctor in every edition (ADR 0008 §2): five-level maturity, local
+// history (--save) and update check.
 async function doctor(root, args = {}) {
   const detected = await detectProject(root);
   if (!detected.hasNano) return print({ node: process.version, project: detected, suggestions: ['Run: nanoctl init --yes'] });
-  if (detectEdition(root) === 'community') {
-    const basic = await doctorFlow(root, { basic: true, detail: args.detail ?? 'full' });
-    return print({ node: process.version, project: detected, edition: 'community', ...basic });
-  }
-  const score = await doctorScore(root, { checkUpdate: Boolean(args['check-update']) });
+  if (args.detail === 'concise') return print(await doctorFlow(root, { checkUpdate: Boolean(args['check-update']), detail: 'concise' }));
+  const score = await doctorFlow(root, { checkUpdate: Boolean(args['check-update']), detail: 'full' });
   const notice = renderUpdateNotice(score.update);
   if (notice) console.log(notice);
   if (args.save) {
     const onboarding = await onboardingScore(root);
     await appendHistory(root, { score: score.score, level: score.level, onboarding: onboarding.score });
   }
-  return print({ node: process.version, project: detected, maturity: `${score.level}/5 — ${score.levelName}`, score: `${score.score}/100`, passed: `${score.passed}/${score.total}`, saved: Boolean(args.save), missing: score.missing, advisories: score.advisories, checks: score.checks });
+  return print({ node: process.version, project: detected, maturity: `${score.level}/5 — ${score.levelName}`, score: `${score.score}/100`, passed: `${score.passed}/${score.total}`, saved: Boolean(args.save), missing: score.missing, advisories: score.advisories, checks: score.checks, next: score.next });
 }
 
 function help(root = process.cwd(), cmd = undefined) {
