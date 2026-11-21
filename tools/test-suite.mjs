@@ -23,10 +23,18 @@ export function nodeTestArgs(help, coverage = false) {
   return args;
 }
 
+export { selectedFiles };
+
 export function coverageSummary(output) {
   const match = output.match(/# all files\s+\|\s*([\d.]+)\s+\|\s*([\d.]+)\s+\|\s*([\d.]+)/);
   if (!match) return null;
   return { lines: Number(match[1]), branches: Number(match[2]), functions: Number(match[3]) };
+}
+
+// Explicit `.test.js` arguments run only those files: the `affected_command`
+// of `check --affected` (spec 006) passes the tests that reach the diff.
+function selectedFiles(argv) {
+  return argv.filter((arg) => arg.endsWith('.test.js')).map((arg) => path.normalize(arg));
 }
 
 function testFiles() {
@@ -65,7 +73,8 @@ function run() {
   const helpResult = spawnSync(process.execPath, ['--help'], { encoding: 'utf8' });
   if (helpResult.error) throw helpResult.error;
   const help = `${helpResult.stdout}\n${helpResult.stderr}`;
-  const args = [...nodeTestArgs(help, coverage), ...testFiles()];
+  const selected = selectedFiles(process.argv.slice(2));
+  const args = [...nodeTestArgs(help, coverage), ...(selected.length ? selected : testFiles())];
   const result = spawnTests(args);
   process.stdout.write(result.stdout ?? '');
   process.stderr.write(result.stderr ?? '');

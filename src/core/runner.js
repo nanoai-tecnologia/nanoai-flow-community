@@ -64,6 +64,8 @@ async function runShell(command, cwd, timeoutSeconds, extraEnv = {}) {
   return result;
 }
 
+export { runCatalogued as runCommandSpec };
+
 // `memo` (Map name → promise) dedupes executions within ONE invocation: the
 // coverage/audit/e2e gates and concurrent children that resolve to the same
 // command reuse the result (failures included) instead of running the suite
@@ -99,6 +101,8 @@ async function runMeasured(root, name, command, timeoutSeconds, extraEnv, slotte
 
 // `heavy: true` takes a slot of the cross-session semaphore first (spec 006).
 // Reused results never get here (the memo answers before), so they take no slot.
+// Exported as runCommandSpec for `check --affected`, which runs the `test`
+// entry with its `affected_command` instead of its `command`.
 async function runCatalogued(root, name, command) {
   const timeoutSeconds = command.timeout_seconds ?? 300;
   if (!command.heavy) return runMeasured(root, name, command, timeoutSeconds, {}, false);

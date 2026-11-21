@@ -15,6 +15,8 @@ export async function verificationProof(root) {
   if (!receipt) return { proven: false, reason: 'nenhum receipt de verificação completa encontrado' };
   if (receipt.status !== 'passed') return { proven: false, reason: 'último receipt não está verde' };
   if (receipt.projectCommandsRun !== true) return { proven: false, reason: 'último receipt não rodou os comandos do projeto (check completo)' };
+  // Spec 006 RF-19: `check --affected` runs a subset; only the full suite proves completion.
+  if (receipt.affected && receipt.affected.mode !== 'full') return { proven: false, reason: 'receipt só rodou testes afetados; rode o check completo' };
   const head = await headSha(root);
   if (head && receipt.headSha && receipt.headSha !== head) return { proven: false, reason: 'receipt é de outro commit; rode o check completo no estado atual' };
   return { proven: true, headSha: head };

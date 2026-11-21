@@ -26,6 +26,8 @@ export function conciseCheck(result) {
   return {
     schemaVersion: result.schemaVersion, status: result.status, exitCode: result.exitCode,
     projectCommandsRun: result.projectCommandsRun,
+    // Spec 006: the affected mode must stay visible, or a subset run reads as full.
+    ...(result.affected ? { affected: result.affected } : {}),
     summary: { total: checks.length, failed: failed.length, warnings: warnings.length },
     failed: failed.map(failedEntry),
     ...(warnings.length ? { warnings } : {})

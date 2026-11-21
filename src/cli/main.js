@@ -38,6 +38,8 @@ import { trace } from '../core/trace.js';
 import { observability } from '../core/observability.js';
 import { integrations } from '../core/integrations.js';
 import { inspectForCli } from '../core/inspect.js';
+import { graphQuery, renderGraph } from '../core/graph-query.js';
+import { memoryBuild } from '../core/memory.js';
 import { checkFlow, startFlow, acceptFlow, receiptFlow, doctorFlow, overviewFlow } from '../core/flow.js';
 import { printFlow, flowArgs } from './flow-cli.js';
 import { validTier } from '../core/tier.js';
@@ -59,7 +61,8 @@ function checkOptions(args) {
     skipProjectCommands: Boolean(args['skip-project-commands']),
     role: args.role,
     base: args.base,
-    inputPath: args.input
+    inputPath: args.input,
+    affected: Boolean(args.affected)
   };
 }
 
@@ -105,6 +108,7 @@ async function runAnalysis(root, cmd, sub, args) {
   if (cmd === 'stacks' && args.detailed) return print(await detectStacksDetailed(root));
   if (cmd === 'stacks') return print((await detectStacks(root)).map(({ id, priority }) => ({ id, priority })));
   if (cmd === 'overview') return print(await overviewFlow(root, { ...opts, detail: args.detail ?? 'full' }));
+  if (cmd === 'graph') return graphCli(root, sub, rest, args);
   if (cmd === 'assess') return print(await assess(root, opts));
   if (cmd === 'onboarding-score') return print(await onboardingScore(root));
   if (cmd === 'onboarding') return print(await onboardingGuide(root, opts));
@@ -116,7 +120,13 @@ async function runAnalysis(root, cmd, sub, args) {
   return undefined;
 }
 
+async function graphCli(root, query, rest, args) {
+  const result = await graphQuery(root, { query, target: rest[0], depth: args.depth ? Number(args.depth) : undefined, base: args.base, budget: args.budget ? Number(args.budget) : undefined });
+  return print(args.json ? result : renderGraph(result));
+}
+
 async function runGovernance(root, cmd, sub, rest, args) {
+  if (cmd === 'memory' && sub === 'build') return print(await memoryBuild(root));
   if (cmd === 'scaffold') return print(await scaffoldRepo(root));
   if (cmd === 'hooks' && sub === 'install') return print(await installHooks(root));
   if (cmd === 'baseline' && sub === 'create') return print(await createBaseline(root));
