@@ -51,7 +51,7 @@ Quatro PRs empilhados, um por marco, sem a frente 5 (formato), que fica para dep
 - `NANO_SLOT_HELD`: filho de quem já tem vaga não entra na fila de novo. Sem isso, `check` segurando vaga para `coverage`, cuja suíte roda `nanoctl` de novo, esperaria por si mesmo até o timeout.
 - Reuso (memo da spec 004) responde antes da execução: resultado reaproveitado não pega vaga (CA-28).
 - `heavy: true` em `test`, `coverage`, `build`, `e2e` do template e em `test`, `coverage`, `e2e` do catálogo do engine; `.nano/cache/` no `.gitignore` do template e do repo.
-- Texto emitido (item 6 do fluxo) manda consultar `nano_inspect_project` com `resources: true` antes de abrir sessões.
+- Texto emitido (item 6 do fluxo) manda ver a capacidade (`resources: true`) antes de abrir sessões. Texto curto de propósito: a spec 005 limita o crescimento das regras emitidas a +400 caracteres (CA-22 dela), e as duas specs dividem esse orçamento.
 
 ## Removido ou trocado (já existe na Community)
 
