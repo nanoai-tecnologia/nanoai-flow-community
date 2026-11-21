@@ -51,14 +51,14 @@ Quatro PRs empilhados, um por marco, sem a frente 5 (formato), que fica para dep
 - `NANO_SLOT_HELD`: filho de quem já tem vaga não entra na fila de novo. Sem isso, `check` segurando vaga para `coverage`, cuja suíte roda `nanoctl` de novo, esperaria por si mesmo até o timeout.
 - Reuso (memo da spec 004) responde antes da execução: resultado reaproveitado não pega vaga (CA-28).
 - `heavy: true` em `test`, `coverage`, `build`, `e2e` do template e em `test`, `coverage`, `e2e` do catálogo do engine; `.nano/cache/` no `.gitignore` do template e do repo.
-- Texto emitido (item 6 do fluxo) manda consultar `nano_inspect_project` com `resources: true` antes de abrir sessões.
+- Texto emitido (item 6 do fluxo) manda ver a capacidade (`resources: true`) antes de abrir sessões. Texto curto de propósito: a spec 005 limita o crescimento das regras emitidas a +400 caracteres (CA-22 dela), e as duas specs dividem esse orçamento.
 
 ### Marco 2 — entregue
 
 - `src/core/context.js` com três gates sobre o que o `emit` escreve para qualquer host (regras, cópias por escopo, skills; scripts de hook e settings ficam fora porque não entram no prompt). Cada gate audita o conteúdo planejado **e** a cópia em disco quando ela diverge (edição manual).
 - `context:cache-stable`: data/hora ISO, UUID, hash ≥ 12 hex (com dígito e letra), timestamp de 10–13 dígitos, caminho absoluto (drive Windows ou `/Users|home|tmp|var|...`) e contador (`execução #42`, `run #3`). Allowlist por linha em `rules.context_cache_stable.allowlist`.
 - `context:budget`: `AGENTS.md`/`CLAUDE.md`/regras de host ≤ `max_lines` (100) e ≤ `max_bytes` (12.000, o blueprint P3 pede linhas e bytes); skill ≤ `max_skill_modules` (3) arquivos, `SKILL.md` incluso. Allowlist por arquivo ou nome de skill.
-- `context:fresh` (blueprint P3, teste de frescor): link relativo e caminho entre crases com barra que não existem reprovam; placeholders (`NNN`, `<id>`, glob, URL, `~`) não contam. O próprio repo declarou `.agent/PLANS.md` na allowlist: a skill cita o arquivo que o `init` cria nos projetos e este repo ignora `.agent/`.
+- `context:fresh` (blueprint P3, teste de frescor): link relativo e caminho entre crases com barra que não existem reprovam; placeholders (`NNN`, `<id>`, glob, URL, `~`) não contam. Caminho que o git ignora não conta como citação velha: é artefato local que o `init` cria (a skill do engine cita `.agent/PLANS.md`, e este repo ignora `.agent/`). Assim o repo não precisa editar `quality.yml` — o gate `oracle:tamper` da spec 005 trata edição de policy como decisão humana; os três gates nascem ligados por padrão.
 - Determinismo do `emit` (CA-10): duas execuções com `--ide all` geram os mesmos bytes e a segunda não muda nada.
 - `emitters.js` ganhou `emittedTargets` (todos os hosts) para os gates.
 

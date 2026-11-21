@@ -115,3 +115,12 @@ test('gates de contexto passam num projeto recém-iniciado', async () => {
     assert.equal(result.status, 'passed', `${result.name}: ${JSON.stringify(result.findings)}`);
   }
 });
+
+test('context:fresh não reprova citação a caminho que o git ignora (artefato local)', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const dir = await project('# Regras\n\nPlano vivo em `.agent/PLANS.md` e guia em `docs/sumiu.md`.\n');
+  await writeFile(path.join(dir, '.gitignore'), '.agent/\n');
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  const gate = await contextFreshGate(dir, quality());
+  assert.deepEqual([...new Set(gate.findings.map((item) => item.cited))], ['docs/sumiu.md']);
+});
