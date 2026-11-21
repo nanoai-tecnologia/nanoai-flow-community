@@ -20,6 +20,7 @@ import { nextForDoctor } from './next-doctor.js';
 import { detailOf, conciseCheck, conciseDoctor, conciseOverview, conciseStart } from './concise.js';
 import { collectUsage } from './usage.js';
 import { receiptStats } from './receipt-stats.js';
+import { migrateReceipts } from './receipt-store.js';
 import { resolveProjectPathSafe } from './path-sandbox.js';
 
 // Flow layer (spec 005): wraps the core flow capabilities with `next`, `fix`,
@@ -120,11 +121,12 @@ export async function acceptFlow(root, args = {}) {
 
 export async function receiptFlow(root, args = {}) {
   if (args.stats) return receiptStats(root, args);
+  if (args.migrate) return migrateReceipts(root);
   const issue = issueOf(args);
   const state = await issueState(root, issue);
   const tier = issue ? await issueTier(root, issue, { state, inputPath: args.inputPath }) : undefined;
   const usageInfo = await usageForFlow(root, args, { issue, tier, state });
-  const result = await generateReceipt(root, { ...args, issue, tier, tiers: tiersFor(issue, tier), usageInfo });
+  const { check: stored, ...result } = await generateReceipt(root, { ...args, issue, tier, tiers: tiersFor(issue, tier), usageInfo });
   const checks = (result.summary.checks ?? []).map((check) => (check.status === 'failed' ? { ...check, fix: fixFor(check) } : check));
   const ctx = await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath });
   return { ...result, next: nextForReceipt({ ...result.summary, checks }, ctx) };
