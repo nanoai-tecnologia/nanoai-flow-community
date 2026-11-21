@@ -3,6 +3,7 @@ import { readText, exists } from './fs.js';
 import { emittedTargets } from './emitters.js';
 import { ruleEnabled } from './policy.js';
 import { readSkills } from './skills.js';
+import { isIgnored } from './git.js';
 
 // Context gates (spec 006 front 2, blueprint P3). What the engine emits for the
 // agent (AGENTS.md, CLAUDE.md, host rules, skills) is the stable prefix of every
@@ -93,12 +94,14 @@ export function citedPaths(text) {
   return [...new Set([...links, ...ticks])].filter((value) => !PLACEHOLDER.test(value) && !path.isAbsolute(value));
 }
 
+// A path the project gitignores is a local artifact (`init` creates it, the
+// checkout does not carry it): its absence is not a stale citation.
 async function missing(root, file, cited) {
   const candidates = [path.join(root, cited), path.join(root, path.dirname(file), cited)];
   for (const candidate of candidates) {
     if (await exists(candidate)) return false;
   }
-  return true;
+  return !(await isIgnored(root, cited));
 }
 
 // Without `.nano/model/rules.md` the emitted text is the engine default, which
