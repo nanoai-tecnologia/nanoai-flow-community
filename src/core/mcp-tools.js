@@ -3,8 +3,6 @@ import { readText, writeText, listFiles } from './fs.js';
 import { detectProject } from './detect.js';
 import { listCommands } from './commands.js';
 import { runCommand } from './runner.js';
-import { runCheck } from './checks.js';
-import { generateReceipt } from './receipt.js';
 import { rankCandidates } from './rank.js';
 import { createWorkItem, decomposeWorkItem } from './work-items.js';
 import { createChangeRequest } from './scm.js';
@@ -13,11 +11,9 @@ import { createAdr } from './adr.js';
 import { createWorktree } from './git.js';
 import { createMilestone, createBrief, appendDecision, reviewChangeRequest } from './artifacts.js';
 import { checkScope } from './scope.js';
-import { doctorScore } from './doctor.js';
 import { detectEdition } from './edition.js';
 import { emit } from './emitters.js';
 import { sync } from './sync.js';
-import { overview } from './overview.js';
 import { assess } from './assess.js';
 import { onboardingScore } from './onboarding.js';
 import { onboardingGuide } from './onboarding-guide.js';
@@ -26,8 +22,6 @@ import { bench } from './bench.js';
 import { watchStatus } from './watch.js';
 import { logOverride } from './overrides.js';
 import { trace } from './trace.js';
-import { accept } from './accept.js';
-import { start } from './start.js';
 import { resolveProjectPathSafe } from './path-sandbox.js';
 import { initProject } from './init.js';
 import { scaffoldRepo } from './scaffold.js';
@@ -36,6 +30,8 @@ import { createBaseline } from './checks.js';
 import { renderCi } from './ci.js';
 import { observability } from './observability.js';
 import { integrations } from './integrations.js';
+import { checkFlow, startFlow, acceptFlow, receiptFlow, doctorFlow, overviewFlow } from './flow.js';
+import { DETAILS } from './concise.js';
 
 async function generateCiFile(root, provider) {
   const file = renderCi(provider);
@@ -45,6 +41,9 @@ async function generateCiFile(root, provider) {
 
 const str = (description) => ({ type: 'string', description });
 const bool = (description) => ({ type: 'boolean', description });
+const oneOf = (values, description) => ({ type: 'string', enum: values, description });
+const detail = oneOf(DETAILS, 'concise (padrão): status, falhas e next; full: payload integral.');
+const issue = str('Id da issue (next, faixa e tentativas são por issue).');
 
 function schema(properties = {}, required = []) {
   return { type: 'object', properties, required };
@@ -58,14 +57,14 @@ const TOOLS = [
   { name: 'nano_generate_ci', description: 'Gera CI pelo adapter explicitamente escolhido; padrão local.', inputSchema: schema({ provider: str('Id do adapter; padrão local.') }), run: (root, args) => generateCiFile(root, args.provider ?? 'local') },
   { name: 'nano_inspect_project', description: 'Detecta stack, package manager, framework, git, docker e estado do diretório .nano.', inputSchema: schema(), run: (root) => detectProject(root) },
   { name: 'nano_list_commands', description: 'Lista o catálogo versionado em .nano/commands.yml. Consulte antes de executar; não invente comandos.', inputSchema: schema(), run: (root) => listCommands(root) },
-  { name: 'nano_doctor', description: 'Audita maturidade AI-First e devolve score, nível e lacunas comportamentais. Com checkUpdate=true consulta o registry e anexa o campo update (fora do score) avisando se há versão nova do kernel.', inputSchema: schema({ checkUpdate: bool('Consulta o registry e anexa update. Opt-in: sem isso não há rede.') }), run: (root, args) => doctorScore(root, { checkUpdate: Boolean(args?.checkUpdate), basic: detectEdition(root) === 'community' }) },
+  { name: 'nano_doctor', description: 'Audita maturidade AI-First e devolve score, nível e lacunas comportamentais. Com checkUpdate=true consulta o registry e anexa o campo update (fora do score) avisando se há versão nova do kernel.', inputSchema: schema({ checkUpdate: bool('Consulta o registry e anexa update. Opt-in: sem isso não há rede.'), detail }), run: (root, args) => doctorFlow(root, { ...args, basic: detectEdition(root) === 'community' }) },
   { name: 'nano_trace', description: 'Verifica rastreabilidade PRD→requisitos→milestones→issues→change requests. Zero-token e provider-neutral.', inputSchema: schema({ inputPath: str('Arquivo trace-input.json relativo à raiz.'), write: bool('Grava TRACE.json e TRACE.md.') }), run: (root, args) => trace(root, { inputPath: args.inputPath, write: args.write !== false }) },
-  { name: 'nano_start', description: 'Gate Definition-of-Ready: diz se a issue está pronta para começar (critérios, refinamento, label, milestone, requisito) e emite o protocolo do board — mover coluna, assinar e cumprir critérios. Rode antes de escrever código. O kernel não escreve no board; quem executa é você.', inputSchema: schema({ issueId: str('Id da issue no trace-input.'), inputPath: str('Arquivo trace-input.json relativo à raiz.'), write: bool('Grava START.json e START.md.') }, ['issueId']), run: (root, args) => start(root, { issueId: args.issueId, inputPath: args.inputPath, write: args.write !== false }) },
-  { name: 'nano_accept', description: 'Valida aceite no-bypass: estado, assignee, workflow, change request e critérios executáveis pelo catálogo.', inputSchema: schema({ inputPath: str('Arquivo trace-input.json relativo à raiz.'), write: bool('Grava ACCEPTANCE.json e ACCEPTANCE.md.'), runTests: bool('Executa comandos referenciados no catálogo; padrão true.') }), run: (root, args) => accept(root, { inputPath: args.inputPath, write: args.write !== false, runTests: args.runTests !== false }) },
+  { name: 'nano_start', description: 'Gate Definition-of-Ready: diz se a issue está pronta para começar (critérios, refinamento, label, milestone, requisito) e emite o protocolo do board — mover coluna, assinar e cumprir critérios. Rode antes de escrever código. O kernel não escreve no board; quem executa é você.', inputSchema: schema({ issueId: str('Id da issue no trace-input.'), inputPath: str('Arquivo trace-input.json relativo à raiz.'), write: bool('Grava START.json e START.md.'), detail }, ['issueId']), run: (root, args) => startFlow(root, args) },
+  { name: 'nano_accept', description: 'Valida aceite no-bypass: estado, assignee, workflow, change request e critérios executáveis pelo catálogo.', inputSchema: schema({ issue, inputPath: str('Arquivo trace-input.json relativo à raiz.'), write: bool('Grava ACCEPTANCE.json e ACCEPTANCE.md.'), runTests: bool('Executa comandos referenciados no catálogo; padrão true.') }), run: (root, args) => acceptFlow(root, args) },
   { name: 'nano_detect_stacks', description: 'Detecção data-driven de stacks; detailed=true varre subdiretórios. Extensível via .nano/stacks.json.', inputSchema: schema({ detailed: bool('Varre subdiretórios de monorepo.') }), run: async (root, args) => (args.detailed ? detectStacksDetailed(root) : (await detectStacks(root)).map(({ id, priority, gates }) => ({ id, priority, gates }))) },
   { name: 'nano_bench', description: 'Gera BENCH.md com tarefas, rubrica e protocolo cego. O host é runner/juiz; o kernel não chama LLM.', inputSchema: schema({ stack: str('Filtra tasks por stack.'), write: bool('false = não grava BENCH.md.') }), run: (root, args) => bench(root, args) },
   { name: 'nano_watch_status', description: 'Retorna o último estado dos gates executados pelo watch.', inputSchema: schema(), run: (root) => watchStatus(root) },
-  { name: 'nano_overview', description: 'Gera OVERVIEW.md do legado. deep=true anexa protocolo semântico para o host executar.', inputSchema: schema({ deep: bool('Anexa protocolo de camada 2.'), write: bool('false = não grava.') }), run: (root, args) => overview(root, args) },
+  { name: 'nano_overview', description: 'Gera OVERVIEW.md do legado. deep=true anexa protocolo semântico para o host executar.', inputSchema: schema({ deep: bool('Anexa protocolo de camada 2.'), write: bool('false = não grava.'), detail }), run: (root, args) => overviewFlow(root, args) },
   { name: 'nano_assess', description: 'Mapeia gaps do legado e gera MIGRATION.md por severidade, com correções.', inputSchema: schema({ deep: bool('Anexa protocolo semântico.'), write: bool('false = não grava.') }), run: (root, args) => assess(root, args) },
   { name: 'nano_onboarding_score', description: 'Mede auto-suficiência de onboarding e cobertura de IDEs.', inputSchema: schema(), run: (root) => onboardingScore(root) },
   { name: 'nano_onboarding', description: 'Gera ONBOARDING.md do estado real do projeto.', inputSchema: schema({ write: bool('false = não grava.') }), run: (root, args) => onboardingGuide(root, args) },
@@ -74,8 +73,8 @@ const TOOLS = [
   { name: 'nano_emit', description: 'Emite contexto portátil; adapters de host são usados somente quando selecionados.', inputSchema: schema({ ide: str('agents|codex|claude|cursor|copilot|windsurf|zed|jetbrains|all|auto'), dryRun: bool('Só mostra ações.') }), run: (root, args) => emit(root, { ide: args.ide, dryRun: args.dryRun }) },
   { name: 'nano_sync', description: 'Propaga evolução do kernel com merge 3-way. Dry-run por padrão.', inputSchema: schema({ apply: bool('Grava mudanças.'), force: bool('Sobrescreve customizações.') }), run: (root, args) => sync(root, { apply: args.apply, force: args.force }) },
   { name: 'nano_run_command', description: 'Executa um comando previamente cadastrado em .nano/commands.yml.', inputSchema: schema({ name: str('Nome do comando do catálogo.') }, ['name']), run: (root, args) => runCommand(root, args.name) },
-  { name: 'nano_run_check', description: 'Roda capabilities determinísticas e gates do projeto.', inputSchema: schema({ skipProjectCommands: bool('Não executa comandos do projeto.'), role: str('Papel para checagem de escopo.'), inputPath: str('trace-input.json relativo à raiz.') }), run: (root, args) => runCheck(root, args) },
-  { name: 'nano_generate_receipt', description: 'Gera receipt portátil com doctor, trace, accept, gates e evidências.', inputSchema: schema({ skipProjectCommands: bool('Não executa comandos do projeto.'), role: str('Papel executor.'), inputPath: str('trace-input.json relativo à raiz.') }), run: (root, args) => generateReceipt(root, args) },
+  { name: 'nano_run_check', description: 'Roda capabilities determinísticas e gates do projeto.', inputSchema: schema({ skipProjectCommands: bool('Não executa comandos do projeto.'), role: str('Papel para checagem de escopo.'), inputPath: str('trace-input.json relativo à raiz.'), detail, issue, ciRound: bool('Conta esta execução como rodada de CI da issue (cap ci_rounds).') }), run: (root, args) => checkFlow(root, args) },
+  { name: 'nano_generate_receipt', description: 'Gera receipt portátil com doctor, trace, accept, gates e evidências.', inputSchema: schema({ skipProjectCommands: bool('Não executa comandos do projeto.'), role: str('Papel executor.'), inputPath: str('trace-input.json relativo à raiz.'), issue }), run: (root, args) => receiptFlow(root, args) },
   { name: 'nano_rank_candidates', description: 'Gera-N-filtra: dado N worktrees candidatos, roda o oráculo em cada e devolve o ranking (passa antes de falha, depois maior força de oráculo). O host gera as tentativas e adota o vencedor; o kernel só julga, sem LLM.', inputSchema: schema({ candidates: { type: 'array', items: { type: 'string' }, description: 'Caminhos de worktrees candidatos, relativos à raiz.' }, skipProjectCommands: bool('Não executa comandos do projeto em cada candidato.'), role: str('Papel para checagem de escopo.') }, ['candidates']), run: (root, args) => rankCandidates(root, args) },
   { name: 'nano_create_spec', description: 'Cria spec SDD com oito artefatos, incluindo um execution-plan vivo.', inputSchema: schema({ name: str('Nome da feature.') }, ['name']), run: (root, args) => createSpec(root, args.name) },
   { name: 'nano_list_specs', description: 'Lista os IDs das specs SDD existentes em specs/. Use para descobrir a spec a vincular em um work item ou para checar se a feature já foi especificada.', inputSchema: schema(), run: (root) => listSpecs(root) },

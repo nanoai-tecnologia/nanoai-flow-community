@@ -8,7 +8,7 @@ const SUPPORTED_PROTOCOLS = new Set(['2024-11-05', '2025-03-26', '2025-06-18']);
 const LATEST_PROTOCOL = '2025-06-18';
 
 function content(data) {
-  return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+  return { content: [{ type: 'text', text: JSON.stringify(data) }] };
 }
 
 function serverInfo(requested) {

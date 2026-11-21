@@ -14,7 +14,8 @@ Depois desta mudança, um agente (inclusive com modelo pequeno) segue o contrato
 - [x] (2026-11-21) Ajuste ao que a Community já tem (ver "Removido da spec") e baseline remedido na Community 1.5.0.
 - [x] (2026-11-21) ADR local 0007 da linha `nano-flow` renumerada como ADR 0010 do umbrella.
 - [ ] Work item + decomposição em 3 issues (uma por alavanca).
-- [ ] **Marco 1 — saída compacta + `next`** (menor risco, ganho imediato): `src/core/mcp.js` (envelope), `src/core/mcp-tools.js` (`detail`), novo `src/core/next.js` (tabela de transição pura, lendo `verificationProof`), integração em `start.js`, `checks.js`, `accept.js`, `receipt.js`, `doctor.js`. CA-01..CA-06, CA-24.
+- [x] (2026-11-21) **Marco 1 — saída compacta + `next`** (PR `feat/005-m1-next-e-saida-compacta`): envelope compacto em `src/core/mcp.js`; `src/core/next.js` + `next-doctor.js` (tabela de transição pura); `src/core/flow.js` (camada de fluxo compartilhada por MCP e CLI: `next`, `fix`, `detail`); `src/core/fixes.js` (`fix` por gate); `src/core/concise.js`; `src/core/ceremony.js` (leitura da policy com defaults: `escalate_after`, `ci_rounds`, `budget`, `best_of_n`); `src/core/flow-state.js` (`.nano/state/flow.json`, não versionado: sequência de falhas e rodadas de CI por issue). CA-01..CA-06, CA-24..CA-28 (orçamento só com `usage`, que chega no Marco 3).
+- Ordem de entrega revista (2026-11-21): M1 → M2 (faixas + `oracle:tamper` + best-of-N) → M3 (uso e custo) → M4 (formato do receipt, frente 5 da spec 006, que mexe em `receipt.js`) → M5 (consolidação de tools). Um PR empilhado por marco.
 - [ ] **Marco 2 — faixas de cerimônia**: `ceremony.yml` em templates/`init`/`sync`, leitura de `tier` em `trace-input.js`/`work-items.js`, medição de diff em `git.js`, gap em `accept.js`, `next` por faixa. CA-14..CA-19.
 - [ ] **Marco 3 — uso e custo**: novo `src/core/usage.js` (adapters `file` e `transcript-jsonl`, streaming), `pricing.yml`, `receipt.js` (bloco `usage`), `receipt stats`, schema 1.1. CA-07..CA-13.
 - [ ] **Marco 4 — oráculo à prova de trapaça**: gate `oracle:tamper` (módulo novo `src/core/tamper.js`, lido por `oracle.js`), override por `nano_log_override`, best-of-N no `next`. CA-30..CA-32.
@@ -56,6 +57,21 @@ Fonte: blueprint `docs/strategy/2026-11-blueprint-melhor-do-mercado.md` do umbre
 - `verificationProof` lê o receipt mais recente de `.nano/receipts/<id>/summary.json`. Qualquer mudança de layout do receipt (spec 006, Frente 5) tem de manter essa leitura.
 - O MCP `nano-flow` instalado nas máquinas roda o pacote global: validar sempre por `node ./bin/nanoctl.js`.
 
+## Medições do Marco 1 (2026-11-21)
+
+Script reprodutível: `node tools/measure-mcp.mjs` (caracteres do `text` do envelope MCP; `NANOAI_EDITION=community` para a oferta Community). Base = `origin/fix/incorpora-correcoes-e-specs-nano-flow`; depois = esta branch, padrão `concise`.
+
+| Resposta | Base Community | Depois Community | Base overlay | Depois overlay |
+|---|---|---|---|---|
+| `tools/list` | 17 tools, 6.166 | 17 tools, 6.965 (+13%) | 42 tools, 13.630 | 42 tools, 14.563 (+7%) |
+| `nano_inspect_project` | 281 | 180 (−36%) | 281 | 180 (−36%) |
+| `nano_doctor` | 822 | 433 (−47%) | 3.553 | 865 (−76%) |
+| `nano_list_commands` | 1.328 | 1.091 (−18%) | 1.328 | 1.091 (−18%) |
+| `nano_overview` (`write: false`) | (oferta overlay) | — | 3.093 | 354 (−89%) |
+| `nano_run_check` (`skipProjectCommands`) | 8.990 | 276 (−97%) | 8.990 | 276 (−97%) |
+
+A `tools/list` cresce no Marco 1 porque as tools de fluxo ganharam `detail`, `issue` e `ciRound`; a redução dela é o Marco 5 (consolidação).
+
 ## Decisões
 
 - Sem tool MCP nova: `stats` entra como parâmetro de `nano_generate_receipt` (coerente com a fase 2 de consolidar tools).
@@ -65,6 +81,11 @@ Fonte: blueprint `docs/strategy/2026-11-blueprint-melhor-do-mercado.md` do umbre
 - `detail` padrão `concise`: economia por padrão, `full` preserva tudo.
 - Faixa não relaxa o gate de verificação: com `require_verification_proof` ligado, até `trivial` precisa do check completo verde no commit atual.
 - `usage` e `receipt stats` ficam locais (ADR 0008 §3); agregação entre repositórios é Enterprise.
+- (M1) A CLI mantém `detail: full` como padrão (saída humana não muda, fora de escopo); o MCP usa `concise`. A linha `Próximo:` vai para stderr para não quebrar quem lê o JSON do stdout.
+- (M1) Falha de gate gera `next` = repetir o check com o `fix` do primeiro gate reprovado (a tabela dizia `[]` com `why`; uma lista vazia não carrega `why` nem `fix`). Depois de `escalate_after` falhas seguidas do mesmo gate, o passo vira humano com a dica neutra.
+- (M1) Check completo (comandos do projeto) é a própria prova de verificação: o gate `verification:proof` passa nele, senão a primeira prova ficaria inalcançável (o check completo exigiria um receipt que só ele produz). O check rápido continua exigindo o receipt verde do commit atual.
+- (M1) "Rodada de CI" é um check marcado com `ciRound: true` / `--ci-round`; o engine não infere CI por variável de ambiente (neutralidade).
+- (M1) `ceremony.yml` é lido em YAML de bloco: o parser do core não aceita mapas inline (`{ ... }`), então o exemplo do `api-contract.md` vale como estrutura, não como sintaxe.
 
 ## Interfaces e dependências
 

@@ -7,11 +7,18 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 ## [Unreleased]
 
 ### Added
+- **`next` estruturado e saída compacta (spec 005, Marco 1).** As tools de fluxo (`nano_start`, `nano_run_check`, `nano_accept`, `nano_generate_receipt`, `nano_doctor`) devolvem `next`: até 3 passos `{ tool, args, cli, why, fix? }` calculados por uma tabela de transição pura (`src/core/next.js`). `tool: null` é decisão humana; `[]` é concluído. O `next` respeita o gate de verificação (check rápido sem prova leva ao check completo), a faixa `trivial` pula o `accept`, e permissões negadas em `.nano/permissions.yml` viram passo humano.
+- **`fix` em toda falha de gate:** 1 a 3 linhas acionáveis, arquivo e regra primeiro, sem log cru (`src/core/fixes.js`).
+- **`detail: concise | full`** em `nano_run_check`, `nano_doctor`, `nano_overview` e `nano_start` (padrão `concise` no MCP, `full` na CLI). `full` preserva o payload 1.5.0; o protocolo em prosa do `start` só sai em `full`.
+- **Escalonamento, orçamento e cap de CI:** depois de `escalate_after` (padrão 3) falhas seguidas do mesmo gate, o `next` traz a dica neutra de escalonamento; `ci_rounds` (padrão 2) limita rodadas de CI por issue (`--ci-round`); orçamento por faixa estourado pede humano. Estado local em `.nano/state/flow.json` (não versionado).
+- `--issue <id>` em `check`, `accept` e `receipt`; `accept --issue` avalia só a issue pedida.
 - **Runner paralelo (spec 004).** `parallel: true` num comando composto roda os filhos diretos concorrentes e reporta **todas** as falhas; filho composto sem a flag roda em série (isola cadeias com dependência de artefato). Progresso por etapa em stderr (`▶`/`✔`/`✘`; `NANO_QUIET=1` silencia).
 - `doctor.advisories` (fora do score) e itens `low`/`desempenho` no `assess`: avisam suíte rodando 2× no `check` e `check` serial com ≥3 filhos.
 - `hints` em `stack-defs`, emitidos como comentário `# dica:` no catálogo. O pack `python` sugere `pytest -n auto` (pytest-xdist) e ganha gate `coverage: pytest --cov --cov-fail-under=80`.
 
 ### Changed
+- **Envelope MCP compacto:** resultados de tool saem em `JSON.stringify(data)` sem indentação (`nano_doctor` −47%, `nano_run_check` −97% em `concise`; medições no ExecPlan da spec 005). A saída humana da CLI não muda; a linha `Próximo:` vai para stderr.
+- **`verification:proof` no check completo:** quando os comandos do projeto rodam, a própria execução é a prova; antes a primeira prova era inalcançável com `require_verification_proof` ligado.
 - **`check` rápido e sem duplicação por padrão (ADR 0007 do umbrella).** Num projeto real o `nanoctl check` levava 12–19 min porque a suíte unitária rodava 3× em série: `test` e `coverage` no `check` do template, e depois o gate `min_coverage` rodava `coverage` de novo. Agora cada comando do catálogo roda **no máximo uma vez por invocação**: os gates `coverage`/`audit`/`e2e` e os `testCommandRef` do `accept` reaproveitam o resultado (inclusive falha), marcado com `reused: true` e `↺ nome (reaproveitado)` no progresso. Opt-out: `reuse_check_results: {enabled: false}` em `quality.yml`.
 - **Template do catálogo:** `check` gerado com `parallel: true`, compondo `lint`, `typecheck`, `coverage`, `build` (sem `test`: `coverage` roda a mesma suíte). Catálogos existentes sem `parallel` continuam seriais.
 - **Falhas agregadas:** o resultado composto traz `failed: [...]` e `commands:check` nomeia todas as etapas que falharam.

@@ -3,8 +3,7 @@ import { detectProject } from '../core/detect.js';
 import { initProject } from '../core/init.js';
 import { listCommands } from '../core/commands.js';
 import { runCommand } from '../core/runner.js';
-import { runCheck, createBaseline } from '../core/checks.js';
-import { generateReceipt } from '../core/receipt.js';
+import { createBaseline } from '../core/checks.js';
 import { startRuntime } from '../core/runtime.js';
 import { startMcp } from '../core/mcp.js';
 import { renderCi } from '../core/ci.js';
@@ -22,7 +21,6 @@ import { emit } from '../core/emitters.js';
 import { sync } from '../core/sync.js';
 import { watch, startDaemon } from '../core/watch.js';
 import { detectStacks, detectStacksDetailed } from '../core/stacks.js';
-import { overview } from '../core/overview.js';
 import { assess } from '../core/assess.js';
 import { onboardingScore } from '../core/onboarding.js';
 import { onboardingGuide } from '../core/onboarding-guide.js';
@@ -33,12 +31,12 @@ import { watchStatus } from '../core/watch.js';
 import { writeText } from '../core/fs.js';
 import { renderHelp, renderCommandHelp, offeringForCli } from '../core/capabilities.js';
 import { detectEdition } from '../core/edition.js';
-import { start } from '../core/start.js';
 import { renderUpdateNotice } from '../core/kernel-update.js';
 import { trace } from '../core/trace.js';
-import { accept } from '../core/accept.js';
 import { observability } from '../core/observability.js';
 import { integrations } from '../core/integrations.js';
+import { checkFlow, startFlow, acceptFlow, receiptFlow, doctorFlow, overviewFlow } from '../core/flow.js';
+import { printFlow, flowArgs } from './flow-cli.js';
 
 function print(data) {
   if (typeof data === 'string') console.log(data);
@@ -89,10 +87,10 @@ export async function main(argv) {
 
 async function runAnalysis(root, cmd, sub, args) {
   const opts = { deep: Boolean(args.deep), write: !args.json, inputPath: args.input };
-  if (cmd === 'start') return printWithExit(await start(root, { ...opts, issueId: sub ?? args.issue }), (result) => result.status !== 'failed');
+  if (cmd === 'start') return printFlow(await startFlow(root, { ...opts, ...flowArgs(args), issueId: sub ?? args.issue }), (result) => result.status !== 'failed', args);
   if (cmd === 'stacks' && args.detailed) return print(await detectStacksDetailed(root));
   if (cmd === 'stacks') return print((await detectStacks(root)).map(({ id, priority }) => ({ id, priority })));
-  if (cmd === 'overview') return print(await overview(root, opts));
+  if (cmd === 'overview') return print(await overviewFlow(root, { ...opts, detail: args.detail ?? 'full' }));
   if (cmd === 'assess') return print(await assess(root, opts));
   if (cmd === 'onboarding-score') return print(await onboardingScore(root));
   if (cmd === 'onboarding') return print(await onboardingGuide(root, opts));
@@ -100,7 +98,7 @@ async function runAnalysis(root, cmd, sub, args) {
   if (cmd === 'observability') return printWithExit(await observability(root, { run: Boolean(args.run) }), (result) => result.status !== 'failed');
   if (cmd === 'integrations') return printWithExit(await integrations(root, { run: Boolean(args.run), event: args.event }), (result) => result.status !== 'failed');
   if (cmd === 'trace') return printWithExit(await trace(root, opts), (result) => result.status !== 'failed');
-  if (cmd === 'accept') return printWithExit(await accept(root, { ...opts, runTests: !args['no-tests'] }), (result) => result.status !== 'failed');
+  if (cmd === 'accept') return printFlow(await acceptFlow(root, { ...opts, issue: args.issue, runTests: !args['no-tests'] }), (result) => result.status !== 'failed', args);
   return undefined;
 }
 
@@ -123,8 +121,8 @@ async function runCore(root, cmd, sub, rest, args) {
   if (cmd === 'doctor') return doctor(root, args);
   if (cmd === 'commands' && sub === 'list') return print(await listCommands(root));
   if (cmd === 'commands' && sub === 'run') return printWithExit(await runCommand(root, rest[0]), (result) => result.ok);
-  if (cmd === 'check') return printWithExit(await runCheck(root, checkOptions(args)), (result) => result.status === 'passed');
-  if (cmd === 'receipt') return printWithExit(await generateReceipt(root, checkOptions(args)), (result) => result.summary.status === 'passed');
+  if (cmd === 'check') return printFlow(await checkFlow(root, { ...checkOptions(args), ...flowArgs(args) }), (result) => result.status === 'passed', args);
+  if (cmd === 'receipt') return printFlow(await receiptFlow(root, { ...checkOptions(args), issue: args.issue }), (result) => result.summary.status === 'passed', args);
   if (cmd === 'runtime' && sub === 'start') return startRuntime(root, Number(args.port ?? 7844));
   if (cmd === 'mcp') return startMcp(root) ?? true;
   if (cmd === 'ci' && sub === 'generate') return generateCi(root, args.provider ?? 'local');
@@ -166,7 +164,7 @@ async function doctor(root, args = {}) {
   const detected = await detectProject(root);
   if (!detected.hasNano) return print({ node: process.version, project: detected, suggestions: ['Run: nanoctl init --yes'] });
   if (detectEdition(root) === 'community') {
-    const basic = await doctorScore(root, { basic: true });
+    const basic = await doctorFlow(root, { basic: true, detail: args.detail ?? 'full' });
     return print({ node: process.version, project: detected, edition: 'community', ...basic });
   }
   const score = await doctorScore(root, { checkUpdate: Boolean(args['check-update']) });

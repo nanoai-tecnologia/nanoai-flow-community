@@ -118,8 +118,14 @@ async function scopeGate(root, options, checks) {
   }
 }
 
-async function verificationProofGate(root, quality, checks) {
+// A full run (project commands) is its own proof: requiring an earlier receipt
+// there would make the first proof unreachable. Only the fast check needs it.
+async function verificationProofGate(root, quality, checks, options = {}) {
   if (!ruleEnabled(quality, 'require_verification_proof', false)) return;
+  if (!options.skipProjectCommands) {
+    checks.push({ name: 'verification:proof', status: 'passed', message: 'prova gerada nesta execução (comandos do projeto)' });
+    return;
+  }
   const proof = await verificationProof(root);
   checks.push({ name: 'verification:proof', status: proof.proven ? 'passed' : 'failed', message: proof.proven ? undefined : proof.reason });
 }
@@ -155,7 +161,7 @@ async function appendExecutionGates(root, quality, options, checks) {
   const projectReady = await exists(path.join(root, '.nano/project.yml'));
   checks.push({ name: 'nano:project', status: projectReady ? 'passed' : 'failed' });
   await scopeGate(root, options, checks);
-  await verificationProofGate(root, quality, checks);
+  await verificationProofGate(root, quality, checks, options);
   if (!options.skipProjectCommands && projectReady) await runProjectCommand(root, options, checks);
   await coverageGate(root, quality, options, checks);
   await catalogGate(root, options, 'audit', 'security:dependencies', checks);
