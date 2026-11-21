@@ -9,8 +9,8 @@ import { headSha } from './git.js';
 // full oracle ever running green. This gate closes it without breaking the hook
 // contract — completion requires a receipt proving the full oracle (project
 // commands) passed for the current commit. Opt-in via policy
-// require_verification_proof: off in the Community basics, on in the
-// Professional quality policy.
+// require_verification_proof: off in the Community defaults, on in the
+// Enterprise organizational quality policy.
 
 async function latestReceipt(root) {
   const dir = path.join(root, '.nano', 'receipts');
