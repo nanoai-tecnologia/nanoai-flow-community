@@ -28,8 +28,10 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
 
-      - name: Test suite
-        run: npm test
+      # Coverage runs the suite once and enforces the 80% threshold (lines,
+      # branches, functions): same test run as `npm test`, plus spec 006 CA-27.
+      - name: Test suite + coverage
+        run: node tools/test-suite.mjs --coverage
 
       - name: Deterministic kernel gates
         run: node ./bin/nanoctl.js check --skip-project-commands
