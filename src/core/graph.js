@@ -106,7 +106,10 @@ function refCandidates(spec, context) {
 }
 
 function resolveSpec(rel, spec, context) {
-  if (spec.startsWith('ref:')) return refCandidates(spec.slice(4), context);
+  // A test file is never run by being named: `'tests/x.test.js'` in a string
+  // (an expected path, a fixture list) is data, not a dependency. Real imports
+  // of a test file still count, since importing it does run it.
+  if (spec.startsWith('ref:')) return refCandidates(spec.slice(4), context).filter((name) => !isTestFile(name));
   if (spec.startsWith('py:')) return pythonCandidates(rel, spec.slice(3), context);
   if (spec.startsWith('class:')) return classCandidates(spec.slice(6), context);
   if (spec.startsWith('go:')) return goCandidates(spec.slice(3), context);

@@ -1,8 +1,9 @@
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { parseArgs } from './args.js';
-import { renderHelp, renderCommandHelp, offeringForCli } from '../core/capabilities.js';
+import { offeringForCli } from '../core/capabilities.js';
 import { detectEdition } from '../core/edition.js';
+import { helpRequest, renderHelpFor } from './help.js';
 import { printFlow, flowArgs } from './flow-cli.js';
 import { load, call } from './modules.js';
 
@@ -53,7 +54,8 @@ export async function main(argv) {
   const args = parseArgs(argv);
   const [cmd, sub, ...rest] = args._;
   const root = process.cwd();
-  if (!cmd || cmd === 'help' || args.help) return help(root, cmd === 'help' ? sub : cmd);
+  const helpFor = helpRequest(argv);
+  if (helpFor) return help(root, helpFor.cmd);
   if (detectEdition(root) === 'community' && offeringForCli(cmd) === 'ENTERPRISE') {
     console.error(enterpriseNotice(cmd));
     process.exitCode = 2;
@@ -178,8 +180,7 @@ async function saveDoctorHistory(root, score) {
   await call('history', 'appendHistory', root, { score: score.score, level: score.level, onboarding: onboarding.score });
 }
 
-function help(root = process.cwd(), cmd = undefined) {
-  const edition = detectEdition(root);
-  console.log(cmd ? renderCommandHelp(cmd, edition) : renderHelp(edition));
+function help(root, cmd) {
+  console.log(renderHelpFor(root, cmd));
   return true;
 }

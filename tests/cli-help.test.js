@@ -1,20 +1,20 @@
 // D65: `nanoctl <subcommand> --help` (and `-h`) has no side effects.
-// Each case runs the CLI in a temporary project, snapshots the filesystem
-// before and after (recursive listing + content hash) and demands zero changes.
+// bin/nanoctl.js answers help through src/cli/help.js before it loads the
+// dispatcher (pinned in cli-lazy.test.js, with a real process). Each case runs
+// that same path in-process against a temporary project, snapshots the
+// filesystem before and after (recursive listing + content hash) and demands
+// zero changes. In-process keeps this file off the CLI's import closure, so a
+// change in the core no longer selects it under --affected (spec 006, CA-15).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { promisify } from 'node:util';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { CAPABILITIES } from '../src/core/capabilities.js';
+import { initProject } from '../src/core/init.js';
 import { parseArgs } from '../src/cli/args.js';
-
-const run = promisify(execFile);
-const bin = fileURLToPath(new URL('../bin/nanoctl.js', import.meta.url));
+import { helpRequest, renderHelpFor } from '../src/cli/help.js';
 // Project script that leaves a trace: if any catalog command runs, the snapshot shows it.
 const MARKER_SCRIPT = 'node -e "require(\'fs\').writeFileSync(\'MARKER\',\'x\')"';
 
@@ -44,7 +44,7 @@ test.before(async () => {
   await mkdir(path.join(project, 'services', 'api'), { recursive: true });
   await writeFile(path.join(project, 'package.json'), JSON.stringify({ name: 'x', scripts: { test: MARKER_SCRIPT } }));
   await writeFile(path.join(project, 'services', 'api', 'package.json'), '{"name":"api"}\n');
-  await run(process.execPath, [bin, 'init', '--yes'], { cwd: project });
+  await initProject(project, { yes: true });
   baseline = Object.fromEntries(await snapshot(sandbox));
 });
 
@@ -66,8 +66,11 @@ async function snapshot(dir, prefix = '', out = new Map()) {
   return out;
 }
 
-function nanoctl(argv) {
-  return run(process.execPath, [bin, ...argv], { cwd: project, timeout: 15000 });
+// The help path of bin/nanoctl.js; stdout is what the process would print.
+async function nanoctl(argv) {
+  const request = helpRequest(argv);
+  assert.ok(request, `${argv.join(' ')} deveria ser tratado como help`);
+  return { stdout: renderHelpFor(project, request.cmd) };
 }
 
 for (const invocation of INVOCATIONS) {

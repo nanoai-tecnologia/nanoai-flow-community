@@ -31,6 +31,22 @@ test('graph impact pela CLI devolve os testes afetados', async () => {
   assert.ok(graph.tests.includes('tests/runtime.test.js'));
 });
 
+// cli-help.test.js runs the help path in-process; these pin that the real
+// binary takes that path before loading the dispatcher.
+test('bin responde help por src/cli/help.js antes de carregar o despachante', async () => {
+  const source = await readFile(new URL('../bin/nanoctl.js', import.meta.url), 'utf8');
+  assert.match(source, /^import \{ helpRequest, renderHelpFor \} from '\.\.\/src\/cli\/help\.js';$/m);
+  assert.doesNotMatch(source, /^import .*main\.js/m, 'main.js só pode ser importado dinamicamente');
+  assert.ok(source.indexOf('helpRequest(argv)') < source.indexOf("import('../src/cli/main.js')"));
+});
+
+test('help e --help pelo processo real imprimem o help e saem com 0', async () => {
+  for (const argv of [['help'], ['emit', '--help'], ['init', '--yes', '-h'], []]) {
+    const { stdout } = await run(process.execPath, [bin, ...argv], { cwd: repo });
+    assert.match(stdout, /Nano AI Code|nanoctl emit/, argv.join(' '));
+  }
+});
+
 test('main.js só importa estaticamente o necessário para help e o gate de edição', async () => {
   const source = await readFile(new URL('../src/cli/main.js', import.meta.url), 'utf8');
   const staticCore = [...source.matchAll(/^import .* from '\.\.\/core\/([\w-]+)\.js';$/gm)].map(([, name]) => name).sort();
