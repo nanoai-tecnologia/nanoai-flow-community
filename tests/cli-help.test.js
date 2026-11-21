@@ -19,7 +19,7 @@ const bin = fileURLToPath(new URL('../bin/nanoctl.js', import.meta.url));
 const MARKER_SCRIPT = 'node -e "require(\'fs\').writeFileSync(\'MARKER\',\'x\')"';
 
 const INVOCATIONS = [
-  ['init', '--yes'], ['detect'], ['stacks'], ['doctor', '--save'], ['trace'], ['start', 'ISSUE-1'],
+  ['init', '--yes'], ['detect'], ['stacks'], ['inspect', '--resources'], ['graph', 'impact', 'src/x.js'], ['memory', 'build'], ['doctor', '--save'], ['trace'], ['start', 'ISSUE-1'],
   ['accept'], ['overview'], ['assess'], ['onboarding-score'], ['onboarding'], ['bench'],
   ['observability', '--run'], ['integrations', '--run'], ['emit'], ['emit', '--ide', 'all'],
   ['sync', '--apply', '--force'], ['watch'], ['watch', '--daemon'], ['watch', 'status'],

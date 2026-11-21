@@ -33,9 +33,11 @@ Siga \`next[0]\` de cada resposta; \`tool: null\` = pare e peça decisão humana
 3. Decisão técnica relevante? \`nano_plan\` (\`adr\`).
 4. Tarefa grande? \`nano_plan\` (\`work_item\` com \`spec\`, depois \`decompose\`).
 5. **Gate de entrada:** \`nano_start\` — só comece a codar com a issue pronta e o card movido.
-6. Em trabalho paralelo, crie a worktree com \`nano_plan\` (\`worktree\`) e coordene recursos externos.
+6. Em trabalho paralelo, veja a capacidade (\`resources: true\`), crie a worktree com \`nano_plan\` (\`worktree\`) e coordene recursos externos.
 7. Implementar respeitando runbooks e o escopo de \`.nano/agents/\`.
 8. \`nano_check\` → \`nano_accept\` → \`nano_receipt\`.
+
+Memória sob demanda: \`.nano/memory/index.md\`.
 
 O ciclo é simétrico: \`nano_inspect\` (\`trace\`, planejamento) → \`nano_start\` (entrada/DoR) → \`nano_accept\` (saída/DoD). O kernel nunca escreve no board: ele emite o protocolo e você executa.
 `;
@@ -186,6 +188,13 @@ export async function emit(root, options = {}) {
     dryRun: Boolean(options.dryRun),
     changes: planned.map(({ ide, file, action }) => ({ ide, file, action }))
   };
+}
+
+// Every file the engine emits for any host (rules, scoped copies, skills), with
+// the content it would write: what the context gates audit.
+export async function emittedTargets(root) {
+  const emitters = await allEmitters(root);
+  return planTargets(root, Object.keys(emitters), emitters);
 }
 
 export async function seedModel(root) {

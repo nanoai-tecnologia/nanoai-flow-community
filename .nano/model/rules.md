@@ -27,9 +27,11 @@ Siga `next[0]` de cada resposta; `tool: null` = pare e peça decisão humana; `f
 3. Decisão técnica relevante? `nano_plan` (`adr`).
 4. Tarefa grande? `nano_plan` (`work_item` com `spec`, depois `decompose`).
 5. **Gate de entrada:** `nano_start` — só comece a codar com a issue pronta e o card movido.
-6. Em trabalho paralelo, crie a worktree com `nano_plan` (`worktree`) e coordene recursos externos.
+6. Em trabalho paralelo, veja a capacidade (`resources: true`), crie a worktree com `nano_plan` (`worktree`) e coordene recursos externos.
 7. Implementar respeitando runbooks e o escopo de `.nano/agents/`.
 8. Quando aplicável, confirme o contrato com `nano_inspect` (`observability`); a implementação pertence ao projeto.
 9. `nano_check` → `nano_accept` → `nano_receipt`.
+
+Memória sob demanda: `.nano/memory/index.md`.
 
 O ciclo é simétrico: `nano_inspect` (`trace`, planejamento) → `nano_start` (entrada/DoR) → `nano_accept` (saída/DoD). O kernel nunca escreve no board: ele emite o protocolo e você executa.

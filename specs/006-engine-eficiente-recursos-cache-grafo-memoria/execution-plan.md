@@ -12,11 +12,11 @@ Depois desta mudança, várias sessões e worktrees rodando o Nano Engine na mes
 - [x] (2026-11-21) Spec 006 escrita na linha `nano-flow`.
 - [x] (2026-11-21) ADR 0008 do umbrella: spec trazida para a Community (ADR 0008 §7 item 2) e ajustada ao que já existe (ver "Removido ou trocado").
 - [ ] Work item + 5 issues (uma por frente).
-- [ ] **Marco 1 — recursos** (maior urgência: evita travar a máquina): `src/core/capacity.js` (medição + fórmula), `src/core/slots.js` (semáforo), integração em `runner.js` (`runCommand`, `runParallel`, sem vaga para resultado reaproveitado), `heavy` em `commands.js`/templates, `runs.jsonl`, parâmetro `resources` em `nano_inspect_project`/`inspect`. CA-01..CA-08, CA-28.
-- [ ] **Marco 2 — formato** (barato, destrava stats e memória): `receipts.jsonl`, truncamento de stdout, `receipt migrate`, `decisions` no receipt, `verificationProof` lendo o layout configurado. CA-18, CA-22..CA-24, CA-30.
-- [ ] **Marco 3 — cache**: gate `context:cache-stable`, teste de determinismo do `emit`, taxa de cache no `stats` (após spec 005 Marco 3). CA-09..CA-11.
-- [ ] **Marco 4 — grafo + testes afetados**: extração de imports nos analyzers, `src/core/graph.js`, `check --affected`, `verificationProof` recusando execução só com afetados, ligação com `tier`. Antes: confirmar motivo do `--test-concurrency=1`. CA-12..CA-17, CA-29.
-- [ ] **Marco 5 — memória do repositório**: `src/core/memory.js`, `memory build`, `index.md`, expiração. CA-19..CA-21.
+- [x] (2026-11-21) **Marco 1 — recursos** (PR empilhado `feat/006-m1-capacidade-e-semaforo`). Ver "Marco 1 — entregue" abaixo.
+- [ ] **Marco 2 — formato** (fora desta rodada na Community; ver "Ordem de entrega") (barato, destrava stats e memória): `receipts.jsonl`, truncamento de stdout, `receipt migrate`, `decisions` no receipt, `verificationProof` lendo o layout configurado. CA-18, CA-22..CA-24, CA-30.
+- [x] (2026-11-21) **Marco 3 — cache** (Community M2, `feat/006-m2-cache-e-contexto`; CA-11 depende do `usage` da spec 005): gate `context:cache-stable`, teste de determinismo do `emit`, taxa de cache no `stats` (após spec 005 Marco 3). CA-09..CA-11.
+- [x] (2026-11-21) **Marco 4 — grafo + testes afetados** (Community M3, `feat/006-m3-grafo-e-afetados`; ligação com `tier` depende da spec 005): extração de imports nos analyzers, `src/core/graph.js`, `check --affected`, `verificationProof` recusando execução só com afetados, ligação com `tier`. Antes: confirmar motivo do `--test-concurrency=1`. CA-12..CA-17, CA-29.
+- [x] (2026-11-21) **Marco 5 — memória do repositório** (Community M4, `feat/006-m4-memoria`): `src/core/memory.js`, `memory build`, `index.md`, expiração. CA-19..CA-21.
 
 ## Emendas do blueprint (2026-11-21)
 
@@ -27,6 +27,73 @@ Fonte: blueprint `docs/strategy/2026-11-blueprint-melhor-do-mercado.md` do umbre
 - **Frente 3 (P4):** o grafo gera o mapa código→teste entregue no `start` (TDAD: regressões de 6,08% para 1,82%) e um mapa do repositório ranqueado com orçamento fixo de tokens (RF-20a, RF-20b, CA-35, CA-36). Entra no Marco 4.
 - **Frente 4 (P5):** memória só por atualização incremental, de sucessos e falhas; nenhuma entrada vira regra emitida sem gate ou aprovação humana (RF-22, RF-26a, CA-37, CA-38). Entra no Marco 5.
 - **Frente 1 (P6):** recomendação limitada a 3–4 sessões supervisionadas; cota/rate limit do provedor como segundo teto; sugestão de `OLLAMA_NUM_PARALLEL` pela memória livre quando houver modelo local declarado (RF-04a..RF-04c, CA-31..CA-33). Entra no Marco 1.
+
+## Ordem de entrega na Community (2026-11-21)
+
+Quatro PRs empilhados, um por marco, sem a frente 5 (formato), que fica para depois:
+
+1. **M1 — recursos** (`feat/006-m1-capacidade-e-semaforo`): `capacity`, semáforo, `runs.jsonl`.
+2. **M2 — cache e contexto** (`feat/006-m2-cache-e-contexto`): `context:cache-stable`, `context:budget`, `context:fresh`, determinismo do `emit`.
+3. **M3 — grafo** (`feat/006-m3-grafo-e-afetados`): imports, `graph.json`, `deps`/`dependents`/`impact`/`map`, `check --affected`, mapa código→teste no `start`.
+4. **M4 — memória** (`feat/006-m4-memoria`): `memory build`, `index.md`, `decisions`.
+
+### Marco 1 — entregue
+
+- `src/core/capacity.js` (medição), `src/core/capacity-formula.js` (fórmula pura), `src/core/runs.js` (`runs.jsonl`), `src/core/slots.js` (semáforo), `src/core/heavy.js` (cola runner ↔ semáforo), `src/core/inspect.js` (`inspect --resources`).
+- CPU por duas leituras de `os.cpus()` (500 ms); `loadavg` não é usado.
+- Processos de agente só por `resources.agent_processes` (tasklist no Windows, `ps` no resto); sem declaração, `agents: null` com motivo.
+- `runs.jsonl` guarda duração, código, memória livre antes/depois e o **pico** consumido (amostra de 1 s durante a execução; antes/depois sozinhos perdem o pico, porque a memória volta quando o filho sai). Arquivo cortado nas últimas 1.000 linhas ao passar de 512 KB.
+- Tetos: humano (`supervised_sessions_cap`, 3–4, padrão 4), provedor (`provider_limits.requests_per_minute`/`tokens_per_minute` divididos pelo consumo por sessão, padrões 10 req/min e 50 mil tokens/min) e máquina. O `why` diz qual valeu; sem `provider_limits`, avisa.
+- `local_model` → `OLLAMA_NUM_PARALLEL` (nome configurável em `parallel_env`); KV por slot de `kv_mb_per_slot` ou estimado por `context_tokens` (0,125 MB/token, ordem de grandeza de um modelo 7–8B em fp16 com GQA).
+- Semáforo: vagas em `~/.nano/slots` (ou `resources.slots_dir`), arquivo por vaga com PID, host, comando, projeto, peso e prazo (`timeout_seconds` + 60 s). Checar-e-criar sob lock de diretório (`mkdir` atômico). Vaga órfã (PID morto no mesmo host, prazo vencido, arquivo ilegível) é apagada por quem tenta adquirir. Liberação em `finally`, no `exit` e em SIGINT/SIGTERM.
+- Total de vagas recalculado a cada tentativa **sem pausa de amostragem** (aquisição livre < 50 ms): a CPU vem do delta de `os.cpus()` contra a última leitura guardada em `<slots>/cpu.json` por qualquer sessão (tempos são cumulativos desde o boot; leitura com menos de 200 ms ou mais de 60 s não conta), e a memória livre é a atual. CPU e memória estimadas dos próprios ocupantes são devolvidas, senão contariam duas vezes. `resources.max_heavy_commands` fixa o total. `inspect --resources` mostra esse mesmo total em "Vagas pesadas".
+- Fila com backoff (100 ms → 2 s), progresso a cada 5 s em stderr, timeout `resources.queue_timeout_seconds` (padrão 600) com a mensagem do contrato.
+- `NANO_SLOT_HELD`: filho de quem já tem vaga não entra na fila de novo. Sem isso, `check` segurando vaga para `coverage`, cuja suíte roda `nanoctl` de novo, esperaria por si mesmo até o timeout.
+- Reuso (memo da spec 004) responde antes da execução: resultado reaproveitado não pega vaga (CA-28).
+- `heavy: true` em `test`, `coverage`, `build`, `e2e` do template e em `test`, `coverage`, `e2e` do catálogo do engine; `.nano/cache/` no `.gitignore` do template e do repo.
+- Texto emitido (item 6 do fluxo) manda ver a capacidade (`resources: true`) antes de abrir sessões. Texto curto de propósito: a spec 005 limita o crescimento das regras emitidas a +400 caracteres (CA-22 dela), e as duas specs dividem esse orçamento.
+
+### Marco 2 — entregue
+
+- `src/core/context.js` com três gates sobre o que o `emit` escreve para qualquer host (regras, cópias por escopo, skills; scripts de hook e settings ficam fora porque não entram no prompt). Cada gate audita o conteúdo planejado **e** a cópia em disco quando ela diverge (edição manual).
+- `context:cache-stable`: data/hora ISO, UUID, hash ≥ 12 hex (com dígito e letra), timestamp de 10–13 dígitos, caminho absoluto (drive Windows ou `/Users|home|tmp|var|...`) e contador (`execução #42`, `run #3`). Allowlist por linha em `rules.context_cache_stable.allowlist`.
+- `context:budget`: `AGENTS.md`/`CLAUDE.md`/regras de host ≤ `max_lines` (100) e ≤ `max_bytes` (12.000, o blueprint P3 pede linhas e bytes); skill ≤ `max_skill_modules` (3) arquivos, `SKILL.md` incluso. Allowlist por arquivo ou nome de skill.
+- `context:fresh` (blueprint P3, teste de frescor): link relativo e caminho entre crases com barra que não existem reprovam; placeholders (`NNN`, `<id>`, glob, URL, `~`) não contam. Caminho que o git ignora não conta como citação velha: é artefato local que o `init` cria (a skill do engine cita `.agent/PLANS.md`, e este repo ignora `.agent/`). Assim o repo não precisa editar `quality.yml` — o gate `oracle:tamper` da spec 005 trata edição de policy como decisão humana; os três gates nascem ligados por padrão.
+- Determinismo do `emit` (CA-10): duas execuções com `--ide all` geram os mesmos bytes e a segunda não muda nada.
+- `emitters.js` ganhou `emittedTargets` (todos os hosts) para os gates.
+
+### Marco 3 — entregue
+
+- `src/core/analyzers/imports.js`: imports por linguagem (JS/TS relativo, Python absoluto/relativo, PHP `use`/`require`, Go com `go.mod`, Java) e símbolos exportados para o mapa. Literal de caminho de código em JS (`'bin', 'nanoctl.js'`) vira aresta quando aponta para um único arquivo: teste que sobe a CLI por caminho não importa a CLI, e sem isso o `--affected` perderia esses testes.
+- `src/core/graph.js`: `graph.json` versionado (v1) em `.nano/cache/`; nó reaproveitado sem leitura quando tamanho e mtime batem; hash decide se reparseia. Arestas resolvidas em memória a cada carga.
+- `src/core/graph-query.js`: `deps`, `dependents`, `impact` (profundidade 5, níveis, testes, 50 itens + `omitted`) e `map` (PageRank de 20 iterações, empate por caminho, orçamento em caracteres/3,2). `codeTestMap` para o `start`.
+- `src/core/affected.js`: diff contra a base (merge-base com `origin/HEAD`, `origin/main`, `main`… ou `--base`) + não rastreados, sem `.nano/cache/`. Suíte completa quando: sem git, grafo inválido, config/lockfile/`commands.yml`/`project.yml`/policies (ou `affected.full_on`), arquivo fora do grafo. Markdown não executa e não força suíte.
+- `check --affected`: o catálogo declara como rodar um subconjunto (`affected_command` com `{tests}` no comando `test`); sem isso, suíte completa com motivo. O resultado afetado é pré-carregado no memo da spec 004 para `test` e `coverage`, então o `check` composto e o gate de coverage reaproveitam a mesma execução.
+- `verificationProof` recusa receipt com `affected.mode` diferente de `full`.
+- `start` devolve `tests` (até 20 + `testsOmitted`) e acrescenta ao protocolo "Estes testes cobrem o que você vai mexer"; a issue declara `files` no trace-input, e caminhos entre crases no título/critérios também contam. Sem arquivo no grafo: `testsReason`.
+- `--test-concurrency=1` confirmado antes de mexer: os arquivos de teste já rodam em processos separados (sem `chdir`/env compartilhados entre arquivos, só leitura do repo), então o motivo não é estado compartilhado. A serialização protege o Windows dos `EACCES/EBUSY/EPERM` transitórios ao disparar muitos processos (o `test-suite.mjs` e o runner têm retry para isso) e a memória: cada arquivo sobe CLIs filhas. A suíte continua serial; o ganho vem de rodar menos arquivos.
+
+#### Medições do Marco 3 (2026-11-21, Windows 11, 8 núcleos, máquina compartilhada com outras sessões rodando suítes)
+
+| Execução | Arquivos de teste | Tempo | vs completa |
+|---|---|---|---|
+| Suíte completa (`node tools/test-suite.mjs`, sem coverage) | 58 | 375 s | — |
+| Afetados por `src/core/runtime.js` | 11 | 197 s | −47% |
+| Afetados por `src/core/slots.js` | 39 | 307 s | −18% |
+| Afetados por `src/core/yaml.js` | 49 | 390 s | ±0 (ruído) |
+| Suíte completa com coverage (árvore final M1..M4) | 58 | 437 s | — |
+
+- Alcance por arquivo de `src/core` (95 arquivos): mínimo 10, p25 18, mediana 32, p75 35, máximo 52 dos 58 arquivos de teste.
+- **CA-15 (−60%) não foi atingido neste repo.** O grafo está certo; o repo é que concentra o custo em testes que alcançam tudo: `cli-help`, `cli`, `contracts-exit` e afins sobem `bin/nanoctl.js`, cujo `main.js` importa todos os módulos, e só o `cli-help` leva ≈150 s (103 invocações da CLI). Qualquer mudança em `src/core` alcança esses testes. Caminhos para a meta, fora deste marco: imports preguiçosos por subcomando no `main.js` (o teste de help deixa de depender de todo o core) e dividir o `cli-help` por subcomando.
+- RNF-04: `capacity` 514 ms (meta < 700 ms, inclui a amostra de 500 ms); vaga livre 9 ms (meta < 50 ms); grafo incremental com 1 arquivo tocado 225 ms e 1 arquivo relido (164 nós; meta < 1 s em 5.000 arquivos — não medido nesse tamanho).
+
+### Marco 4 — entregue
+
+- `src/core/memory.js` + `src/core/memory-sources.js`: `memory build` lê receipts (pastas e, se existir, `receipts.jsonl` da frente 5), decisões (com resultado verde/vermelho), overrides do `history.jsonl` e gates que falharam ≥ 3 vezes em 30 dias, com a correção do primeiro receipt verde seguinte.
+- Incremental e determinístico: sem relógio (datas das fontes; janela relativa ao receipt mais novo), contagem = máximo entre gravado e derivado (apagar receipt antigo não reduz nada), entradas nunca somem, campos de aprovação humana sobrevivem, chaves em ordem fixa.
+- `index.md` ≤ 60 linhas, ranqueado por recorrência × recência; entrada com arquivo inexistente vira `stale` e sai do índice.
+- Toda entrada nasce `status: proposed`. Nada lê a memória para emitir regra; o texto emitido só aponta para o índice.
+- `decisions` no receipt (`{ what, why, files }`, renderizadas em `agent-decisions.md`) veio pela pilha da spec 005 (`receipt-format.js`), no mesmo formato; o `memory build` lê as pastas e as linhas de `receipts.jsonl`. O `decisions.js` que a 006 tinha saiu na integração.
 
 ## Removido ou trocado (já existe na Community)
 
@@ -50,6 +117,10 @@ Fonte: blueprint `docs/strategy/2026-11-blueprint-melhor-do-mercado.md` do umbre
 - `nano_rank_candidates` roda `runCheck` em N worktrees; com comandos do projeto, é o maior gerador de comandos pesados simultâneos.
 
 ## Decisões
+
+- (M1) `avgSessionMb` padrão 250 MB (contrato). O blueprint P6 fala em 0,3–0,5 GB por sessão somando servidores MCP; com `agent_processes` declarado, o valor medido substitui o padrão.
+- (M1) Sem FIFO estrito na fila: polling com backoff limitado pelo timeout. Ordem justa exigiria tickets de espera; fica como evolução se o dogfood mostrar inanição.
+- (M1) `inspect` entrou como apelido de `detect` na CLI (`detect | stacks | inspect`), sem capability nova; o MCP ganhou só o parâmetro `resources`.
 
 - Repo de destino: `nanoai-flow-community`, core canônico (ADR 0008 §7 do umbrella).
 - Sem tool MCP nova: parâmetros em `nano_inspect_project`, `nano_overview`, `nano_run_check`, `nano_generate_receipt` (coerente com a consolidação de tools prevista).

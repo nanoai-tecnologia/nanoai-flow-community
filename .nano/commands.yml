@@ -2,7 +2,9 @@ commands:
   test:
     description: Roda testes internos.
     command: node tools/test-suite.mjs
+    affected_command: node tools/test-suite.mjs {tests}
     safe: true
+    heavy: true
     timeout_seconds: 600
   static:
     description: Static self check sem comandos do projeto.
@@ -20,6 +22,7 @@ commands:
     description: Coverage com threshold 80 de linhas, branches e funções.
     command: node tools/test-suite.mjs --coverage
     safe: true
+    heavy: true
     timeout_seconds: 600
   audit:
     description: Auditoria de dependências (high/critical).
@@ -30,6 +33,7 @@ commands:
     description: E2E smoke - kernel instancia projeto e exige doctor 100.
     command: node tools/e2e-smoke.mjs
     safe: true
+    heavy: true
     timeout_seconds: 300
   observability:
     description: Prova o health contract do runtime local sem serviço externo.

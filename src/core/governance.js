@@ -6,6 +6,9 @@ import { specExists } from './specs.js';
 import { currentBranch, validBranchName } from './git.js';
 import { ruleEnabled } from './policy.js';
 
+// Context gates over the emitted files (spec 006 front 2) live in context.js.
+export { contextFiles, contextCacheGate, contextBudgetGate, contextFreshGate } from './context.js';
+
 async function contractFiles(root) {
   const dir = path.join(root, 'contracts');
   if (!(await exists(dir))) return [];

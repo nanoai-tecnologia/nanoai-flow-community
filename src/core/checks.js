@@ -5,7 +5,7 @@ import { analyzableFiles } from './sources.js';
 import { runCommand } from './runner.js';
 import { listCommands } from './commands.js';
 import { secretScan, debugScan, injectionScan } from './scan.js';
-import { contractsGate, specLinkGate, agentsGate, branchGate } from './governance.js';
+import { contractsGate, specLinkGate, agentsGate, branchGate, contextFiles, contextCacheGate, contextBudgetGate, contextFreshGate } from './governance.js';
 import { readBaseline, applyBaseline, writeBaseline, violationSignatures } from './baseline.js';
 import { checkScope } from './scope.js';
 import { doctorScore } from './doctor.js';
@@ -16,6 +16,7 @@ import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
 import { oracleStrength } from './oracle.js';
 import { verificationProof } from './verification.js';
+import { prepareAffected } from './affected-run.js';
 import { tamperGate } from './tamper.js';
 
 async function checkFile(root, file, maxFile, maxFn) {
@@ -73,6 +74,8 @@ async function policyGates(root, quality, security, architecture) {
   checks.push(await specLinkGate(root, architecture));
   checks.push(await agentsGate(root));
   checks.push(await branchGate(root, architecture));
+  const emitted = await contextFiles(root);
+  for (const gate of [contextCacheGate, contextBudgetGate, contextFreshGate]) checks.push(await gate(root, quality, emitted));
   checks.push(await neutralityGate(root));
   const operations = await observability(root);
   checks.push({ name: 'operations:observability', status: operations.status === 'failed' ? 'failed' : 'passed', report: operations });
@@ -186,10 +189,12 @@ export async function runCheck(root, options = {}) {
   // Each command runs at most once per invocation; gates and accept reuse the
   // result (spec 004). `reuse_check_results: {enabled: false}` turns it off.
   const run = { ...options, memo: ruleEnabled(quality, 'reuse_check_results', true) ? new Map() : undefined };
+  // `--affected` (spec 006): primes the memo with the affected subset run.
+  const affected = options.affected && !options.skipProjectCommands ? await prepareAffected(root, run, quality) : null;
   const capabilities = await capabilityChecks(root, run);
   const checks = await initialChecks(root, quality, security, architecture, capabilities);
   await appendExecutionGates(root, quality, run, checks);
-  return checkResult(capabilities, checks, options);
+  return { ...checkResult(capabilities, checks, options), ...(affected ? { affected } : {}) };
 }
 
 export async function createBaseline(root) {

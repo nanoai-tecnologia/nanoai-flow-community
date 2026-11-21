@@ -4,6 +4,7 @@ node_modules/
 *.vsix
 *.tgz
 .nano/receipts/
+.nano/cache/
 .nano/state/
 .nano/usage.json
 
