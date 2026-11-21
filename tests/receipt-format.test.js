@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
+import { readFile, readdir, mkdir, writeFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { tail, truncateOutputs, renderDecisions } from '../src/core/receipt-format.js';
 import { generateReceipt } from '../src/core/receipt.js';
@@ -30,15 +30,45 @@ test('CA-23: receipt com detail full guarda a saída inteira', async () => {
   assert.equal(cut.check.checks[0].result.omittedLines.stdout, 60);
 });
 
-test('CA-22: linha do receipts.jsonl ocupa ≤ 20% dos bytes do receipt em pasta', async () => {
-  const root = process.cwd();
+// CA-22 measures real bytes on disk: the folder receipt (summary.json,
+// checks.json, agent-decisions.md) against its line in receipts.jsonl, both
+// written by one generateReceipt with layout both over the engine's own check.
+const BOTH = 'name: x\nreceipts:\n  layout: both\n';
+
+async function receiptBytes(result) {
+  const root = await flowProject();
+  await put(root, '.nano/project.yml', BOTH);
+  const receipt = await generateReceipt(root, { check: result, usageInfo: { usage: null, usageReason: 'sem adapter', usageWarnings: [] } });
+  let folder = 0;
+  for (const name of await readdir(receipt.dir)) folder += (await stat(path.join(receipt.dir, name))).size;
+  const line = Buffer.byteLength((await readFile(path.join(root, '.nano', 'receipts', 'receipts.jsonl'), 'utf8')).trim());
+  return { folder, line };
+}
+
+test('CA-22: linha do receipts.jsonl ocupa ≤ 20% dos bytes reais do receipt em pasta (verde e com falha de 500 linhas)', async () => {
   const { runCheck } = await import('../src/core/checks.js');
-  const result = await runCheck(root, { skipProjectCommands: true });
-  const { receiptLine, renderDecisions: render } = await import('../src/core/receipt-format.js');
-  const summary = { schemaVersion: '1.1', receiptId: 'x', status: result.status, checks: result.checks.map(({ name, status, message }) => ({ name, status, message })) };
-  const folder = JSON.stringify(summary, null, 2).length + JSON.stringify(result, null, 2).length + render([]).length;
-  const line = receiptLine(summary, result).length;
-  assert.ok(line <= folder * 0.2, `linha ${line} vs pasta ${folder}`);
+  const green = await runCheck(process.cwd(), { skipProjectCommands: true });
+  const failing = structuredClone(green);
+  failing.status = 'failed';
+  const stdout = Array.from({ length: 500 }, (_, i) => `ok ${i} - teste numero ${i}`).join('\n');
+  failing.checks.push({ name: 'commands:check', status: 'failed', message: 'falharam: test', result: { ok: false, stdout, stderr: 'erro' } });
+  for (const [label, result] of [['verde', green], ['com falha', failing]]) {
+    const { folder, line } = await receiptBytes(result);
+    assert.ok(line <= folder * 0.2, `${label}: linha ${line} vs pasta ${folder} (${((100 * line) / folder).toFixed(1)}%)`);
+  }
+});
+
+test('CA-22: a linha guarda as últimas 20 linhas da falha; a pasta guarda 40; omittedLines conta sobre a saída original', async () => {
+  const root = await flowProject();
+  await put(root, '.nano/project.yml', BOTH);
+  const receipt = await generateReceipt(root, { check: check(many(500)) });
+  const folder = JSON.parse(await readFile(path.join(receipt.dir, 'checks.json'), 'utf8')).checks[0].result;
+  assert.equal(folder.stdout.split('\n').length, 40);
+  const line = JSON.parse((await readFile(path.join(root, '.nano', 'receipts', 'receipts.jsonl'), 'utf8')).trim());
+  const kept = line.failures[0].result;
+  assert.equal(kept.stdout.split('\n').length, 20);
+  assert.equal(kept.stdout.split('\n')[0], 'linha 481');
+  assert.deepEqual(kept.omittedLines, { stdout: 480 });
 });
 
 test('layout padrão jsonl: uma linha por receipt, sem pasta; dir e both continuam disponíveis', async () => {

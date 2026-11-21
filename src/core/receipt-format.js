@@ -4,6 +4,14 @@
 // JSONL line. No tabular/TOON format: compact JSON only (ADR 0010).
 
 export const TAIL_LINES = 40;
+// A failing command in the JSONL line keeps a shorter tail than the folder
+// receipt (RF-28 vs RF-27, CA-22: line <= 20% of the folder bytes). Measured on
+// the engine repo with a failing check of ~500 stdout lines: a 40-line tail put
+// the line at ~22% of the folder; 20 lines brings it to ~18%. Runners print
+// what matters to a failure (assertion, stack, summary) in their last lines, so
+// 20 still carries the diagnosis; layout dir/both keep the 40-line checks.json
+// and `detail: "full"` keeps the whole output there.
+export const LINE_TAIL_LINES = 20;
 export const LAYOUTS = ['jsonl', 'dir', 'both'];
 const STREAMS = ['stdout', 'stderr'];
 
@@ -14,24 +22,26 @@ export function tail(text, max = TAIL_LINES) {
   return { text: lines.slice(omitted).join('\n'), omitted };
 }
 
-function truncateStreams(value) {
+// Cutting an output that was already cut adds to the lines omitted before, so
+// `omittedLines` always counts against the original output.
+function truncateStreams(value, max) {
   const out = { ...value };
-  const omittedLines = {};
+  const omittedLines = { ...(value.omittedLines ?? {}) };
   for (const stream of STREAMS) {
     if (typeof value[stream] !== 'string') continue;
-    const cut = tail(value[stream]);
+    const cut = tail(value[stream], max);
     out[stream] = cut.text;
-    if (cut.omitted) omittedLines[stream] = cut.omitted;
+    if (cut.omitted) omittedLines[stream] = (omittedLines[stream] ?? 0) + cut.omitted;
   }
   return Object.keys(omittedLines).length ? { ...out, omittedLines } : out;
 }
 
 // Walks any payload (check result, receipt) and cuts every stdout/stderr.
-export function truncateOutputs(value) {
-  if (Array.isArray(value)) return value.map(truncateOutputs);
+export function truncateOutputs(value, max = TAIL_LINES) {
+  if (Array.isArray(value)) return value.map((item) => truncateOutputs(item, max));
   if (!value || typeof value !== 'object') return value;
-  const walked = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, truncateOutputs(item)]));
-  return STREAMS.some((stream) => typeof value[stream] === 'string') ? truncateStreams(walked) : walked;
+  const walked = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, truncateOutputs(item, max)]));
+  return STREAMS.some((stream) => typeof value[stream] === 'string') ? truncateStreams(walked, max) : walked;
 }
 
 export function normalizeDecisions(decisions) {
@@ -52,8 +62,9 @@ export function renderDecisions(decisions = []) {
   return `# Agent Decisions\n\n${blocks.join('\n')}\n`;
 }
 
-// One JSONL line: the summary plus the failing command outputs, cut.
+// One JSONL line: the summary plus the failing command outputs, cut to the
+// shorter line tail (LINE_TAIL_LINES).
 export function receiptLine(summary, check) {
-  const failures = (check?.checks ?? []).filter((item) => item.status === 'failed' && item.result).map((item) => ({ name: item.name, result: truncateOutputs(item.result) }));
+  const failures = (check?.checks ?? []).filter((item) => item.status === 'failed' && item.result).map((item) => ({ name: item.name, result: truncateOutputs(item.result, LINE_TAIL_LINES) }));
   return JSON.stringify({ ...summary, ...(failures.length ? { failures } : {}) });
 }
