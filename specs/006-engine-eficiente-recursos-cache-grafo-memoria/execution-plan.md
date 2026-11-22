@@ -11,11 +11,12 @@ Depois desta mudança, várias sessões e worktrees rodando o Nano Engine na mes
 - [x] (2026-11-21) Análise e medições de baseline na linha `nano-flow`.
 - [x] (2026-11-21) Spec 006 escrita na linha `nano-flow`.
 - [x] (2026-11-21) ADR 0008 do umbrella: spec trazida para a Community (ADR 0008 §7 item 2) e ajustada ao que já existe (ver "Removido ou trocado").
-- [ ] Work item + 5 issues (uma por frente).
+- [x] (2026-11-21) Work item + issues: substituídos por PRs empilhados, um por marco (#17, #18, #20, #22 da Community), e pela issue de fechamento `FECH-1` do dogfood. Ver "Decisões".
 - [x] (2026-11-21) **Marco 1 — recursos** (PR empilhado `feat/006-m1-capacidade-e-semaforo`). Ver "Marco 1 — entregue" abaixo.
-- [ ] **Marco 2 — formato** (fora desta rodada na Community; ver "Ordem de entrega") (barato, destrava stats e memória): `receipts.jsonl`, truncamento de stdout, `receipt migrate`, `decisions` no receipt, `verificationProof` lendo o layout configurado. CA-18, CA-22..CA-24, CA-30.
+- [x] (2026-11-21) **Marco 2 — formato** (entregue pela pilha da spec 005, Marco 4, PR #21, e completado no fechamento: linha JSONL com 20 linhas de falha, `receipt.layout` aceito, teste lado a lado `dir` × `jsonl`) (barato, destrava stats e memória): `receipts.jsonl`, truncamento de stdout, `receipt migrate`, `decisions` no receipt, `verificationProof` lendo o layout configurado. CA-18, CA-22..CA-24, CA-30.
 - [x] (2026-11-21) **Marco 3 — cache** (Community M2, `feat/006-m2-cache-e-contexto`; CA-11 depende do `usage` da spec 005): gate `context:cache-stable`, teste de determinismo do `emit`, taxa de cache no `stats` (após spec 005 Marco 3). CA-09..CA-11.
 - [x] (2026-11-21) **Marco 4 — grafo + testes afetados** (Community M3, `feat/006-m3-grafo-e-afetados`; ligação com `tier` depende da spec 005): extração de imports nos analyzers, `src/core/graph.js`, `check --affected`, `verificationProof` recusando execução só com afetados, ligação com `tier`. Antes: confirmar motivo do `--test-concurrency=1`. CA-12..CA-17, CA-29.
+- [x] (2026-11-21) **Fechamento** (branch `chore/fechamento-005-006`): lacunas de teste e contrato apontadas na conferência critério a critério (CA-11, CA-17, CA-21, CA-22, CA-26, CA-27, CA-28, CA-30, schema do receipt), CI com coverage e refatoração para o CA-15. Ver "Fechamento" abaixo.
 - [x] (2026-11-21) **Marco 5 — memória do repositório** (Community M4, `feat/006-m4-memoria`): `src/core/memory.js`, `memory build`, `index.md`, expiração. CA-19..CA-21.
 
 ## Emendas do blueprint (2026-11-21)
@@ -95,6 +96,34 @@ Quatro PRs empilhados, um por marco, sem a frente 5 (formato), que fica para dep
 - Toda entrada nasce `status: proposed`. Nada lê a memória para emitir regra; o texto emitido só aponta para o índice.
 - `decisions` no receipt (`{ what, why, files }`, renderizadas em `agent-decisions.md`) veio pela pilha da spec 005 (`receipt-format.js`), no mesmo formato; o `memory build` lê as pastas e as linhas de `receipts.jsonl`. O `decisions.js` que a 006 tinha saiu na integração.
 
+### Fechamento (2026-11-21)
+
+Conferência critério a critério contra a `main` 2aa8d56: 30 atendidos, 6 parciais (CA-11, CA-21, CA-22, CA-27, CA-30 e contratos), CA-15 não atingido. Todos os parciais foram fechados com teste; o CA-15 foi atacado com refatoração e ficou parcial.
+
+- **CA-22 real:** receipt verde 1.680 B (linha) / 12.057 B (pasta) = 13,9%; com falha e ~500 linhas de stdout, 2.408 / 13.501 = 17,8% (era 21,8%) depois de a linha JSONL guardar 20 linhas da falha.
+- **CA-27:** o CI passou a rodar `node tools/test-suite.mjs --coverage` (uma execução, limite 80%). Branch final: 671 testes, 670 ok, 1 skip; coverage 97,17% linhas, 86,99% branches, 91,91% funções.
+- **CA-30:** a spec dizia `receipt.layout`, o código lia `receipts.layout`; os dois valem agora (`receipts.layout` vence).
+
+#### CA-15 — refatoração e medição
+
+Medido por arquivo de `src/core`: tempo dos testes que `graph impact` devolve ÷ suíte serial completa (tempos por arquivo de teste, Windows 11, 8 núcleos; o tempo por arquivo varia até 2× entre execuções nesta máquina, por isso as faixas).
+
+| Momento | Suíte serial | Arquivos com corte ≥ 60% | Corte mediano |
+|---|---|---|---|
+| `main` 2aa8d56 | 279 s | 1 de 103 | 25% |
+| Fechamento | 229–313 s | 31–34 de 113 | 29–38% |
+
+O que mudou, sem pular teste alcançado (o grafo continua conservador):
+
+- `help` respondido antes do despachante (`src/cli/help.js`); `cli-help` roda no processo e saiu do fecho de todo arquivo do core (31 s → ~12 s).
+- CLI com módulos por subcomando (`src/cli/modules.js`, `import('...')` literal = aresta).
+- Literal que só nomeia arquivo de teste deixou de ser aresta (testes herdavam o alcance de outro teste citado em string).
+- `src/core/gates.js` separado de `checks.js`: teste de gate não alcança doctor/accept/trace (63 → 45 arquivos).
+- `generateReceipt` recebe o check: fecho do `receipt.js` 66 → 10.
+- 14 arquivos de teste de unidade deixaram de importar `mcp.js`/CLI só para uma checagem de paridade; a checagem foi para os testes de paridade e cada arquivo ganhou um teste direto (nenhuma asserção removida; 492 → 519 casos).
+
+**Por que não chegou a 60% na mediana.** 11 arquivos de teste passam pela superfície MCP ou pela CLI e alcançam o core inteiro, e os testes caros são de fluxo integrado (`start` → `check` → `accept` → `receipt`). Simulação com o grafo real: se o grafo seguisse o nome da tool até o handler, os testes MCP ainda alcançariam `flow.js` (80 de 113 arquivos) e a mediana ficaria em ~33%. A meta na mediana exige trocar testes de fluxo por testes de unidade — fica para spec própria.
+
 ## Removido ou trocado (já existe na Community)
 
 - **`full_suite_on_accept`** (RF-19 e CA-17 originais): trocada pelo gate de verificação existente. Em vez de policy nova, `verificationProof` passa a exigir `affected.mode` ausente ou `full`; com `require_verification_proof` ligado, receipt só de afetados não conclui a tarefa.
@@ -117,6 +146,9 @@ Quatro PRs empilhados, um por marco, sem a frente 5 (formato), que fica para dep
 - `nano_rank_candidates` roda `runCheck` em N worktrees; com comandos do projeto, é o maior gerador de comandos pesados simultâneos.
 
 ## Decisões
+
+- (Fechamento) Work item e issues por frente foram substituídos por um PR empilhado por marco e pela issue de fechamento `FECH-1` do dogfood: a rastreabilidade ficou nos PRs e no ExecPlan, sem board.
+- (Fechamento) CA-15 registrado como parcial com medição, sem rebaixar a meta: o grafo não pula teste alcançado, e reescrever a meta para caber no número seria trapaça de oráculo.
 
 - (M1) `avgSessionMb` padrão 250 MB (contrato). O blueprint P6 fala em 0,3–0,5 GB por sessão somando servidores MCP; com `agent_processes` declarado, o valor medido substitui o padrão.
 - (M1) Sem FIFO estrito na fila: polling com backoff limitado pelo timeout. Ordem justa exigiria tickets de espera; fica como evolução se o dogfood mostrar inanição.
@@ -147,4 +179,8 @@ Quatro PRs empilhados, um por marco, sem a frente 5 (formato), que fica para dep
 
 ## Resultado e retrospectiva
 
-(preencher ao concluir)
+(2026-11-21) Quatro marcos em PRs empilhados (#17, #18, #20, #22), mais o formato pela pilha da 005 (#21) e o fechamento; liberado na 1.6.0. 36 critérios atendidos, CA-15 parcial, CA-25 removido.
+
+- **O que funcionou:** o semáforo e a `capacity` pararam de ser hipótese no próprio desenvolvimento — duas sessões rodando suítes ao mesmo tempo levaram a suíte de ~100 s para mais de 18 min, exatamente o caso que a Frente 1 resolve. A conferência critério a critério antes de liberar achou 6 critérios só parcialmente cobertos que os PRs davam como prontos.
+- **O que não chegou:** o CA-15 na mediana. A meta foi escrita sem medir quanto da suíte é teste de fluxo integrado; o grafo está certo e conservador, e o limite está na forma dos testes. Próximo passo em spec própria: trocar testes de fluxo por testes de unidade onde o assunto é um módulo, e só então pensar em roteamento de tool no grafo.
+- **Achados laterais corrigidos:** `nanoctl graph` quebrado na `main`; rota `/receipt` do runtime aceitando check forjado no corpo.
