@@ -8,8 +8,12 @@ import { runCommand } from '../src/core/runner.js';
 import { renderCi } from '../src/core/ci.js';
 import { decomposeWorkItem } from '../src/core/work-items.js';
 import { providerCapabilities } from '../src/core/scm.js';
-import { callTool } from '../src/core/mcp.js';
-import { main } from '../src/cli/main.js';
+import { inspectProject } from '../src/core/inspect.js';
+import { listFiles, readText, writeText } from '../src/core/fs.js';
+import { resolveProjectPathSafe } from '../src/core/path-sandbox.js';
+import { listCommands } from '../src/core/commands.js';
+import { detectProject } from '../src/core/detect.js';
+import { renderHelp } from '../src/core/capabilities.js';
 
 const CATALOG = `commands:
   echo:
@@ -110,29 +114,28 @@ test('providerCapabilities distingue local de remoto', () => {
   assert.equal(providerCapabilities('github').pipelines, true);
 });
 
-test('callTool inspect_project e list_files funcionam', async () => {
+// Core behind the routing tests moved to mcp.test.js (callTool) and
+// parity.test.js (main).
+
+test('inspectProject e listFiles enxergam o projeto', async () => {
   const dir = await projectWith(CATALOG);
-  const project = await callTool(dir, 'nano.inspect_project');
-  assert.equal(project.hasNano, true);
-  const files = await callTool(dir, 'nano.list_files', {});
-  assert.ok(files.files.length >= 1);
+  assert.equal((await inspectProject(dir)).hasNano, true);
+  assert.ok((await listFiles(dir)).length >= 1);
 });
 
-test('callTool write_file e read_file fazem roundtrip', async () => {
+test('escrita e leitura confinadas à raiz fazem roundtrip', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'nano-io-'));
-  const file = path.join(dir, 'nota.txt');
-  await callTool(dir, 'nano.write_file', { path: file, content: 'conteúdo' });
-  const read = await callTool(dir, 'nano.read_file', { path: file });
-  assert.equal(read.content, 'conteúdo');
+  await writeText(await resolveProjectPathSafe(dir, 'nota.txt'), 'conteúdo');
+  assert.equal(await readText(await resolveProjectPathSafe(dir, 'nota.txt')), 'conteúdo');
 });
 
-test('main cobre help, detect, doctor e commands list', async () => {
-  await main([]);
-  await main(['detect']);
-  await main(['doctor']);
-  await main(['commands', 'list']);
+test('help global lista comandos, transporte e códigos de saída', () => {
+  const help = renderHelp();
+  for (const text of ['Commands:', 'mcp', 'runtime start', 'Exit codes']) assert.ok(help.includes(text), text);
 });
 
-test('main lança erro para comando desconhecido', async () => {
-  await assert.rejects(() => main(['xablau']), /Unknown command/);
+test('detect e commands list leem o próprio repositório', async () => {
+  const project = await detectProject(process.cwd());
+  assert.equal(project.hasNano, true);
+  assert.ok((await listCommands(process.cwd())).check, 'catálogo sem check');
 });

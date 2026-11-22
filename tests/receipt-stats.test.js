@@ -4,7 +4,6 @@ import { mkdtemp, mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { receiptStats, percentile, renderStats } from '../src/core/receipt-stats.js';
-import { callTool } from '../src/core/mcp.js';
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-stats-'));
 
@@ -94,11 +93,12 @@ test('CA-13: stats sobre 1.000 receipts sintéticos em < 2 s', async () => {
   assert.ok(elapsed < 2000, `${elapsed.toFixed(0)} ms`);
 });
 
-test('MCP: nano_generate_receipt { stats: true } devolve a agregação sem gerar receipt', async () => {
+test('stats (core) só lê: não gera receipt nem altera os existentes (MCP em parity-flow.test.js)', async () => {
   const root = await dir();
   await receipt(root, 'r1', { ...ok, issue: 'I-1', usage: usage(1000) });
-  const stats = await callTool(root, 'nano_generate_receipt', { stats: true });
-  assert.equal(stats.status, 'passed');
-  assert.equal((await readdir(path.join(root, '.nano', 'receipts'))).length, 1);
-  assert.ok(await readFile(path.join(root, '.nano', 'receipts', 'r1', 'summary.json'), 'utf8'));
+  const before = await readFile(path.join(root, '.nano', 'receipts', 'r1', 'summary.json'), 'utf8');
+  const stats = await receiptStats(root);
+  assert.equal(stats.accepted, 1);
+  assert.deepEqual(await readdir(path.join(root, '.nano', 'receipts')), ['r1']);
+  assert.equal(await readFile(path.join(root, '.nano', 'receipts', 'r1', 'summary.json'), 'utf8'), before);
 });

@@ -9,7 +9,6 @@ import { recommend, providerSessions, supervisedCap, localModelAdvice, slotTotal
 import { runStats, percentile, recordRun, readRuns } from '../src/core/runs.js';
 import { renderCapacity, inspectForCli } from '../src/core/inspect.js';
 import { instantCpuBusy, busyBetween } from '../src/core/cpu-reading.js';
-import { callTool } from '../src/core/mcp-tools.js';
 
 delete process.env.NANO_SLOT_HELD;
 
@@ -166,13 +165,8 @@ test('slotTotal devolve a memória dos ocupantes antes de dividir', () => {
   assert.equal(slotTotal({ ...base, freeMb: 9000, busyPct: 50, busyWeight: 1 }), 2);
 });
 
-test('inspect --resources: paridade CLI (bloco humano / --json) e MCP (resources: true)', async () => {
+test('inspect --resources: CLI com bloco humano e --json (metade MCP em mcp.test.js)', async () => {
   const dir = await project();
-  const mcp = await callTool(dir, 'nano_inspect_project', { resources: true });
-  assert.ok(mcp.resources.recommend.maxSessions.value >= 1);
-  assert.equal(typeof mcp.resources.cpu.busyPct, 'number');
-  const plain = await callTool(dir, 'nano_inspect_project', {});
-  assert.equal(plain.resources, undefined);
   assert.match(await inspectForCli(dir, { resources: true }), /^Capacidade/);
   assert.ok((await inspectForCli(dir, { resources: true, json: true })).resources);
 });

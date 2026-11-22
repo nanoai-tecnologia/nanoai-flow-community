@@ -6,7 +6,6 @@ import { tail, truncateOutputs, renderDecisions } from '../src/core/receipt-form
 import { generateReceipt } from '../src/core/receipt.js';
 import { migrateReceipts, readReceipts, latestReceipt } from '../src/core/receipt-store.js';
 import { verificationProof } from '../src/core/verification.js';
-import { callTool } from '../src/core/mcp.js';
 import { flowProject, put } from './flow-fixture.js';
 
 const many = (n) => Array.from({ length: n }, (_, i) => `linha ${i + 1}`).join('\n');
@@ -88,7 +87,7 @@ test('CA-18: decisions renderizadas em agent-decisions.md; sem decisions o arqui
   const root = await flowProject();
   await put(root, '.nano/project.yml', 'name: x\nreceipts:\n  layout: dir\n');
   const decisions = [{ what: 'Usar JSONL', why: 'append barato', files: ['src/core/receipt.js'] }];
-  const withDecisions = await callTool(root, 'nano_generate_receipt', { skipProjectCommands: true, decisions });
+  const withDecisions = await generateReceipt(root, { skipProjectCommands: true, decisions });
   const text = await readFile(path.join(withDecisions.dir, 'agent-decisions.md'), 'utf8');
   assert.match(text, /Usar JSONL/);
   assert.match(text, /append barato/);
