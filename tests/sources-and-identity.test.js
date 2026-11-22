@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { runCheck, createBaseline } from '../src/core/checks.js';
+import { runGates, createBaseline } from '../src/core/gates.js';
 import { readBaseline, applyBaseline, writeBaseline } from '../src/core/baseline.js';
 import { secretScan } from '../src/core/scan.js';
 import { functionName } from '../src/core/analyzers/shared.js';
@@ -51,7 +51,7 @@ test('gitignore: arquivo gerado e ignorado pelo git nao entra na analise do chec
   await writeFile(path.join(root, 'cache/compiled.php'), `<?php\n${longFunction('gerada')}`);
   await writeFile(path.join(root, 'fonte.php'), `<?php\n${longFunction('minha')}`);
 
-  const names = failedNames(await runCheck(root, { skipProjectCommands: true }));
+  const names = failedNames(await runGates(root, { skipProjectCommands: true }));
 
   assert.ok(names.some((name) => name.includes('fonte.php')), 'fonte deveria ser analisada');
   assert.ok(!names.some((name) => name.includes('compiled.php')), 'arquivo ignorado pelo git nao deveria ser analisado');
@@ -75,7 +75,7 @@ test('submodulo: caminho dentro dele nao derruba o filtro do gitignore do resto'
   await writeFile(path.join(root, 'cache/compiled.php'), `<?php\n${longFunction('gerada')}`);
   await writeFile(path.join(root, 'fonte.php'), `<?php\n${longFunction('minha')}`);
 
-  const names = failedNames(await runCheck(root, { skipProjectCommands: true }));
+  const names = failedNames(await runGates(root, { skipProjectCommands: true }));
 
   assert.ok(names.some((name) => name.includes('fonte.php')), 'fonte deveria ser analisada');
   assert.ok(!names.some((name) => name.includes('compiled.php')), 'o gitignore deveria continuar valendo com submodulo na arvore');
@@ -90,7 +90,7 @@ test('exclude na policy cobre artefato de build VERSIONADO, que o gitignore nao 
   await writeFile(path.join(root, 'src.js'), longFunction('minha'));
   await writeFile(path.join(root, '.nano/policies/quality.yml'), 'exclude:\n  - "public/**"\nrules:\n  max_function_lines:\n    enabled: true\n    value: 20\n');
 
-  const names = failedNames(await runCheck(root, { skipProjectCommands: true }));
+  const names = failedNames(await runGates(root, { skipProjectCommands: true }));
 
   assert.ok(names.some((name) => name.includes('src.js')), 'fonte deveria ser analisada');
   assert.ok(!names.some((name) => name.includes('app.js')), 'artefato de build excluido nao deveria ser analisado');
@@ -125,7 +125,7 @@ test('IDENTIDADE ESTAVEL: inserir linhas acima da funcao nao ressuscita violacao
 
   // What actually happened in use: a new guard above the function.
   await writeFile(path.join(root, 'app.js'), `const guarda = 1;\nconst outra = 2;\n${longFunction('grande')}`);
-  const check = await runCheck(root, { skipProjectCommands: true });
+  const check = await runGates(root, { skipProjectCommands: true });
 
   assert.deepEqual(staticFailures(check), [], 'violacao aceita voltou a reprovar so por mudar de linha');
 });
@@ -159,7 +159,7 @@ test('funcao anonima cai na linha, que e a unica identidade que ela tem', async 
   const body = Array.from({ length: 30 }, (_, i) => `    var x${i} = ${i};`).join('\n');
   await writeFile(path.join(root, 'anon.cs'), `var t = fila\n  .Then(() => {\n${body}\n  });\n`);
 
-  const names = staticFailures(await runCheck(root, { skipProjectCommands: true }));
+  const names = staticFailures(await runGates(root, { skipProjectCommands: true }));
 
   assert.ok(names.some((name) => /^function:anon\.cs:\d+$/.test(name)), `esperava chave por linha, veio: ${names.join(', ')}`);
 });

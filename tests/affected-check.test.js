@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runCheck } from '../src/core/checks.js';
+import { runCheck, receiptCheck } from '../src/core/checks.js';
 import { generateReceipt } from '../src/core/receipt.js';
+
+// The receipt records a check it is handed; run it the way the flow does.
+const receiptOf = async (dir, options) => generateReceipt(dir, { ...options, check: await receiptCheck(dir, options) });
 import { verificationProof } from '../src/core/verification.js';
 import { start } from '../src/core/start.js';
 import { codeTestMap, graphQuery } from '../src/core/graph-query.js';
@@ -56,13 +59,13 @@ test('CA-17: receipt só com --affected não é prova de verificação; o comple
   await writeFile(path.join(dir, 'src/b.js'), 'export const b = () => 2;\n');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'muda b');
-  const affected = await generateReceipt(dir, { affected: true, base: 'HEAD~1' });
+  const affected = await receiptOf(dir, { affected: true, base: 'HEAD~1' });
   assert.equal(affected.summary.affected.mode, 'affected');
   const refused = await verificationProof(dir);
   assert.equal(refused.proven, false);
   assert.match(refused.reason, /só rodou testes afetados; rode o check completo/);
   await new Promise((resolve) => setTimeout(resolve, 5));
-  const full = await generateReceipt(dir, {});
+  const full = await receiptOf(dir, {});
   assert.equal(full.summary.affected, undefined);
   assert.equal((await verificationProof(dir)).proven, true);
 });
@@ -72,7 +75,7 @@ test('CA-17: receipt com affected.mode full (fallback) também é prova', async 
   await writeFile(path.join(dir, 'package.json'), '{}\n');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'pkg');
-  const receipt = await generateReceipt(dir, { affected: true, base: 'HEAD~1' });
+  const receipt = await receiptOf(dir, { affected: true, base: 'HEAD~1' });
   assert.equal(receipt.summary.affected.mode, 'full');
   assert.equal((await verificationProof(dir)).proven, true);
 });

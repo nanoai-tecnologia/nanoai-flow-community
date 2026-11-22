@@ -2,7 +2,6 @@ import path from 'node:path';
 import { ensureDir, writeText } from './fs.js';
 import { truncateOutputs, normalizeDecisions, renderDecisions, receiptLine } from './receipt-format.js';
 import { receiptLayout, appendReceiptLine } from './receipt-store.js';
-import { runCheck } from './checks.js';
 import { headSha } from './git.js';
 import { collectUsage, consumeUsageFile } from './usage.js';
 
@@ -89,8 +88,13 @@ async function persistReceipt(root, summary, check, layout) {
   return dir;
 }
 
+// The receipt records a check it is handed (`options.check`); it never runs
+// one. The caller runs `check` first (flow.receiptFlow, runtime /receipt via
+// checks.receiptCheck), which keeps this module off the check's import closure
+// (spec 006, CA-15) and makes "no check, no receipt" explicit.
 export async function generateReceipt(root, options = {}) {
-  const raw = options.check ?? await runCheck(root, { ...options, writeCapabilityReports: true });
+  if (!options.check) throw new Error('generateReceipt precisa de options.check: rode o check antes (checks.receiptCheck).');
+  const raw = options.check;
   const check = portable(options.detail === 'full' ? raw : truncateOutputs(raw), root);
   const receiptId = stamp();
   const layout = await receiptLayout(root);

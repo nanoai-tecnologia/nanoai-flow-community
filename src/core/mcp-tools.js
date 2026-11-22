@@ -23,7 +23,7 @@ import { resolveProjectPathSafe } from './path-sandbox.js';
 import { initProject } from './init.js';
 import { scaffoldRepo } from './scaffold.js';
 import { installHooks } from './hooks.js';
-import { createBaseline } from './checks.js';
+import { createBaseline } from './gates.js';
 import { renderCi } from './ci.js';
 import { observability } from './observability.js';
 import { integrations } from './integrations.js';

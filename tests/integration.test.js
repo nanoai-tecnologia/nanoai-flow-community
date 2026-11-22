@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { runCheck } from '../src/core/checks.js';
+import { runGates } from '../src/core/gates.js';
 import { writeBaseline, violationSignatures } from '../src/core/baseline.js';
 import { scaffoldRepo } from '../src/core/scaffold.js';
 
@@ -21,13 +21,13 @@ test('baseline recalcula summary: violação aceita não derruba static:function
   await projectWithProject(root);
   await writeFile(path.join(root, 'legacy.js'), bigFn('grande'));
 
-  const before = await runCheck(root, { skipProjectCommands: true });
+  const before = await runGates(root, { skipProjectCommands: true });
   assert.equal(before.status, 'failed');
   const summaryBefore = before.checks.find((c) => c.name === 'static:function-lines');
   assert.equal(summaryBefore.status, 'failed');
 
   await writeBaseline(root, violationSignatures(before.checks));
-  const after = await runCheck(root, { skipProjectCommands: true });
+  const after = await runGates(root, { skipProjectCommands: true });
   assert.equal(after.status, 'passed');
   const summaryAfter = after.checks.find((c) => c.name === 'static:function-lines');
   assert.equal(summaryAfter.status, 'passed');
@@ -37,19 +37,19 @@ test('baseline não mascara violação nova', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'nano-int-'));
   await projectWithProject(root);
   await writeFile(path.join(root, 'legacy.js'), bigFn('grande'));
-  const before = await runCheck(root, { skipProjectCommands: true });
+  const before = await runGates(root, { skipProjectCommands: true });
   await writeBaseline(root, violationSignatures(before.checks));
   await writeFile(path.join(root, 'novo.js'), bigFn('novaGrande'));
-  const after = await runCheck(root, { skipProjectCommands: true });
+  const after = await runGates(root, { skipProjectCommands: true });
   assert.equal(after.status, 'failed');
 });
 
-test('runCheck com --role reprova arquivo fora do escopo', async () => {
+test('runGates com --role reprova arquivo fora do escopo', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'nano-int-'));
   await projectWithProject(root);
   await mkdir(path.join(root, '.nano/agents'), { recursive: true });
   await writeFile(path.join(root, '.nano/agents/dev-backend.yml'), 'role: dev-backend\nallowed_paths:\n  - apps/api/**\nforbidden_paths:\n  - apps/web/**\n');
-  const result = await runCheck(root, { skipProjectCommands: true, role: 'dev-backend' });
+  const result = await runGates(root, { skipProjectCommands: true, role: 'dev-backend' });
   const scope = result.checks.find((c) => c.name === 'agents:scope:dev-backend');
   assert.ok(scope);
 });

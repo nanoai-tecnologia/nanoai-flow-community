@@ -4,6 +4,10 @@ import { readFile, readdir, mkdir, writeFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { tail, truncateOutputs, renderDecisions } from '../src/core/receipt-format.js';
 import { generateReceipt } from '../src/core/receipt.js';
+import { receiptCheck } from '../src/core/checks.js';
+
+// The receipt records a check it is handed; run it the way the flow does.
+const receiptOf = async (dir, options) => generateReceipt(dir, { ...options, check: await receiptCheck(dir, options) });
 import { migrateReceipts, readReceipts, latestReceipt } from '../src/core/receipt-store.js';
 import { verificationProof } from '../src/core/verification.js';
 import { flowProject, put } from './flow-fixture.js';
@@ -87,7 +91,7 @@ test('CA-18: decisions renderizadas em agent-decisions.md; sem decisions o arqui
   const root = await flowProject();
   await put(root, '.nano/project.yml', 'name: x\nreceipts:\n  layout: dir\n');
   const decisions = [{ what: 'Usar JSONL', why: 'append barato', files: ['src/core/receipt.js'] }];
-  const withDecisions = await generateReceipt(root, { skipProjectCommands: true, decisions });
+  const withDecisions = await receiptOf(root, { skipProjectCommands: true, decisions });
   const text = await readFile(path.join(withDecisions.dir, 'agent-decisions.md'), 'utf8');
   assert.match(text, /Usar JSONL/);
   assert.match(text, /append barato/);

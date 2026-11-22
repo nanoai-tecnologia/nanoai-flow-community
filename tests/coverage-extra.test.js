@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { readConfig } from '../src/core/config.js';
-import { runCheck } from '../src/core/checks.js';
+import { runGates } from '../src/core/gates.js';
 import { createWorkItem } from '../src/core/work-items.js';
 import { createChangeRequest, providerCapabilities } from '../src/core/scm.js';
 
@@ -31,7 +31,7 @@ test('catalogGate roda audit e e2e do catálogo quando existem', async () => {
   const root = await dir();
   await withProject(root);
   await writeFile(path.join(root, '.nano', 'commands.yml'), 'commands:\n  audit:\n    command: node -e "process.exit(0)"\n    safe: true\n  e2e:\n    command: node -e "process.exit(1)"\n    safe: true\n');
-  const result = await runCheck(root, {});
+  const result = await runGates(root, {});
   const audit = result.checks.find((c) => c.name === 'security:dependencies');
   const e2e = result.checks.find((c) => c.name === 'quality:e2e-smoke');
   assert.equal(audit.status, 'passed');
@@ -44,7 +44,7 @@ test('coverageGate falha se policy pede coverage sem comando', async () => {
   await mkdir(path.join(root, '.nano', 'policies'), { recursive: true });
   await writeFile(path.join(root, '.nano', 'policies', 'quality.yml'), 'rules:\n  min_coverage:\n    enabled: true\n    minimum: 80\n');
   await writeFile(path.join(root, '.nano', 'commands.yml'), 'commands:\n  check:\n    command: node -e "0"\n    safe: true\n');
-  const result = await runCheck(root, {});
+  const result = await runGates(root, {});
   const cov = result.checks.find((c) => c.name === 'quality:coverage');
   assert.equal(cov.status, 'failed');
   assert.match(cov.message, /não tem comando/);

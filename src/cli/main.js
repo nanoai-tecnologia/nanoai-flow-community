@@ -101,7 +101,7 @@ async function runGovernance(root, cmd, sub, rest, args) {
   if (cmd === 'memory' && sub === 'build') return print(await call('memory', 'memoryBuild', root));
   if (cmd === 'scaffold') return print(await call('scaffold', 'scaffoldRepo', root));
   if (cmd === 'hooks' && sub === 'install') return print(await call('hooks', 'installHooks', root));
-  if (cmd === 'baseline' && sub === 'create') return print(await call('checks', 'createBaseline', root));
+  if (cmd === 'baseline' && sub === 'create') return print(await call('gates', 'createBaseline', root));
   if (cmd === 'scope' && sub === 'check') return printWithExit(await call('scope', 'checkScope', root, rest[0], args.base), (result) => result.status === 'passed');
   if (cmd === 'scope' && sub === 'roles') return print(await call('scope', 'listRoles', root));
   if (cmd === 'milestone' && sub === 'create') return print(await call('artifacts', 'createMilestone', root, rest.join(' ')));

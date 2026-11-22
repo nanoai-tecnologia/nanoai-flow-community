@@ -6,6 +6,10 @@ import path from 'node:path';
 import { trace } from '../src/core/trace.js';
 import { accept } from '../src/core/accept.js';
 import { generateReceipt } from '../src/core/receipt.js';
+import { receiptCheck } from '../src/core/checks.js';
+
+// The receipt records a check it is handed; run it the way the flow does.
+const receiptOf = async (dir, options) => generateReceipt(dir, { ...options, check: await receiptCheck(dir, options) });
 import { resolveProjectPath } from '../src/core/path-sandbox.js';
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-trace-accept-'));
@@ -117,7 +121,7 @@ test('receipt não persiste caminho absoluto e inclui capabilities', async () =>
   input.requirements = [];
   input.milestones = [];
   await prepare(root, input);
-  const receipt = await generateReceipt(root, { skipProjectCommands: true });
+  const receipt = await receiptOf(root, { skipProjectCommands: true });
   const lineText = await readFile(path.join(root, '.nano', 'receipts', 'receipts.jsonl'), 'utf8');
   assert.ok(!lineText.includes(path.resolve(root)) && !JSON.stringify(receipt).includes(path.resolve(root)));
   const summary = JSON.parse(lineText.trim().split(/\r?\n/).at(-1));

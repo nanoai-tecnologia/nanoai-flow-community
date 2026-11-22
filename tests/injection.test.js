@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { injectionScan } from '../src/core/scan.js';
 import { DEFAULT_RULES } from '../src/core/emitters.js';
-import { runCheck } from '../src/core/checks.js';
+import { runGates } from '../src/core/gates.js';
 import { initProject } from '../src/core/init.js';
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-inj-'));
@@ -59,11 +59,11 @@ test('injectionScan examina work items consumidos por agentes', async () => {
   assert.ok(result.findings.some((finding) => finding.file.includes('WI-1.md')));
 });
 
-test('runCheck inclui gate security:prompt-injection', async () => {
+test('runGates inclui gate security:prompt-injection', async () => {
   const root = await dir();
   await initProject(root, {});
   await writeFile(path.join(root, 'evil.md'), `${P.evil}\n`);
-  const result = await runCheck(root, { skipProjectCommands: true });
+  const result = await runGates(root, { skipProjectCommands: true });
   const gate = result.checks.find((check) => check.name === 'security:prompt-injection');
   assert.ok(gate, 'gate ausente');
   assert.equal(gate.status, 'failed');
