@@ -6,6 +6,14 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Added
+- **Gate de workflows (`npm run workflow-gate`, também no CI).** Lint sem dependência dos arquivos de `.github/workflows`: `: ` dentro de valor sem aspas, tab na indentação e ausência de `on:`/`jobs:`. O GitHub descarta um workflow inválido sem rodar nada nem falhar check — foi assim que o `release.yml` do #25 perdeu o `workflow_dispatch`.
+
+### Changed
+- **Check ~45% mais barato.** De 11 para 6 chamadas ao git por check: os gates de tamanho e os três scans compartilham uma listagem de arquivos, o diff da tarefa sai de um `git diff --raw --numstat` só e fica no memo do check (tier do `accept` e `oracle:tamper` leem o mesmo).
+- **`watch(root, onEvent, { check })` e `rankCandidates(root, options, oracle)` recebem o check por injeção** (a CLI e o `flow.js` passam `runCheck`; sem ele é erro). `assess` usa só os gates, que é o que ele lê.
+- **CA-15 da spec 006 atendido:** com mudança em 1 arquivo de `src/core`, `check --affected` corta o tempo do gate de testes em 63–64% na mediana (era 33%), sem pular teste alcançado.
+
 ### Fixed
 - **Release sem depender do GitHub CLI.** O `release.yml` criava a GitHub Release com `gh release create`, que não existe em todos os runners self-hosted (a v1.6.0 parou nesse passo, sem publicar nada). Agora `tools/github-release.mjs` usa a API REST via Node: confere a tag, reaproveita a release numa re-execução e substitui asset de mesmo nome. `workflow_dispatch` com `tag` libera uma tag que já existe.
 

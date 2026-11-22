@@ -4,10 +4,10 @@ import { readFile, readdir, mkdir, writeFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { tail, truncateOutputs, renderDecisions } from '../src/core/receipt-format.js';
 import { generateReceipt } from '../src/core/receipt.js';
-import { receiptCheck } from '../src/core/checks.js';
 
-// The receipt records a check it is handed; run it the way the flow does.
-const receiptOf = async (dir, options) => generateReceipt(dir, { ...options, check: await receiptCheck(dir, options) });
+// generateReceipt records the check it is handed, so these tests hand it one:
+// running the real check would tie the receipt format to every gate.
+const GREEN = { status: 'passed', projectCommandsRun: false, capabilities: {}, checks: [] };
 import { migrateReceipts, readReceipts, latestReceipt } from '../src/core/receipt-store.js';
 import { verificationProof } from '../src/core/verification.js';
 import { flowProject, put } from './flow-fixture.js';
@@ -35,7 +35,9 @@ test('CA-23: receipt com detail full guarda a saída inteira', async () => {
 
 // CA-22 measures real bytes on disk: the folder receipt (summary.json,
 // checks.json, agent-decisions.md) against its line in receipts.jsonl, both
-// written by one generateReceipt with layout both over the engine's own check.
+// written by one generateReceipt with layout both over the engine's own check
+// (tests/fixtures/engine-check.json: runCheck of this repo, captured with
+// --skip-project-commands, so the payload has a real check's shape and size).
 const BOTH = 'name: x\nreceipts:\n  layout: both\n';
 
 async function receiptBytes(result) {
@@ -49,8 +51,7 @@ async function receiptBytes(result) {
 }
 
 test('CA-22: linha do receipts.jsonl ocupa ≤ 20% dos bytes reais do receipt em pasta (verde e com falha de 500 linhas)', async () => {
-  const { runCheck } = await import('../src/core/checks.js');
-  const green = await runCheck(process.cwd(), { skipProjectCommands: true });
+  const green = JSON.parse(await readFile(path.join('tests', 'fixtures', 'engine-check.json'), 'utf8'));
   const failing = structuredClone(green);
   failing.status = 'failed';
   const stdout = Array.from({ length: 500 }, (_, i) => `ok ${i} - teste numero ${i}`).join('\n');
@@ -91,7 +92,7 @@ test('CA-18: decisions renderizadas em agent-decisions.md; sem decisions o arqui
   const root = await flowProject();
   await put(root, '.nano/project.yml', 'name: x\nreceipts:\n  layout: dir\n');
   const decisions = [{ what: 'Usar JSONL', why: 'append barato', files: ['src/core/receipt.js'] }];
-  const withDecisions = await receiptOf(root, { skipProjectCommands: true, decisions });
+  const withDecisions = await generateReceipt(root, { decisions, check: GREEN });
   const text = await readFile(path.join(withDecisions.dir, 'agent-decisions.md'), 'utf8');
   assert.match(text, /Usar JSONL/);
   assert.match(text, /append barato/);

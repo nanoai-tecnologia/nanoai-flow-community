@@ -1,0 +1,444 @@
+{
+  "schemaVersion": "1.0",
+  "status": "passed",
+  "exitCode": 0,
+  "projectCommandsRun": false,
+  "capabilities": {
+    "doctor": {
+      "score": 81,
+      "level": 2,
+      "levelName": "Reproduzível",
+      "passed": 22,
+      "total": 27,
+      "missing": [
+        {
+          "level": 3,
+          "stage": "válido",
+          "item": "contrato de ExecPlan"
+        },
+        {
+          "level": 3,
+          "stage": "válido",
+          "item": "contrato umbrella"
+        },
+        {
+          "level": 3,
+          "stage": "presente",
+          "item": "ADRs"
+        },
+        {
+          "level": 4,
+          "stage": "válido",
+          "item": "Agent Skills portátil"
+        },
+        {
+          "level": 4,
+          "stage": "comprovado",
+          "item": "pre-commit hook"
+        }
+      ],
+      "checks": [
+        {
+          "level": 1,
+          "name": "change request template",
+          "stage": "válido",
+          "ok": true
+        },
+        {
+          "level": 1,
+          "name": "DoD do squad",
+          "stage": "válido",
+          "ok": true
+        },
+        {
+          "level": 1,
+          "name": "convenção de branch",
+          "stage": "válido",
+          "ok": true
+        },
+        {
+          "level": 2,
+          "name": "Makefile",
+          "stage": "válido",
+          "ok": true
+        },
+        {
+          "level": 2,
+          "name": ".env.example",
+          "stage": "válido",
+          "ok": true
+        },
+        {
+          "level": 2,
+          "name": "catálogo com check",
+          "stage": "executável",
+          "ok": true
+        },
+        {
+          "level": 2,
+          "name": "CI configurado",
+          "stage": "executável",
+          "ok": true
+        },
+        {
+          "level": 3,
+          "name": "SDD template",
+          "stage": "válido",
+          "ok": true
+        },
+        {
+          "level": 3,
+          "name": "contrato de ExecPlan",
+          "stage": "válido",
+          "ok": false
+        },
+        {
+          "level": 3,
+          "name": "contrato umbrella",
+          "stage": "válido",
+          "ok": false
+        },
+        {
+          "level": 3,
+          "name": "ADRs",
+          "stage": "presente",
+          "ok": false
+        },
+        {
+          "level": 3,
+          "name": "CODEOWNERS",
+          "stage": "válido",
+          "ok": true
+        },
+        {
+          "level": 3,
+          "name": "merge produção humano",
+          "stage": "válido",
+          "ok": true
+        },
+        {
+          "level": 3,
+          "name": "spec-link obrigatório",
+          "stage": "válido",
+          "ok": true
+        },
+        {
+          "level": 4,
+          "name": "agents com escopo",
+          "stage": "válido",
+          "ok": true
+        },
+        {
+          "level": 4,
+          "name": "skills/model versionado",
+          "stage": "presente",
+          "ok": true
+        },
+        {
+          "level": 4,
+          "name": "Agent Skills portátil",
+          "stage": "válido",
+          "ok": false
+        },
+        {
+          "level": 4,
+          "name": "gates de host portáteis",
+          "stage": "válido",
+          "ok": true
+        },
+        {
+          "level": 4,
+          "name": "secret scan",
+          "stage": "executável",
+          "ok": true
+        },
+        {
+          "level": 4,
+          "name": "prompt injection scan",
+          "stage": "executável",
+          "ok": true
+        },
+        {
+          "level": 4,
+          "name": "pre-commit hook",
+          "stage": "comprovado",
+          "ok": false
+        },
+        {
+          "level": 5,
+          "name": "contratos válidos",
+          "stage": "comprovado",
+          "ok": true
+        },
+        {
+          "level": 5,
+          "name": "E2E smoke",
+          "stage": "executável",
+          "ok": true
+        },
+        {
+          "level": 5,
+          "name": "dependency audit",
+          "stage": "executável",
+          "ok": true
+        },
+        {
+          "level": 5,
+          "name": "coverage gate",
+          "stage": "executável",
+          "ok": true
+        },
+        {
+          "level": 5,
+          "name": "neutralidade verificada",
+          "stage": "comprovado",
+          "ok": true
+        },
+        {
+          "level": 5,
+          "name": "observabilidade declarada",
+          "stage": "comprovado",
+          "ok": true
+        }
+      ],
+      "advisories": []
+    },
+    "oracle": {
+      "score": 100,
+      "passed": 5,
+      "total": 5,
+      "items": [
+        {
+          "name": "comando check",
+          "ok": true
+        },
+        {
+          "name": "comando de testes/coverage",
+          "ok": true
+        },
+        {
+          "name": "coverage gate (min_coverage)",
+          "ok": true
+        },
+        {
+          "name": "e2e smoke",
+          "ok": true
+        },
+        {
+          "name": "dependency audit",
+          "ok": true
+        }
+      ],
+      "missing": []
+    },
+    "trace": {
+      "schemaVersion": "1.0",
+      "capability": "trace",
+      "configured": false,
+      "status": "skipped",
+      "summary": {
+        "reason": "trace-input-not-found"
+      },
+      "gaps": []
+    },
+    "accept": {
+      "schemaVersion": "1.0",
+      "capability": "accept",
+      "configured": false,
+      "status": "skipped",
+      "summary": {
+        "reason": "trace-input-not-found"
+      },
+      "gaps": [],
+      "evidence": []
+    },
+    "observability": {
+      "schemaVersion": "1.0",
+      "capability": "observability",
+      "configured": true,
+      "applicable": true,
+      "status": "passed",
+      "contract": {
+        "schema_version": 1,
+        "required": true,
+        "owner": "nano-flow-maintainers",
+        "signals": [
+          "health",
+          "logs"
+        ],
+        "verification": {
+          "command_ref": "observability"
+        },
+        "runbooks": [
+          ".nano/runbooks/observability.md"
+        ]
+      },
+      "findings": [],
+      "evidence": null
+    }
+  },
+  "checks": [
+    {
+      "name": "capability:doctor",
+      "status": "warning",
+      "score": 81,
+      "level": 2,
+      "missing": [
+        {
+          "level": 3,
+          "stage": "válido",
+          "item": "contrato de ExecPlan"
+        },
+        {
+          "level": 3,
+          "stage": "válido",
+          "item": "contrato umbrella"
+        },
+        {
+          "level": 3,
+          "stage": "presente",
+          "item": "ADRs"
+        },
+        {
+          "level": 4,
+          "stage": "válido",
+          "item": "Agent Skills portátil"
+        },
+        {
+          "level": 4,
+          "stage": "comprovado",
+          "item": "pre-commit hook"
+        }
+      ]
+    },
+    {
+      "name": "capability:oracle",
+      "status": "passed",
+      "score": 100,
+      "missing": []
+    },
+    {
+      "name": "capability:trace",
+      "status": "skipped",
+      "summary": {
+        "reason": "trace-input-not-found"
+      },
+      "gaps": []
+    },
+    {
+      "name": "capability:accept",
+      "status": "skipped",
+      "summary": {
+        "reason": "trace-input-not-found"
+      },
+      "gaps": []
+    },
+    {
+      "name": "capability:observability",
+      "status": "passed",
+      "findings": []
+    },
+    {
+      "name": "static:file-lines",
+      "status": "passed"
+    },
+    {
+      "name": "static:function-lines",
+      "status": "passed"
+    },
+    {
+      "name": "security:secret-scan",
+      "status": "passed",
+      "findings": []
+    },
+    {
+      "name": "quality:no-debug-code",
+      "status": "passed",
+      "findings": []
+    },
+    {
+      "name": "security:prompt-injection",
+      "status": "passed",
+      "findings": []
+    },
+    {
+      "name": "contracts:valid",
+      "status": "passed",
+      "findings": []
+    },
+    {
+      "name": "workitems:spec-link",
+      "status": "passed",
+      "findings": []
+    },
+    {
+      "name": "agents:scope",
+      "status": "passed",
+      "findings": []
+    },
+    {
+      "name": "git:branch-convention",
+      "status": "passed",
+      "branch": "chore/fechamento-100"
+    },
+    {
+      "name": "context:cache-stable",
+      "status": "passed",
+      "findings": []
+    },
+    {
+      "name": "context:budget",
+      "status": "passed",
+      "findings": []
+    },
+    {
+      "name": "context:fresh",
+      "status": "passed",
+      "findings": []
+    },
+    {
+      "name": "architecture:neutrality",
+      "status": "passed",
+      "findings": []
+    },
+    {
+      "name": "operations:observability",
+      "status": "passed",
+      "report": {
+        "schemaVersion": "1.0",
+        "capability": "observability",
+        "configured": true,
+        "applicable": true,
+        "status": "passed",
+        "contract": {
+          "schema_version": 1,
+          "required": true,
+          "owner": "nano-flow-maintainers",
+          "signals": [
+            "health",
+            "logs"
+          ],
+          "verification": {
+            "command_ref": "observability"
+          },
+          "runbooks": [
+            ".nano/runbooks/observability.md"
+          ]
+        },
+        "findings": [],
+        "evidence": null
+      }
+    },
+    {
+      "name": "nano:project",
+      "status": "passed"
+    },
+    {
+      "name": "oracle:tamper",
+      "status": "passed",
+      "base": "0b4c7a8edb0bf8f90a1e53ee32b54c6cae729496",
+      "findings": [],
+      "released": 0
+    }
+  ]
+}

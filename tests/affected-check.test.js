@@ -55,7 +55,7 @@ test('check --affected sem teste alcançado não roda a suíte e diz isso', asyn
 });
 
 test('CA-17: receipt só com --affected não é prova de verificação; o completo é', async () => {
-  const dir = await project(CATALOG, { init: true });
+  const dir = await project(CATALOG, { green: true });
   await writeFile(path.join(dir, 'src/b.js'), 'export const b = () => 2;\n');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'muda b');
@@ -71,7 +71,7 @@ test('CA-17: receipt só com --affected não é prova de verificação; o comple
 });
 
 test('CA-17: receipt com affected.mode full (fallback) também é prova', async () => {
-  const dir = await project(CATALOG, { init: true });
+  const dir = await project(CATALOG, { green: true });
   await writeFile(path.join(dir, 'package.json'), '{}\n');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'pkg');

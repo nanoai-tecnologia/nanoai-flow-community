@@ -37,7 +37,8 @@
     "runtime": "node ./bin/nanoctl.js runtime start",
     "mcp": "node ./bin/nanoctl.js mcp",
     "language-gate": "node ./tools/language-gate.mjs",
-    "package-gate": "node ./tools/package-gate.mjs"
+    "package-gate": "node ./tools/package-gate.mjs",
+    "workflow-gate": "node ./tools/workflow-gate.mjs"
   },
   "engines": {
     "node": ">=20.0.0"

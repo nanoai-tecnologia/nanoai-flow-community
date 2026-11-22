@@ -4,7 +4,9 @@ import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { runCommand } from '../src/core/runner.js';
-import { runCheck } from '../src/core/checks.js';
+// The memo and coverage-reuse tests need the gates only (gates.js); the whole
+// runCheck, capability reports included, is pinned in check-run.test.js.
+import { runGates } from '../src/core/gates.js';
 
 // spec 004: fast, non-duplicated check by default.
 
@@ -106,7 +108,7 @@ test('composto verde tem failed vazio', async () => {
   assert.deepEqual((await runCommand(dir, 'twice')).failed, []);
 });
 
-// --- runCheck: the coverage gate reuses the check -----------------------------
+// --- runGates: the coverage gate reuses the check -----------------------------
 
 async function checkProject(commandsYml, qualityYml) {
   const dir = await projectWith(commandsYml, qualityYml);
@@ -136,25 +138,25 @@ const COVERAGE_CATALOG = `commands:
 const MIN_COV_ON = 'rules:\n  min_coverage:\n    enabled: true\n    minimum: 80\n';
 const gate = (report, name) => report.checks.find((item) => item.name === name);
 
-test('runCheck: gate min_coverage reaproveita o coverage do check (1 execução)', async () => {
+test('runGates: gate min_coverage reaproveita o coverage do check (1 execução)', async () => {
   const dir = await checkProject(COVERAGE_CATALOG, MIN_COV_ON);
-  const report = await runCheck(dir, {});
+  const report = await runGates(dir, {});
   assert.equal(await tally(dir, 'cov.txt'), 'x');
   assert.equal(gate(report, 'quality:coverage').status, 'passed');
   assert.equal(gate(report, 'quality:coverage').reused, true);
 });
 
-test('runCheck: reuse_check_results:false restaura a re-execução', async () => {
+test('runGates: reuse_check_results:false restaura a re-execução', async () => {
   const dir = await checkProject(COVERAGE_CATALOG, `${MIN_COV_ON}  reuse_check_results:\n    enabled: false\n`);
-  const report = await runCheck(dir, {});
+  const report = await runGates(dir, {});
   assert.equal(await tally(dir, 'cov.txt'), 'xx');
   assert.equal(gate(report, 'quality:coverage').reused, undefined);
 });
 
-test('runCheck: commands:check nomeia todas as etapas que falharam', async () => {
+test('runGates: commands:check nomeia todas as etapas que falharam', async () => {
   const catalog = COVERAGE_CATALOG.replace('      - lint\n      - coverage\n', '      - broken\n      - lint\n');
   const dir = await checkProject(catalog, 'rules:\n  min_coverage:\n    enabled: false\n');
-  const report = await runCheck(dir, {});
+  const report = await runGates(dir, {});
   assert.equal(gate(report, 'commands:check').status, 'failed');
   assert.equal(gate(report, 'commands:check').message, 'falharam: broken');
 });
@@ -167,21 +169,4 @@ test('runCommand não repete comando que estourou o timeout, mesmo com saída "t
   const result = await runCommand(dir, 'slow');
   assert.equal(result.timedOut, true);
   assert.equal(await tally(dir, 'tries.txt'), 'x');
-});
-
-// checks.test.js covers the gates alone (runGates); this pins that the whole
-// `check` (capability reports + gates) also passes on a minimal valid project
-// and puts the capability entries first, as before the split.
-test('runCheck completo passa num projeto mínimo válido e lista as capacidades antes dos gates', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'nano-fast-'));
-  await mkdir(path.join(dir, '.nano'), { recursive: true });
-  await writeFile(path.join(dir, '.nano', 'project.yml'), 'name: x\n');
-  await writeFile(path.join(dir, '.nano', 'neutrality.yml'), 'schema_version: 1.0\nenforce: true\nscan_paths:\n  - .nano/project.yml\n');
-  await writeFile(path.join(dir, '.nano', 'observability.yml'), 'schema_version: 1.0\nrequired: false\nreason: Teste sem processo de runtime.\n');
-  const result = await runCheck(dir, { skipProjectCommands: true });
-  assert.equal(result.status, 'passed');
-  const names = result.checks.map((check) => check.name);
-  assert.deepEqual(names.slice(0, 5), ['capability:doctor', 'capability:oracle', 'capability:trace', 'capability:accept', 'capability:observability']);
-  assert.ok(names.includes('nano:project') && names.includes('static:function-lines'));
-  assert.ok(result.capabilities.doctor && result.capabilities.accept);
 });

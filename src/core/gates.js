@@ -49,10 +49,10 @@ function functionFailure(rel, fail) {
   };
 }
 
-async function staticChecks(root, quality) {
+async function staticChecks(root, quality, listed) {
   const maxFile = numericRule(quality, 'max_file_lines', 300);
   const maxFn = numericRule(quality, 'max_function_lines', 20);
-  const files = (await analyzableFiles(root, excludePaths(quality))).filter(isCodeFile);
+  const files = listed.filter(isCodeFile);
   const checks = [];
   for (const file of files) checks.push(...await checkFile(root, file, maxFile, maxFn));
   return checks;
@@ -67,11 +67,11 @@ function secretAllowlist(security) {
   return Array.isArray(rule?.allowlist) ? rule.allowlist : [];
 }
 
-async function policyGates(root, quality, security, architecture) {
+async function policyGates(root, quality, security, architecture, files) {
   const checks = [];
-  if (ruleEnabled(security, 'secret_scan', true)) checks.push(await secretScan(root, secretAllowlist(security)));
-  if (ruleEnabled(quality, 'no_debug_code', true)) checks.push(await debugScan(root));
-  if (ruleEnabled(security, 'prompt_injection_scan', true)) checks.push(await injectionScan(root));
+  if (ruleEnabled(security, 'secret_scan', true)) checks.push(await secretScan(root, secretAllowlist(security), { files }));
+  if (ruleEnabled(quality, 'no_debug_code', true)) checks.push(await debugScan(root, { files }));
+  if (ruleEnabled(security, 'prompt_injection_scan', true)) checks.push(await injectionScan(root, { files }));
   checks.push(await contractsGate(root));
   checks.push(await specLinkGate(root, architecture));
   checks.push(await agentsGate(root));
@@ -131,8 +131,10 @@ async function coverageGate(root, quality, options, checks) {
 
 async function initialChecks(root, quality, security, architecture, capabilities) {
   const baseline = await readBaseline(root);
-  const staticViolations = applyBaseline(await staticChecks(root, quality), baseline);
-  const policies = await policyGates(root, quality, security, architecture);
+  // One listing for the size gates and the three scans (each listing is a git call).
+  const files = await analyzableFiles(root, excludePaths(quality));
+  const staticViolations = applyBaseline(await staticChecks(root, quality, files), baseline);
+  const policies = await policyGates(root, quality, security, architecture, files);
   const protectedNames = new Set(['architecture:neutrality', 'operations:observability']);
   const regularPolicies = policies.filter((check) => !protectedNames.has(check.name));
   const protectedPolicies = policies.filter((check) => protectedNames.has(check.name));
@@ -151,7 +153,7 @@ async function appendExecutionGates(root, quality, options, checks) {
   checks.push({ name: 'nano:project', status: projectReady ? 'passed' : 'failed' });
   await scopeGate(root, options, checks);
   await verificationProofGate(root, quality, checks, options);
-  checks.push(await tamperGate(root, { issue: options.issue, base: options.base }));
+  checks.push(await tamperGate(root, { issue: options.issue, base: options.base, memo: options.memo }));
   if (!options.skipProjectCommands && projectReady) await runProjectCommand(root, options, checks);
   await coverageGate(root, quality, options, checks);
   await catalogGate(root, options, 'audit', 'security:dependencies', checks);

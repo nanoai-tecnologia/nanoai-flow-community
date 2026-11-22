@@ -22,8 +22,8 @@
 - [x] CA-12 Grafo do repo do engine contém as arestas de import de `src/core/*.js` (teste de amostra com 10 arestas conhecidas).
 - [x] CA-13 Alterar 1 arquivo reconstrói só esse nó (contagem de arquivos relidos = 1).
 - [x] CA-14 `impact src/core/runner.js` inclui `tests/runtime.test.js` e os testes que importam `runner.js` direta ou transitivamente.
-- [ ] CA-15 `check --affected` com mudança em 1 arquivo de `src/core` roda subconjunto e reduz o tempo do gate `test` em ≥ 60% vs suíte completa (medição registrada no ExecPlan).
-  - **Parcial (2026-11-21).** O mecanismo está entregue e testado; a meta de −60% vale para 31–34 dos 113 arquivos de `src/core` (antes da refatoração de fechamento: 1 de 103), com mediana de corte de 29–38% (antes: 25%). Os testes de fluxo integrado e a superfície MCP alcançam `flow.js` (80 de 113 arquivos), então a meta na mediana exige trocar testes de fluxo por testes de unidade: follow-up em spec própria. Medição e simulações no ExecPlan.
+- [x] CA-15 `check --affected` com mudança em 1 arquivo de `src/core` roda subconjunto e reduz o tempo do gate `test` em ≥ 60% vs suíte completa (medição registrada no ExecPlan).
+  - **Atendido na mediana (2026-11-22).** Corte mediano de 63–64% por arquivo de `src/core`; 59 de 104 arquivos com corte ≥ 60% (duas medições seriais, suíte de 202–205 s). Em 2026-11-21 estava parcial (mediana 29–38%, 31–34 arquivos). O grafo continua conservador: nenhum teste alcançado é pulado; o que mudou foi o que cada teste alcança e quanto o check custa. Medição no ExecPlan, seção "CA-15 — fechamento".
 - [x] CA-16 Mudança em `package.json`, lockfile, `commands.yml` ou policies força suíte completa com `fallbackReason`.
 - [x] CA-17 Com `require_verification_proof` ligado, receipt verde só com `--affected` não é prova (`verificationProof.proven: false`, motivo explícito); o mesmo receipt com `affected.mode: "full"` é.
 

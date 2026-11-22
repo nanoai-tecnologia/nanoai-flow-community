@@ -1,4 +1,3 @@
-import { runCheck } from './checks.js';
 import { resolveProjectPathSafe } from './path-sandbox.js';
 
 // Generate-N-and-filter, kernel side. A probabilistic agent produces N candidate
@@ -19,9 +18,9 @@ function compareCandidates(a, b) {
   return a.candidate < b.candidate ? -1 : a.candidate > b.candidate ? 1 : 0;
 }
 
-async function evaluate(root, rel, options) {
+async function evaluate(root, rel, options, oracle) {
   const target = await resolveProjectPathSafe(root, rel);
-  const check = await runCheck(target, { skipProjectCommands: options.skipProjectCommands !== false, role: options.role });
+  const check = await oracle(target, { skipProjectCommands: options.skipProjectCommands !== false, role: options.role });
   return {
     candidate: rel,
     status: check.status,
@@ -30,10 +29,14 @@ async function evaluate(root, rel, options) {
   };
 }
 
-export async function rankCandidates(root, options = {}) {
+// `oracle` is the check run in each candidate: flow.js passes runCheck. It is
+// injected rather than imported so that rank.js does not depend on checks.js,
+// and a test of slots or ranking can hand in a narrower oracle (spec 006, CA-15).
+export async function rankCandidates(root, options = {}, oracle) {
+  if (typeof oracle !== 'function') throw new Error('rankCandidates: oracle (função de check) é obrigatório');
   const candidates = Array.isArray(options.candidates) ? options.candidates : [];
   const evaluated = [];
-  for (const rel of candidates) evaluated.push(await evaluate(root, rel, options));
+  for (const rel of candidates) evaluated.push(await evaluate(root, rel, options, oracle));
   const ranked = [...evaluated].sort(compareCandidates);
   return { ranked, winner: ranked[0] ?? null };
 }

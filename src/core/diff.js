@@ -17,28 +17,30 @@ async function defaultRefs(root) {
 // default branch itself that is HEAD (only uncommitted work counts). Null
 // without git or with an unknown explicit base: the gates then skip, they do
 // not guess.
+// `merge-base` also fails without HEAD, so the common case costs one git call;
+// HEAD is only checked when no ref matched.
 export async function resolveBase(root, base) {
-  if (!(await gitRun(root, ['rev-parse', '--verify', 'HEAD'])).ok) return null;
   const refs = base ? [base] : await defaultRefs(root);
   for (const ref of refs) {
     const result = await gitRun(root, ['merge-base', 'HEAD', ref]);
     if (result.ok) return result.stdout.trim();
   }
-  return base ? null : (await gitRun(root, ['rev-parse', 'HEAD'])).stdout.trim();
+  if (base) return null;
+  const head = await gitRun(root, ['rev-parse', '--verify', 'HEAD']);
+  return head.ok ? head.stdout.trim() : null;
 }
 
-function parseNumstat(stdout) {
-  return stdout.split(/\r?\n/).filter(Boolean).map((line) => {
-    const [added, deleted, ...rest] = line.split('\t');
-    return { path: rest.join('\t'), added: Number(added) || 0, deleted: Number(deleted) || 0 };
-  });
-}
-
-function parseStatus(stdout) {
-  return new Map(stdout.split(/\r?\n/).filter(Boolean).map((line) => {
-    const [status, ...rest] = line.split('\t');
-    return [rest.join('\t'), status[0]];
-  }));
+// `git diff --raw --numstat` prints both in one call: raw lines (":<modes>
+// <shas> <status>\t<path>") carry the status, the others the line counts.
+function parseDiff(stdout) {
+  const status = new Map();
+  const counts = [];
+  for (const line of stdout.split(/\r?\n/).filter(Boolean)) {
+    const [head, ...rest] = line.split('\t');
+    if (line.startsWith(':')) status.set(rest.join('\t'), head.trim().split(/\s+/).at(-1)[0]);
+    else counts.push({ path: rest.slice(1).join('\t'), added: Number(head) || 0, deleted: Number(rest[0]) || 0 });
+  }
+  return counts.map((entry) => ({ ...entry, status: status.get(entry.path) ?? 'M' }));
 }
 
 async function untracked(root) {
@@ -58,13 +60,22 @@ const BOOKKEEPING = /^\.nano\/(receipts\/|state\/|history\.jsonl$)/;
 const isTaskFile = (entry) => !BOOKKEEPING.test(entry.path.split('\\').join('/'));
 
 export async function changedFiles(root, base) {
-  const numstat = await gitRun(root, ['diff', '--numstat', '--no-renames', base]);
-  const status = parseStatus((await gitRun(root, ['diff', '--name-status', '--no-renames', base])).stdout ?? '');
-  const tracked = parseNumstat(numstat.stdout ?? '').map((entry) => ({ ...entry, status: status.get(entry.path) ?? 'M' }));
+  const tracked = parseDiff((await gitRun(root, ['diff', '--raw', '--numstat', '--no-renames', base])).stdout ?? '');
   return [...tracked, ...(await untracked(root))].filter(isTaskFile);
 }
 
-export async function taskDiff(root, base) {
+// `memo`: the per-invocation Map runCheck shares with accept. The tier and the
+// tamper gates both read the task diff; one check computes it once (5 git
+// calls saved per check).
+export function taskDiff(root, base, memo) {
+  const key = `\0taskDiff:${base ?? ''}`;
+  if (memo?.has(key)) return memo.get(key);
+  const pending = computeTaskDiff(root, base);
+  memo?.set(key, pending);
+  return pending;
+}
+
+async function computeTaskDiff(root, base) {
   const resolved = await resolveBase(root, base);
   if (!resolved) return null;
   const files = await changedFiles(root, resolved);

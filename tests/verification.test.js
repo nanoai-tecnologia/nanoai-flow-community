@@ -4,7 +4,9 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { runCheck } from '../src/core/checks.js';
+// The proof is a gate (gates.js); the capability reports runCheck adds on top
+// play no part in it.
+import { runGates } from '../src/core/gates.js';
 import { generateReceipt } from '../src/core/receipt.js';
 import { latestReceipt } from '../src/core/receipt-store.js';
 import { readFile } from 'node:fs/promises';
@@ -36,10 +38,10 @@ async function writeReceipt(root, stamp, summary) {
   await writeFile(path.join(dest, 'summary.json'), JSON.stringify(summary));
 }
 
-test('policy desligada: runCheck não adiciona gate verification:proof', async () => {
+test('policy desligada: runGates não adiciona gate verification:proof', async () => {
   const root = await dir();
   await writeValidProject(root, { requireProof: false });
-  const result = await runCheck(root, { skipProjectCommands: true });
+  const result = await runGates(root, { skipProjectCommands: true });
   assert.equal(result.checks.find((c) => c.name === 'verification:proof'), undefined);
 });
 
@@ -47,7 +49,7 @@ test('policy ligada sem receipt de verificação completa: gate falha', async ()
   const root = await dir();
   await writeValidProject(root, { requireProof: true });
   initGit(root);
-  const result = await runCheck(root, { skipProjectCommands: true });
+  const result = await runGates(root, { skipProjectCommands: true });
   const gate = result.checks.find((c) => c.name === 'verification:proof');
   assert.equal(gate.status, 'failed');
   assert.equal(result.status, 'failed');
@@ -58,7 +60,7 @@ test('policy ligada com receipt completo verde do HEAD atual: gate passa', async
   await writeValidProject(root, { requireProof: true });
   const head = initGit(root);
   await writeReceipt(root, '2026-01-01T00-00-00-000Z', { status: 'passed', projectCommandsRun: true, headSha: head });
-  const result = await runCheck(root, { skipProjectCommands: true });
+  const result = await runGates(root, { skipProjectCommands: true });
   const gate = result.checks.find((c) => c.name === 'verification:proof');
   assert.equal(gate.status, 'passed');
 });
@@ -68,7 +70,7 @@ test('receipt vermelho não prova nada: gate falha', async () => {
   await writeValidProject(root, { requireProof: true });
   const head = initGit(root);
   await writeReceipt(root, '2026-01-01T00-00-00-000Z', { status: 'failed', projectCommandsRun: true, headSha: head });
-  const result = await runCheck(root, { skipProjectCommands: true });
+  const result = await runGates(root, { skipProjectCommands: true });
   assert.equal(result.checks.find((c) => c.name === 'verification:proof').status, 'failed');
 });
 
@@ -77,15 +79,15 @@ test('receipt sem comandos de projeto (check rápido) não prova: gate falha', a
   await writeValidProject(root, { requireProof: true });
   const head = initGit(root);
   await writeReceipt(root, '2026-01-01T00-00-00-000Z', { status: 'passed', projectCommandsRun: false, headSha: head });
-  const result = await runCheck(root, { skipProjectCommands: true });
+  const result = await runGates(root, { skipProjectCommands: true });
   assert.equal(result.checks.find((c) => c.name === 'verification:proof').status, 'failed');
 });
 
-test('runCheck marca projectCommandsRun conforme o modo do check', async () => {
+test('runGates marca projectCommandsRun conforme o modo do check', async () => {
   const root = await dir();
   await writeValidProject(root, { requireProof: false });
-  const skipped = await runCheck(root, { skipProjectCommands: true });
-  const full = await runCheck(root, { skipProjectCommands: false });
+  const skipped = await runGates(root, { skipProjectCommands: true });
+  const full = await runGates(root, { skipProjectCommands: false });
   assert.equal(skipped.projectCommandsRun, false);
   assert.equal(full.projectCommandsRun, true);
 });
@@ -106,22 +108,22 @@ test('receipt de HEAD antigo não prova o estado atual: gate falha', async () =>
   await writeValidProject(root, { requireProof: true });
   initGit(root);
   await writeReceipt(root, '2026-01-01T00-00-00-000Z', { status: 'passed', projectCommandsRun: true, headSha: 'deadbeef' });
-  const result = await runCheck(root, { skipProjectCommands: true });
+  const result = await runGates(root, { skipProjectCommands: true });
   const gate = result.checks.find((c) => c.name === 'verification:proof');
   assert.equal(gate.status, 'failed');
 });
 
-test('CA-17: runCheck com require_verification_proof reprova receipt só de afetados e aceita o completo', async () => {
+test('CA-17: runGates com require_verification_proof reprova receipt só de afetados e aceita o completo', async () => {
   const root = await dir();
   await writeValidProject(root, { requireProof: true });
   initGit(root);
   const usageInfo = { usage: null, usageReason: 'sem adapter', usageWarnings: [] };
   const green = { status: 'passed', projectCommandsRun: true, checks: [], capabilities: {} };
   await generateReceipt(root, { check: { ...green, affected: { mode: 'affected', tests: ['tests/a.test.js'], fallbackReason: null } }, usageInfo });
-  const refused = (await runCheck(root, { skipProjectCommands: true })).checks.find((c) => c.name === 'verification:proof');
+  const refused = (await runGates(root, { skipProjectCommands: true })).checks.find((c) => c.name === 'verification:proof');
   assert.equal(refused.status, 'failed');
   assert.match(refused.message, /só rodou testes afetados; rode o check completo/);
   await generateReceipt(root, { check: green, usageInfo });
-  const accepted = (await runCheck(root, { skipProjectCommands: true })).checks.find((c) => c.name === 'verification:proof');
+  const accepted = (await runGates(root, { skipProjectCommands: true })).checks.find((c) => c.name === 'verification:proof');
   assert.equal(accepted.status, 'passed');
 });

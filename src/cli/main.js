@@ -140,7 +140,8 @@ async function runWatch(root, sub, args) {
   const { watch, startDaemon, watchStatus } = await load.watch();
   if (sub === 'status') return print(await watchStatus(root));
   if (args.daemon) return print(startDaemon(root));
-  await watch(root, (event) => print(event));
+  const { runCheck } = await load.checks();
+  await watch(root, (event) => print(event), { check: runCheck });
   return true;
 }
 

@@ -36,6 +36,11 @@ jobs:
       - name: Deterministic kernel gates
         run: node ./bin/nanoctl.js check --skip-project-commands
 
+      # GitHub descarta um workflow com YAML invalido sem rodar nada nem falhar
+      # check (foi assim que o release.yml perdeu o workflow_dispatch).
+      - name: Gate de workflows
+        run: npm run workflow-gate
+
       # Comentario de codigo em en-US; saida ao usuario em pt-BR.
       - name: Gate de idioma
         run: npm run language-gate

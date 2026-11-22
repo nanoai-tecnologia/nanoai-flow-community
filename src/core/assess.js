@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { writeText, exists } from './fs.js';
 import { doctorScore } from './doctor.js';
-import { runCheck } from './checks.js';
+import { runGates } from './gates.js';
 import { renderProtocol } from './protocol.js';
 import { projectLang, t } from './lang.js';
 
@@ -65,7 +65,9 @@ const ORDER = { blocker: 0, high: 1, medium: 2, low: 3 };
 export async function assess(root, options = {}) {
   const items = [...await baseItems(root)];
   const score = await doctorScore(root);
-  const check = await runCheck(root, { skipProjectCommands: true });
+  // Gates only: gateItems reads gate failures (GATE_SEVERITY) and the doctor
+  // score is computed above, so the capability reports would be thrown away.
+  const check = await runGates(root, { skipProjectCommands: true });
   items.push(...gateItems(check), ...doctorItems(score), ...advisoryItems(score));
   items.sort((a, b) => ORDER[a.severity] - ORDER[b.severity]);
   const lang = await projectLang(root);

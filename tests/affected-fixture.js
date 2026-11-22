@@ -1,8 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { initProject } from '../src/core/init.js';
 
 // Git project with a tiny import graph and a catalog whose test command prints
 // which test files it ran (spec 006, check --affected). Shared by the unit
@@ -40,14 +39,21 @@ const SOURCES = {
   'tests/c.test.js': "import { c } from '../src/c.js';\n"
 };
 
-// `init: true` builds a full contract so the whole check can go green (the
-// verification proof needs a green receipt).
+// `green: true` adds the minimal contract a whole check needs to pass (the
+// verification proof needs a green receipt). Written here rather than through
+// initProject, so the fixture, and every test using it, does not depend on init.
+const GREEN_CONTRACT = {
+  '.nano/neutrality.yml': 'schema_version: 1.0\nenforce: true\nscan_paths:\n  - .nano/project.yml\n',
+  '.nano/observability.yml': 'schema_version: 1.0\nrequired: false\nreason: Projeto de teste.\n',
+  '.nano/policies/quality.yml': 'schema_version: 1.0\nrules:\n'
+};
+
 export async function project(extraCatalog = CATALOG, options = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), 'nano-affected-'));
   const resources = `resources:\n  slots_dir: ${path.join(dir, '.slots').replace(/\\/g, '/')}\n`;
-  if (options.init) await initProject(dir, { yes: true });
-  const projectYml = options.init ? `${await readFile(path.join(dir, '.nano/project.yml'), 'utf8')}${resources}` : `project:\n  name: afetados\n${resources}`;
-  for (const [rel, content] of Object.entries({ ...SOURCES, '.nano/project.yml': projectYml, '.nano/commands.yml': extraCatalog })) {
+  const contract = options.green ? GREEN_CONTRACT : {};
+  const projectYml = `project:\n  name: afetados\n${resources}`;
+  for (const [rel, content] of Object.entries({ ...SOURCES, ...contract, '.nano/project.yml': projectYml, '.nano/commands.yml': extraCatalog })) {
     await mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
     await writeFile(path.join(dir, rel), content);
   }

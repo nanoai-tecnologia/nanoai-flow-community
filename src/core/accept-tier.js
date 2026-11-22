@@ -20,7 +20,7 @@ export function relaxForTier(gaps, tier) {
 
 async function tamperGaps(root, issueId, options) {
   if (options.tamper === false) return [];
-  const result = await tamperGate(root, { issue: issueId, base: options.base });
+  const result = await tamperGate(root, { issue: issueId, base: options.base, memo: options.memo });
   if (result.status !== 'failed') return [];
   return [gap('oracle:tamper', 'blocker', issueId, `Diff afrouxa o oráculo: ${result.findings.map((item) => item.kind).join(', ')}.`, { findings: result.findings }, result.fix)];
 }
@@ -29,7 +29,7 @@ async function tamperGaps(root, issueId, options) {
 // measured issue, its diff (computed once).
 export async function tierContext(root, options = {}) {
   const ceremony = await readCeremony(root);
-  const diff = options.measureIssue ? await taskDiff(root, options.base) : null;
+  const diff = options.measureIssue ? await taskDiff(root, options.base, options.memo) : null;
   return { ceremony, diff, tiers: options.tiers ?? {} };
 }
 
