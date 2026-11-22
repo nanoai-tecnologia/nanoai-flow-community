@@ -12,7 +12,8 @@ import { rankCandidates } from '../src/core/rank.js';
 import { runCheck } from '../src/core/checks.js';
 
 delete process.env.NANO_SLOT_HELD;
-const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'nanoctl.js');
+// A separate process per session, running the core command runner directly.
+const RUN_COMMAND = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'run-command.mjs');
 const posix = (value) => value.replace(/\\/g, '/');
 
 // Probe that records how many probes run at the same time when it starts.
@@ -38,11 +39,11 @@ async function heavyProject(commandsBody, resources = {}) {
 const heavy = (name, args = name, extra = '') => `  ${name}:\n    command: node probe.mjs ${args}\n    safe: true\n    heavy: true\n${extra}`;
 const maxOverlap = async (dir) => Math.max(...(await readFile(path.join(dir, 'overlap.log'), 'utf8')).trim().split('\n').map(Number));
 
-function cliRun(dir, name) {
+function sessionRun(dir, name) {
   const env = { ...process.env, NANO_QUIET: '1' };
   delete env.NANO_SLOT_HELD;
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [CLI, 'commands', 'run', name], { cwd: dir, env });
+    const child = spawn(process.execPath, [RUN_COMMAND, name], { cwd: dir, env });
     let stdout = '';
     child.stdout.on('data', (chunk) => { stdout += chunk; });
     child.on('error', reject);
@@ -52,7 +53,7 @@ function cliRun(dir, name) {
 
 test('CA-03: duas sessões disparando test pesado com 1 vaga executam em série; a segunda espera', async () => {
   const { dir } = await heavyProject(heavy('test', 'a 700'));
-  const results = await Promise.all([cliRun(dir, 'test'), cliRun(dir, 'test')]);
+  const results = await Promise.all([sessionRun(dir, 'test'), sessionRun(dir, 'test')]);
   assert.ok(results.every((result) => result.ok), JSON.stringify(results));
   assert.equal(await maxOverlap(dir), 1);
   const queued = results.map((result) => result.queuedMs).sort((a, b) => a - b);
