@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { toolList, callTool, resolveCall, legacyToolList } from './mcp-tools.js';
 import { offeringForTool } from './capabilities.js';
 import { detectEdition } from './edition.js';
@@ -6,6 +7,9 @@ export { toolList, callTool, legacyToolList };
 
 const SUPPORTED_PROTOCOLS = new Set(['2024-11-05', '2025-03-26', '2025-06-18']);
 const LATEST_PROTOCOL = '2025-06-18';
+// Read from the package, not hardcoded: the literal stayed at 1.3.0 through
+// three releases, so a client could not tell which engine answered.
+const PACKAGE_VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
 function content(data) {
   return { content: [{ type: 'text', text: JSON.stringify(data) }] };
@@ -13,7 +17,7 @@ function content(data) {
 
 function serverInfo(requested) {
   const protocolVersion = SUPPORTED_PROTOCOLS.has(requested) ? requested : LATEST_PROTOCOL;
-  return { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'nano-flow', version: '1.3.0' } };
+  return { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'nano-flow', version: PACKAGE_VERSION } };
 }
 
 async function callToolResult(root, params) {

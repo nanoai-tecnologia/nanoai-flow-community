@@ -16,6 +16,7 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ### Fixed
 - **Release sem depender do GitHub CLI.** O `release.yml` criava a GitHub Release com `gh release create`, que não existe em todos os runners self-hosted (a v1.6.0 parou nesse passo, sem publicar nada). Agora `tools/github-release.mjs` usa a API REST via Node: confere a tag, reaproveita a release numa re-execução e substitui asset de mesmo nome. `workflow_dispatch` com `tag` libera uma tag que já existe.
+- **Versão do servidor MCP.** `initialize` respondia `serverInfo.version: "1.3.0"` fixo desde a 1.3.0; agora vem do `package.json`, então o cliente sabe qual engine respondeu.
 
 ## [1.6.0] - 2026-11-21
 
