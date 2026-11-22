@@ -53,9 +53,8 @@ async function staticChecks(root, quality, listed) {
   const maxFile = numericRule(quality, 'max_file_lines', 300);
   const maxFn = numericRule(quality, 'max_function_lines', 20);
   const files = listed.filter(isCodeFile);
-  const checks = [];
-  for (const file of files) checks.push(...await checkFile(root, file, maxFile, maxFn));
-  return checks;
+  // Reads overlap; the result keeps the listing order.
+  return (await Promise.all(files.map((file) => checkFile(root, file, maxFile, maxFn)))).flat();
 }
 
 function summary(name, checks, prefix) {
@@ -67,21 +66,33 @@ function secretAllowlist(security) {
   return Array.isArray(rule?.allowlist) ? rule.allowlist : [];
 }
 
-async function policyGates(root, quality, security, architecture, files) {
-  const checks = [];
-  if (ruleEnabled(security, 'secret_scan', true)) checks.push(await secretScan(root, secretAllowlist(security), { files }));
-  if (ruleEnabled(quality, 'no_debug_code', true)) checks.push(await debugScan(root, { files }));
-  if (ruleEnabled(security, 'prompt_injection_scan', true)) checks.push(await injectionScan(root, { files }));
-  checks.push(await contractsGate(root));
-  checks.push(await specLinkGate(root, architecture));
-  checks.push(await agentsGate(root));
-  checks.push(await branchGate(root, architecture));
+async function contextGates(root, quality) {
   const emitted = await contextFiles(root);
-  for (const gate of [contextCacheGate, contextBudgetGate, contextFreshGate]) checks.push(await gate(root, quality, emitted));
-  checks.push(await neutralityGate(root));
+  return Promise.all([contextCacheGate, contextBudgetGate, contextFreshGate].map((gate) => gate(root, quality, emitted)));
+}
+
+async function observabilityGate(root) {
   const operations = await observability(root);
-  checks.push({ name: 'operations:observability', status: operations.status === 'failed' ? 'failed' : 'passed', report: operations });
-  return checks;
+  return { name: 'operations:observability', status: operations.status === 'failed' ? 'failed' : 'passed', report: operations };
+}
+
+// The policy gates only read the tree (the file listing is shared, so running
+// them together adds no git call). They run concurrently; the result keeps the
+// historical order, which is what baselines and reports rely on.
+async function policyGates(root, quality, security, architecture, files) {
+  const pending = [
+    ruleEnabled(security, 'secret_scan', true) ? secretScan(root, secretAllowlist(security), { files }) : null,
+    ruleEnabled(quality, 'no_debug_code', true) ? debugScan(root, { files }) : null,
+    ruleEnabled(security, 'prompt_injection_scan', true) ? injectionScan(root, { files }) : null,
+    contractsGate(root),
+    specLinkGate(root, architecture),
+    agentsGate(root),
+    branchGate(root, architecture),
+    contextGates(root, quality),
+    neutralityGate(root),
+    observabilityGate(root)
+  ];
+  return (await Promise.all(pending)).filter(Boolean).flat();
 }
 
 // With a memo, reuses what the composed `check`/accept already ran in this invocation.
@@ -130,11 +141,10 @@ async function coverageGate(root, quality, options, checks) {
 }
 
 async function initialChecks(root, quality, security, architecture, capabilities) {
-  const baseline = await readBaseline(root);
   // One listing for the size gates and the three scans (each listing is a git call).
-  const files = await analyzableFiles(root, excludePaths(quality));
-  const staticViolations = applyBaseline(await staticChecks(root, quality, files), baseline);
-  const policies = await policyGates(root, quality, security, architecture, files);
+  const [baseline, files] = await Promise.all([readBaseline(root), analyzableFiles(root, excludePaths(quality))]);
+  const [sizeChecks, policies] = await Promise.all([staticChecks(root, quality, files), policyGates(root, quality, security, architecture, files)]);
+  const staticViolations = applyBaseline(sizeChecks, baseline);
   const protectedNames = new Set(['architecture:neutrality', 'operations:observability']);
   const regularPolicies = policies.filter((check) => !protectedNames.has(check.name));
   const protectedPolicies = policies.filter((check) => protectedNames.has(check.name));
