@@ -13,11 +13,14 @@ import { runGates } from './gates.js';
 
 async function capabilityChecks(root, options) {
   const common = { input: options.traceInput, inputPath: options.inputPath, optional: true, write: Boolean(options.writeCapabilityReports) };
-  const doctor = await doctorScore(root);
-  const oracle = await oracleStrength(root);
-  const traceReport = await trace(root, common);
-  const acceptReport = await accept(root, { ...common, runTests: !options.skipProjectCommands, memo: options.memo, measureIssue: options.issue, base: options.base, tiers: options.tiers, tamper: false });
-  const observabilityReport = await observability(root);
+  // Independent reports (each writes its own file, if any): run together.
+  const [doctor, oracle, traceReport, acceptReport, observabilityReport] = await Promise.all([
+    doctorScore(root),
+    oracleStrength(root),
+    trace(root, common),
+    accept(root, { ...common, runTests: !options.skipProjectCommands, memo: options.memo, measureIssue: options.issue, base: options.base, tiers: options.tiers, tamper: false }),
+    observability(root)
+  ]);
   const checks = [
     { name: 'capability:doctor', status: doctor.score === 100 ? 'passed' : 'warning', score: doctor.score, level: doctor.level, missing: doctor.missing },
     { name: 'capability:oracle', status: oracle.score === 100 ? 'passed' : 'warning', score: oracle.score, missing: oracle.missing },
