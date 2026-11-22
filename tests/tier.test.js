@@ -1,14 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { callTool } from '../src/core/mcp.js';
-import { declaredTier, tierGap, effectiveTier, minimumTier, measure } from '../src/core/tier.js';
+import { declaredTier, tierGap, effectiveTier, minimumTier, measure, validTier } from '../src/core/tier.js';
 import { CEREMONY_DEFAULTS, normalizeCeremony, readCeremony } from '../src/core/ceremony.js';
-import { logOverride } from '../src/core/overrides.js';
 import { initProject } from '../src/core/init.js';
 import { sync } from '../src/core/sync.js';
-import { flowProject, readyIssue, put } from './flow-fixture.js';
+import { logOverride } from '../src/core/overrides.js';
+import { releasedFindings } from '../src/core/tamper.js';
+import { start } from '../src/core/start.js';
+import { relaxForTier } from '../src/core/accept-tier.js';
+import { nextForAccept } from '../src/core/next.js';
+import { readyIssue, traceInput } from './flow-fixture.js';
 
 const ceremony = normalizeCeremony({});
 const diffOf = (files) => ({ base: 'x', files: files.map(([p, lines]) => ({ path: p, status: 'M', added: lines, deleted: 0 })), lines: files.reduce((s, [, l]) => s + l, 0) });
@@ -48,45 +52,39 @@ test('CA-18: rebaixar faixa exige override humano registrado', () => {
   assert.equal(effectiveTier('standard', 'trivial', new Set(['tier:trivial'])).tier, 'trivial');
 });
 
-test('CA-18 (MCP): nano_start sem override mantém a faixa; com override rebaixa', async () => {
-  const root = await flowProject();
-  const kept = await callTool(root, 'nano_start', { issueId: 'ISSUE-1', tier: 'trivial' });
-  assert.equal(kept.tier, 'standard');
-  assert.match(kept.tierRefused, /override humano/);
+// Core side of the tier flow; the same scenarios over MCP (nano_start,
+// nano_run_check, nano_accept) live in mcp-surface.test.js.
+
+test('CA-18 (core): override humano registrado libera o rebaixamento; faixa inválida é recusada', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'nano-tier-'));
+  const refused = effectiveTier('standard', 'trivial', await releasedFindings(root, 'ISSUE-1'));
+  assert.equal(refused.tier, 'standard');
+  assert.match(refused.refused, /override humano/);
   await logOverride(root, 'mudança de uma linha', { issue: 'ISSUE-1', finding: 'tier:trivial' });
-  const lowered = await callTool(root, 'nano_start', { issueId: 'ISSUE-1', tier: 'trivial' });
-  assert.equal(lowered.tier, 'trivial');
-  await assert.rejects(() => callTool(root, 'nano_start', { issueId: 'ISSUE-1', tier: 'enorme' }), /trivial, standard, complex/);
+  assert.equal(effectiveTier('standard', 'trivial', await releasedFindings(root, 'ISSUE-1')).tier, 'trivial');
+  assert.throws(() => validTier('enorme'), /trivial, standard, complex/);
 });
 
-test('CA-15: faixa trivial — check + receipt bastam; start não exige critério nem card', async () => {
-  const root = await flowProject({ issue: readyIssue({ labels: ['tier:trivial'], acceptanceCriteria: [], column: 'Backlog' }) });
-  const started = await callTool(root, 'nano_start', { issueId: 'ISSUE-1' });
-  assert.equal(started.ready, true);
-  assert.equal(started.tier, 'trivial');
-  assert.equal(started.next[0].tool, 'nano_check');
-  const check = await callTool(root, 'nano_run_check', { issue: 'ISSUE-1' });
-  assert.equal(check.status, 'passed', JSON.stringify(check.failed));
-  assert.equal(check.next[0].tool, 'nano_receipt');
-  const receipt = await callTool(root, 'nano_generate_receipt', { issue: 'ISSUE-1' });
-  assert.equal(receipt.summary.status, 'passed');
-  assert.deepEqual(receipt.next, []);
+test('CA-15 (core): start de issue trivial dispensa critério e card; standard não', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'nano-tier-'));
+  const input = traceInput(readyIssue({ labels: ['tier:trivial'], acceptanceCriteria: [], column: 'Backlog' }));
+  const trivial = await start(root, { issueId: 'ISSUE-1', input, write: false, tier: 'trivial' });
+  assert.equal(trivial.ready, true);
+  const standard = await start(root, { issueId: 'ISSUE-1', input, write: false, tier: 'standard' });
+  assert.equal(standard.ready, false);
 });
 
-test('CA-15: accept de issue trivial não cobra card/assignee', async () => {
-  const root = await flowProject({ issue: readyIssue({ labels: ['tier:trivial'], started: true, assignees: [] }) });
-  const report = await callTool(root, 'nano_accept', { issue: 'ISSUE-1' });
-  assert.ok(!report.gaps.some((gap) => gap.kind === 'started-without-assignee'), JSON.stringify(report.gaps));
+test('CA-15 (core): accept de issue trivial descarta as lacunas de card e assignee', () => {
+  const gaps = [{ kind: 'started-without-assignee', severity: 'high' }, { kind: 'tier-underdeclared', severity: 'blocker' }];
+  assert.deepEqual(relaxForTier(gaps, 'trivial').map((gap) => gap.kind), ['tier-underdeclared']);
+  assert.equal(relaxForTier(gaps, 'standard').length, 2);
 });
 
-test('CA-16 (fluxo): accept mede o diff e devolve next para reentrar na faixa mínima', async () => {
-  const root = await flowProject({ issue: readyIssue({ labels: ['tier:trivial'] }) });
-  for (const name of ['a', 'b', 'c', 'd']) await put(root, `src/${name}.js`, 'export default 1;\n');
-  const report = await callTool(root, 'nano_accept', { issue: 'ISSUE-1' });
-  const gap = report.gaps.find((item) => item.kind === 'tier-underdeclared');
-  assert.equal(gap.evidence.minimum, 'standard');
-  assert.equal(report.next[0].tool, 'nano_start');
-  assert.deepEqual(report.next[0].args, { issue: 'ISSUE-1', tier: 'standard' });
+test('CA-16 (core): next do accept com faixa subdeclarada reentra na faixa mínima', () => {
+  const gap = tierGap('ISSUE-1', 'trivial', diffOf([['a.js', 1], ['b.js', 1], ['c.js', 1], ['d.js', 1]]), ceremony);
+  const next = nextForAccept({ status: 'failed', gaps: [gap] }, { issue: 'ISSUE-1' });
+  assert.equal(next[0].tool, 'nano_start');
+  assert.deepEqual(next[0].args, { issue: 'ISSUE-1', tier: 'standard' });
 });
 
 test('CA-19: init emite ceremony.yml com defaults e sync propõe em projeto existente', async () => {

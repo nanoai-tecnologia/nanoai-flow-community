@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { CAPABILITIES, MCP_ONLY_TOOLS, TRANSPORT_ONLY, CAPABILITY_EDITIONS, EDITIONS, CAPABILITY_OFFERING, OFFERINGS, capabilityOffering, renderHelp, offeringForCli, offeringForTool } from '../src/core/capabilities.js';
 import { legacyToolList as toolList } from '../src/core/mcp.js';
 import { main } from '../src/cli/main.js';
+import { initProject } from '../src/core/init.js';
 
 // Rule architecture-mcp-core: CLI and MCP are thin shells over the core and
 // every capability shows up on both. Exceptions are declared, never implicit.
@@ -119,4 +123,77 @@ test('exceções de paridade são explícitas e justificadas', () => {
   assert.ok(MCP_ONLY_TOOLS.length > 0);
   assert.ok(TRANSPORT_ONLY.length > 0);
   for (const item of [...MCP_ONLY_TOOLS, ...TRANSPORT_ONLY]) assert.equal(typeof item, 'string');
+});
+
+// CLI routing through main(), moved here from the unit tests (units,
+// coverage-branches, edition) so those import only the modules they test.
+
+test('main cobre help, detect, doctor e commands list', async () => {
+  await main([]);
+  await main(['detect']);
+  await main(['doctor']);
+  await main(['commands', 'list']);
+});
+
+test('main lança erro para comando desconhecido', async () => {
+  await assert.rejects(() => main(['xablau']), /Unknown command/);
+});
+
+// Exercises spec/scope/… through the CLI. They are Community offering
+// (ADR 0008), so no edition override is needed.
+
+const dir = () => mkdtemp(path.join(tmpdir(), 'nano-cov-'));
+
+test('main roteia comandos de governança sem erro', async () => {
+  const root = await dir();
+  const cwd = process.cwd();
+  process.chdir(root);
+  try {
+    await main(['init', '--yes']);
+    await main(['spec', 'create', 'auth']);
+    await main(['milestone', 'create', 'M inicial']);
+    await main(['brief', 'create', 'proj']);
+    await main(['decision', 'add', 'usar node test']);
+    await main(['scope', 'roles']);
+    await main(['scaffold']);
+  } finally {
+    process.chdir(cwd);
+  }
+});
+
+test('main comando desconhecido lança', async () => {
+  await assert.rejects(() => main(['inexistente', 'sub']), /Unknown command/);
+});
+
+function withoutEdition(fn) {
+  const prev = process.env.NANOAI_EDITION;
+  delete process.env.NANOAI_EDITION;
+  try { return fn(); } finally {
+    if (prev !== undefined) process.env.NANOAI_EDITION = prev;
+  }
+}
+
+test('CLI: Community executa comando de análise sem aviso de edição', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'nano-ed-'));
+  await initProject(root, {});
+  const prevCwd = process.cwd();
+  const prevExit = process.exitCode;
+  const errs = [];
+  const origErr = console.error;
+  const origLog = console.log;
+  console.error = (m) => errs.push(String(m));
+  console.log = () => {};
+  let exit;
+  try {
+    process.chdir(root);
+    await withoutEdition(() => main(['overview', '--json']));
+    exit = process.exitCode;
+  } finally {
+    process.chdir(prevCwd);
+    console.error = origErr;
+    console.log = origLog;
+    process.exitCode = prevExit;
+  }
+  assert.notEqual(exit, 2);
+  assert.ok(!errs.join('\n').includes('Enterprise'), errs.join('\n'));
 });
