@@ -49,12 +49,13 @@ const SMALL = {
 test('CA-12: grafo do engine contém arestas de import conhecidas de src/core', async () => {
   const graph = await loadGraph(ROOT);
   const edges = [
-    ['src/core/checks.js', 'src/core/runner.js'], ['src/core/checks.js', 'src/core/commands.js'], ['src/core/checks.js', 'src/core/policy.js'],
-    ['src/core/checks.js', 'src/core/verification.js'], ['src/core/runner.js', 'src/core/commands.js'], ['src/core/runner.js', 'src/core/progress.js'],
+    // Gates live in gates.js; checks.js composes them with the capability reports.
+    ['src/core/checks.js', 'src/core/gates.js'], ['src/core/gates.js', 'src/core/runner.js'], ['src/core/gates.js', 'src/core/commands.js'], ['src/core/gates.js', 'src/core/policy.js'],
+    ['src/core/gates.js', 'src/core/verification.js'], ['src/core/runner.js', 'src/core/commands.js'], ['src/core/runner.js', 'src/core/progress.js'],
     ['src/core/runtime.js', 'src/core/runner.js'], ['src/core/mcp.js', 'src/core/mcp-tools.js'], ['src/core/policy.js', 'src/core/yaml.js'],
     // The CLI reaches the core through literal dynamic imports in modules.js:
     // `import('...')` must still be an edge, or --affected would miss CLI tests.
-    ['src/cli/main.js', 'src/cli/modules.js'], ['src/cli/modules.js', 'src/core/checks.js']
+    ['src/cli/main.js', 'src/cli/modules.js'], ['src/cli/modules.js', 'src/core/flow.js'], ['src/cli/modules.js', 'src/core/gates.js']
   ];
   for (const [from, to] of edges) assert.ok(graph.deps[from]?.includes(to), `faltou ${from} → ${to}`);
 });
