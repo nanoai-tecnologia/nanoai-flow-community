@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag existente a liberar (ex.: v1.6.0)
+        description: 'Tag existente a liberar, por exemplo v1.6.0'
         required: true
 
 permissions:
