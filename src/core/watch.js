@@ -1,7 +1,6 @@
 import path from 'node:path';
 import { watch as fsWatch } from 'node:fs';
 import { spawn } from 'node:child_process';
-import { runCheck } from './checks.js';
 import { readText, writeText, exists } from './fs.js';
 import { isIgnored } from './git.js';
 
@@ -14,8 +13,8 @@ function shouldIgnore(name) {
   return IGNORED.has(name) || name === 'receipts' || name === 'watch-status.json';
 }
 
-async function runGates(root, onEvent) {
-  const result = await runCheck(root, { skipProjectCommands: true });
+async function runOnce(root, onEvent, check) {
+  const result = await check(root, { skipProjectCommands: true });
   const failed = result.checks.filter((c) => c.status === 'failed').map((c) => c.name);
   const event = { at: new Date().toISOString(), status: result.status, failed, pid: process.pid };
   await writeText(STATUS_FILE(root), JSON.stringify(event, null, 2)).catch(() => {});
@@ -38,11 +37,17 @@ function debounce(fn, ms) {
   };
 }
 
+// `options.check` runs on every save: the CLI passes runCheck. It is injected
+// rather than imported so that watch.js does not depend on checks.js, and a
+// test of the watcher stops being selected by every change to the check
+// (spec 006, CA-15).
 export async function watch(root, onEvent, options = {}) {
+  const { check } = options;
+  if (typeof check !== 'function') throw new Error('watch: options.check (função de check) é obrigatório');
   // The first gate finishes before the watcher is opened. That stops the
   // initial preparation/validation from being read as a new edit.
-  await runGates(root, onEvent);
-  const trigger = debounce(() => runGates(root, onEvent).catch((e) => onEvent({ error: e.message })), options.debounceMs ?? 300);
+  await runOnce(root, onEvent, check);
+  const trigger = debounce(() => runOnce(root, onEvent, check).catch((e) => onEvent({ error: e.message })), options.debounceMs ?? 300);
   // The name list is only a cheap pre-filter. What actually stops the loop from
   // storming is asking git: a framework that regenerates a compiled-view cache
   // on every request would otherwise re-run the whole gate suite each time it

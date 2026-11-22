@@ -17,6 +17,7 @@ Depois desta mudança, várias sessões e worktrees rodando o Nano Engine na mes
 - [x] (2026-11-21) **Marco 3 — cache** (Community M2, `feat/006-m2-cache-e-contexto`; CA-11 depende do `usage` da spec 005): gate `context:cache-stable`, teste de determinismo do `emit`, taxa de cache no `stats` (após spec 005 Marco 3). CA-09..CA-11.
 - [x] (2026-11-21) **Marco 4 — grafo + testes afetados** (Community M3, `feat/006-m3-grafo-e-afetados`; ligação com `tier` depende da spec 005): extração de imports nos analyzers, `src/core/graph.js`, `check --affected`, `verificationProof` recusando execução só com afetados, ligação com `tier`. Antes: confirmar motivo do `--test-concurrency=1`. CA-12..CA-17, CA-29.
 - [x] (2026-11-21) **Fechamento** (branch `chore/fechamento-005-006`): lacunas de teste e contrato apontadas na conferência critério a critério (CA-11, CA-17, CA-21, CA-22, CA-26, CA-27, CA-28, CA-30, schema do receipt), CI com coverage e refatoração para o CA-15. Ver "Fechamento" abaixo.
+- [x] (2026-11-22) **CA-15 — fechamento** (branch `chore/fechamento-100`, issue `FECH-2`): testes que só precisavam de um check passaram a receber um, módulos que só repassam o check recebem por injeção, e o check ficou ~45% mais barato. Ver "CA-15 — fechamento" abaixo.
 - [x] (2026-11-21) **Marco 5 — memória do repositório** (Community M4, `feat/006-m4-memoria`): `src/core/memory.js`, `memory build`, `index.md`, expiração. CA-19..CA-21.
 
 ## Emendas do blueprint (2026-11-21)
@@ -124,6 +125,28 @@ O que mudou, sem pular teste alcançado (o grafo continua conservador):
 
 **Por que não chegou a 60% na mediana.** 11 arquivos de teste passam pela superfície MCP ou pela CLI e alcançam o core inteiro, e os testes caros são de fluxo integrado (`start` → `check` → `accept` → `receipt`). Simulação com o grafo real: se o grafo seguisse o nome da tool até o handler, os testes MCP ainda alcançariam `flow.js` (80 de 113 arquivos) e a mediana ficaria em ~33%. A meta na mediana exige trocar testes de fluxo por testes de unidade — fica para spec própria.
 
+#### CA-15 — fechamento (2026-11-22)
+
+Mesma medição (tempo serial por arquivo de teste × `graph impact`, Windows 11), duas execuções:
+
+| Momento | Suíte serial | Arquivos com corte ≥ 60% | Corte mediano |
+|---|---|---|---|
+| `main` 0b4c7a8 (v1.6.0) | 229 s | 34 de 104 | 33% |
+| Fechamento do CA-15 | 202–205 s | 59 de 104 | 63–64% |
+
+Antes de mexer, um simulador sobre o grafo real (`deps` trocadas por hipótese, tempos medidos) mostrou onde estava o custo: o fecho de `checks.js` (64 arquivos) alcançado por testes que só queriam um resultado de check, e o fecho do `init` (26) alcançado por fixtures. O que mudou:
+
+- **Check mais barato (733 → ~400 ms no fixture de fluxo).** 11 chamadas ao git por check viraram 6:
+  - `gates.js` lista os arquivos analisáveis uma vez para os gates de tamanho e os três scans;
+  - `diff.js` usa um `git diff --raw --numstat` só e resolve a base sem o `rev-parse` prévio;
+  - o diff da tarefa fica no memo do check, compartilhado entre o tier do `accept` e o `oracle:tamper`.
+- **Injeção onde o módulo só repassa o check.** `watch(root, onEvent, { check })` e `rankCandidates(root, options, oracle)`: a CLI e o `flow.js` passam `runCheck`, então o comportamento do produto não muda; os testes de watch e de vagas passam `runGates`. `assess` passou a usar `runGates` direto: ele só lê falhas de gate e calcula o doctor à parte, então os relatórios de capacidade eram descartados.
+- **Testes que só precisavam de um check recebem um.** `receipt-format` e `onboarding-guide` passam um check sintético ao `generateReceipt` (o CA-22 usa `tests/fixtures/engine-check.json`, o check real do repo capturado com `--skip-project-commands`); `verification`, `check-fast` e `slots` usam `runGates`; `affected-fixture` escreve o contrato mínimo em vez de chamar `initProject`.
+- **Testes do repo do engine separados.** CA-12, CA-14 e CA-36 citam caminhos reais do engine e foram para `tests/graph-engine.test.js`; o teste do `runCheck` completo foi para `tests/check-run.test.js`. O `oracle:tamper` acusa `check-fast.test.js` (11 → 10) e `graph.test.js` (10 → 7); liberar é override humano na `FECH-2`.
+- O fixture do CA-27 imprime antes de falhar: falha silenciosa é tratada como transitória e repetida pelo `runner.js`.
+
+Nenhum teste alcançado deixou de rodar e nenhuma asserção saiu: 680 testes, 679 ok, 1 skip (o mesmo de antes).
+
 ## Removido ou trocado (já existe na Community)
 
 - **`full_suite_on_accept`** (RF-19 e CA-17 originais): trocada pelo gate de verificação existente. Em vez de policy nova, `verificationProof` passa a exigir `affected.mode` ausente ou `full`; com `require_verification_proof` ligado, receipt só de afetados não conclui a tarefa.
@@ -149,6 +172,8 @@ O que mudou, sem pular teste alcançado (o grafo continua conservador):
 
 - (Fechamento) Work item e issues por frente foram substituídos por um PR empilhado por marco e pela issue de fechamento `FECH-1` do dogfood: a rastreabilidade ficou nos PRs e no ExecPlan, sem board.
 - (Fechamento) CA-15 registrado como parcial com medição, sem rebaixar a meta: o grafo não pula teste alcançado, e reescrever a meta para caber no número seria trapaça de oráculo.
+- (CA-15, 2026-11-22) Injeção do check em `watch` e `rank` em vez de import preguiçoso: `import('...')` literal continua aresta no grafo (de propósito), então só tirar a dependência do módulo muda o que o teste alcança. Sem padrão: chamar sem o check é erro explícito, para nenhum caminho cair silenciosamente num check diferente.
+- (CA-15, 2026-11-22) Mover teste entre arquivos dispara `oracle:tamper` no arquivo de origem. Não se contornou o gate: o achado fica para override humano registrado na `FECH-2`.
 
 - (M1) `avgSessionMb` padrão 250 MB (contrato). O blueprint P6 fala em 0,3–0,5 GB por sessão somando servidores MCP; com `agent_processes` declarado, o valor medido substitui o padrão.
 - (M1) Sem FIFO estrito na fila: polling com backoff limitado pelo timeout. Ordem justa exigiria tickets de espera; fica como evolução se o dogfood mostrar inanição.
@@ -182,5 +207,6 @@ O que mudou, sem pular teste alcançado (o grafo continua conservador):
 (2026-11-21) Quatro marcos em PRs empilhados (#17, #18, #20, #22), mais o formato pela pilha da 005 (#21) e o fechamento; liberado na 1.6.0. 36 critérios atendidos, CA-15 parcial, CA-25 removido.
 
 - **O que funcionou:** o semáforo e a `capacity` pararam de ser hipótese no próprio desenvolvimento — duas sessões rodando suítes ao mesmo tempo levaram a suíte de ~100 s para mais de 18 min, exatamente o caso que a Frente 1 resolve. A conferência critério a critério antes de liberar achou 6 critérios só parcialmente cobertos que os PRs davam como prontos.
-- **O que não chegou:** o CA-15 na mediana. A meta foi escrita sem medir quanto da suíte é teste de fluxo integrado; o grafo está certo e conservador, e o limite está na forma dos testes. Próximo passo em spec própria: trocar testes de fluxo por testes de unidade onde o assunto é um módulo, e só então pensar em roteamento de tool no grafo.
+- **O que não chegou (na 1.6.0):** o CA-15 na mediana. A meta foi escrita sem medir quanto da suíte é teste de fluxo integrado; o grafo está certo e conservador, e o limite está na forma dos testes.
+- **CA-15 fechado depois (2026-11-22):** não precisou de spec nova nem de roteamento de tool no grafo. Medir antes de mexer (simulador sobre o grafo real) mostrou que o custo estava em testes que importavam o check inteiro para obter um resultado e em 11 chamadas ao git por check; os testes de fluxo de verdade continuam de fluxo.
 - **Achados laterais corrigidos:** `nanoctl graph` quebrado na `main`; rota `/receipt` do runtime aceitando check forjado no corpo.

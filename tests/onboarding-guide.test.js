@@ -10,10 +10,10 @@ import { installHooks } from '../src/core/hooks.js';
 import { scaffoldRepo } from '../src/core/scaffold.js';
 import { overview } from '../src/core/overview.js';
 import { generateReceipt } from '../src/core/receipt.js';
-import { receiptCheck } from '../src/core/checks.js';
 
-// The receipt records a check it is handed; run it the way the flow does.
-const receiptOf = async (dir, options) => generateReceipt(dir, { ...options, check: await receiptCheck(dir, options) });
+// The score only needs a receipt on disk; generateReceipt records the check it
+// is handed, so a synthetic green one keeps this test off the check machinery.
+const GREEN = { status: 'passed', projectCommandsRun: false, capabilities: {}, checks: [] };
 import { gitRun } from '../src/core/git.js';
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-ob-'));
@@ -64,7 +64,7 @@ test('onboarding-score: contexto conta ONBOARDING.md — projeto full chega a 10
   await scaffoldRepo(root);
   await overview(root);
   await onboardingGuide(root);
-  await receiptOf(root, { skipProjectCommands: true });
+  await generateReceipt(root, { check: GREEN });
   const result = await onboardingScore(root);
   assert.equal(result.score, 100, JSON.stringify(result.dimensions));
 });

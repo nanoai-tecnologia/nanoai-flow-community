@@ -9,7 +9,7 @@ import { acquireSlot, isOrphan, resolveSlotsDir, slotStatus } from '../src/core/
 import { runCommand } from '../src/core/runner.js';
 import { queueTimeoutMessage } from '../src/core/heavy.js';
 import { rankCandidates } from '../src/core/rank.js';
-import { runCheck } from '../src/core/checks.js';
+import { runGates } from '../src/core/gates.js';
 
 delete process.env.NANO_SLOT_HELD;
 // A separate process per session, running the core command runner directly.
@@ -133,7 +133,7 @@ test('CA-28: check com parallel e reuso: comando pesado reaproveitado não pega 
   const { dir } = await heavyProject(body);
   await mkdir(path.join(dir, '.nano', 'policies'), { recursive: true });
   await writeFile(path.join(dir, '.nano', 'policies', 'quality.yml'), 'schema_version: 1.0\nrules:\n  min_coverage:\n    enabled: true\n    minimum: 80\n');
-  const result = await runCheck(dir, {});
+  const result = await runGates(dir, {});
   const gate = result.checks.find((item) => item.name === 'quality:coverage');
   assert.equal(gate.reused, true);
   assert.equal(result.checks.find((item) => item.name === 'commands:check').status, 'passed');
@@ -151,7 +151,7 @@ test('CA-29: rank com 3 candidatos e 1 vaga executa os comandos pesados em séri
     await writeFile(path.join(root, name, '.nano', 'commands.yml'), `commands:\n  check:\n    command: node ../probe.mjs ${name} 200\n    safe: true\n    heavy: true\n`);
   }
   await writeFile(path.join(root, 'probe.mjs'), PROBE.replaceAll("'running'", "'../running'").replaceAll("'running/'", "'../running/'").replace("'overlap.log'", "'../overlap.log'"));
-  const ranked = await rankCandidates(root, { candidates: ['c1', 'c2', 'c3'], skipProjectCommands: false });
+  const ranked = await rankCandidates(root, { candidates: ['c1', 'c2', 'c3'], skipProjectCommands: false }, runGates);
   assert.equal(ranked.ranked.length, 3);
   assert.equal(await maxOverlap(root), 1);
 });

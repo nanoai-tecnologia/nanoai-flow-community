@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { rankCandidates } from '../src/core/rank.js';
+import { runCheck } from '../src/core/checks.js';
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-rank-'));
 
@@ -26,7 +27,7 @@ test('gera-N-filtra: candidato que passa vence o que falha', async () => {
   const root = await dir();
   await candidate(root, 'good', { valid: true });
   await candidate(root, 'bad', { valid: false });
-  const result = await rankCandidates(root, { candidates: ['bad', 'good'], skipProjectCommands: true });
+  const result = await rankCandidates(root, { candidates: ['bad', 'good'], skipProjectCommands: true }, runCheck);
   assert.equal(result.winner.candidate, 'good');
   assert.equal(result.winner.status, 'passed');
   assert.equal(result.ranked[1].candidate, 'bad');
@@ -36,14 +37,14 @@ test('entre dois que passam, maior força de oráculo vence', async () => {
   const root = await dir();
   await candidate(root, 'weak', { valid: true });
   await candidate(root, 'strong', { valid: true, commands: { check: { command: 'make check' }, coverage: { command: 'make cov' }, e2e: { command: 'make e2e' }, audit: { command: 'npm audit' } } });
-  const result = await rankCandidates(root, { candidates: ['weak', 'strong'], skipProjectCommands: true });
+  const result = await rankCandidates(root, { candidates: ['weak', 'strong'], skipProjectCommands: true }, runCheck);
   assert.equal(result.winner.candidate, 'strong');
   assert.ok(result.winner.oracleScore > result.ranked[1].oracleScore);
 });
 
 test('sem candidatos: ranking vazio e sem vencedor', async () => {
   const root = await dir();
-  const result = await rankCandidates(root, {});
+  const result = await rankCandidates(root, {}, runCheck);
   assert.deepEqual(result.ranked, []);
   assert.equal(result.winner, null);
 });
@@ -52,12 +53,12 @@ test('ranking é determinístico: duas rodadas dão a mesma ordem', async () => 
   const root = await dir();
   await candidate(root, 'a', { valid: true });
   await candidate(root, 'b', { valid: true });
-  const first = await rankCandidates(root, { candidates: ['a', 'b'], skipProjectCommands: true });
-  const second = await rankCandidates(root, { candidates: ['a', 'b'], skipProjectCommands: true });
+  const first = await rankCandidates(root, { candidates: ['a', 'b'], skipProjectCommands: true }, runCheck);
+  const second = await rankCandidates(root, { candidates: ['a', 'b'], skipProjectCommands: true }, runCheck);
   assert.deepEqual(first.ranked.map((c) => c.candidate), second.ranked.map((c) => c.candidate));
 });
 
 test('candidato fora da raiz é recusado pelo sandbox (MCP em parity-flow.test.js)', async () => {
   const root = await dir();
-  await assert.rejects(() => rankCandidates(root, { candidates: ['../fora'], skipProjectCommands: true }), /fora da raiz/);
+  await assert.rejects(() => rankCandidates(root, { candidates: ['../fora'], skipProjectCommands: true }, runCheck), /fora da raiz/);
 });

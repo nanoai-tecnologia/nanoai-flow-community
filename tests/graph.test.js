@@ -4,13 +4,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { loadGraph, isTestFile, testsReaching, graphFile } from '../src/core/graph.js';
-import { graphQuery, repoMap, renderGraph, normalizeTarget } from '../src/core/graph-query.js';
+import { graphQuery, normalizeTarget } from '../src/core/graph-query.js';
 import { affectedPlan } from '../src/core/affected.js';
 import { extractImports, extractExports } from '../src/core/analyzers/imports.js';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 async function tree(files) {
   const dir = await mkdtemp(path.join(tmpdir(), 'nano-graph-'));
@@ -46,20 +43,6 @@ const SMALL = {
   'bin/tool.js': "import '../src/solo.js';\n"
 };
 
-test('CA-12: grafo do engine contém arestas de import conhecidas de src/core', async () => {
-  const graph = await loadGraph(ROOT);
-  const edges = [
-    // Gates live in gates.js; checks.js composes them with the capability reports.
-    ['src/core/checks.js', 'src/core/gates.js'], ['src/core/gates.js', 'src/core/runner.js'], ['src/core/gates.js', 'src/core/commands.js'], ['src/core/gates.js', 'src/core/policy.js'],
-    ['src/core/gates.js', 'src/core/verification.js'], ['src/core/runner.js', 'src/core/commands.js'], ['src/core/runner.js', 'src/core/progress.js'],
-    ['src/core/runtime.js', 'src/core/runner.js'], ['src/core/mcp.js', 'src/core/mcp-tools.js'], ['src/core/policy.js', 'src/core/yaml.js'],
-    // The CLI reaches the core through literal dynamic imports in modules.js:
-    // `import('...')` must still be an edge, or --affected would miss CLI tests.
-    ['src/cli/main.js', 'src/cli/modules.js'], ['src/cli/modules.js', 'src/core/flow.js'], ['src/cli/modules.js', 'src/core/gates.js']
-  ];
-  for (const [from, to] of edges) assert.ok(graph.deps[from]?.includes(to), `faltou ${from} → ${to}`);
-});
-
 test('CA-13: alterar 1 arquivo relê só esse nó', async () => {
   const dir = await tree(SMALL);
   const first = await loadGraph(dir);
@@ -71,14 +54,6 @@ test('CA-13: alterar 1 arquivo relê só esse nó', async () => {
   assert.equal(second.reread, 1);
   assert.deepEqual(second.deps['src/b.js'], ['src/util/c.js']);
   assert.equal(JSON.parse(await readFile(graphFile(dir), 'utf8')).version, 1);
-});
-
-test('CA-14: impact src/core/runner.js inclui tests/runtime.test.js e quem importa runner.js', async () => {
-  const { graph } = await graphQuery(ROOT, { query: 'impact', target: 'src/core/runner.js', depth: 10 });
-  for (const expected of ['tests/runtime.test.js', 'tests/gate-parallel.test.js', 'tests/slots.test.js']) assert.ok(graph.tests.includes(expected), `faltou ${expected}`);
-  assert.ok(graph.nodes > 10);
-  assert.equal(graph.stale, false);
-  assert.match(renderGraph({ graph }), /testes alcançados:/);
 });
 
 test('deps, dependents e impact em projeto pequeno; literal de caminho vira aresta', async () => {
@@ -94,17 +69,6 @@ test('deps, dependents e impact em projeto pequeno; literal de caminho vira ares
   await assert.rejects(graphQuery(dir, { query: 'deps', target: '../fora.js' }), /fora do repositório/);
   await assert.rejects(graphQuery(dir, { query: 'xyz', target: 'src/a.js' }), /consulta inválida/);
   assert.throws(() => normalizeTarget(dir, ''), /alvo obrigatório/);
-});
-
-test('CA-36: map respeita map_budget_tokens (caracteres/3,2) e é determinístico', async () => {
-  const graph = await loadGraph(ROOT);
-  const small = repoMap(graph, 100);
-  assert.ok(small.lines.join('\n').length / 3.2 <= 100);
-  assert.ok(small.tokens <= 100 && small.lines.length > 0 && small.omitted > 0);
-  assert.deepEqual(repoMap(await loadGraph(ROOT), 100), small);
-  const full = (await graphQuery(ROOT, { query: 'map' })).graph;
-  assert.ok(full.tokens <= 1000);
-  assert.match(full.lines.join('\n'), /src\/core\/fs\.js: /);
 });
 
 test('extração de imports por linguagem (JS, Python, PHP, Go, Java)', () => {

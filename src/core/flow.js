@@ -155,7 +155,7 @@ export async function overviewFlow(root, args = {}) {
 // Best-of-N candidates are attempts too (RF-12): they count in the cost of the
 // accepted task.
 export async function rankFlow(root, args = {}) {
-  const result = await rankCandidates(root, args);
+  const result = await rankCandidates(root, args, runCheck);
   if (args.issue) await updateIssueState(root, args.issue, (state) => ({ ...state, candidates: (state.candidates ?? 0) + result.ranked.length }));
   return result;
 }

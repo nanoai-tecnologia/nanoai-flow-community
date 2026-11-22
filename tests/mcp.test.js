@@ -128,7 +128,8 @@ test('CA-01: toda resposta MCP é JSON compacto (sem indentação)', async () =>
 test('CA-27: três falhas seguidas do mesmo gate geram a dica de escalonamento', async () => {
   const root = await flowProject();
   const { writeFile } = await import('node:fs/promises');
-  await writeFile(`${root}/.nano/commands.yml`, 'commands:\n  check:\n    command: node -e "process.exit(3)"\n    safe: true\n');
+  // Prints before failing: a silent failure is retried as transient (runner.js).
+  await writeFile(`${root}/.nano/commands.yml`, 'commands:\n  check:\n    command: node -e "console.error(1); process.exit(3)"\n    safe: true\n');
   const results = [];
   for (let i = 0; i < 3; i += 1) results.push(await callTool(root, 'nano_run_check', { issue: 'ISSUE-1' }));
   assert.equal(results[0].next[0].tool, 'nano_check');

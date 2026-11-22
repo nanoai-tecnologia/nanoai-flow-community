@@ -8,6 +8,7 @@ export const load = {
   artifacts: () => import('../core/artifacts.js'),
   assess: () => import('../core/assess.js'),
   bench: () => import('../core/bench.js'),
+  checks: () => import('../core/checks.js'),
   ci: () => import('../core/ci.js'),
   commands: () => import('../core/commands.js'),
   detect: () => import('../core/detect.js'),

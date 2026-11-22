@@ -8,6 +8,7 @@ import { emit, detectIdes, readModel } from '../src/core/emitters.js';
 import { doctorScore } from '../src/core/doctor.js';
 import { sync } from '../src/core/sync.js';
 import { watch } from '../src/core/watch.js';
+import { runGates } from '../src/core/gates.js';
 import { installHooks } from '../src/core/hooks.js';
 import { scaffoldRepo } from '../src/core/scaffold.js';
 import { gitRun } from '../src/core/git.js';
@@ -122,7 +123,7 @@ test('init --dry-run não escreve nada', async () => {
 test('watch roda gates iniciais e emite evento', async () => {
   const root = await gitProject();
   const events = [];
-  const watcher = await watch(root, (e) => events.push(e), { debounceMs: 50 });
+  const watcher = await watch(root, (e) => events.push(e), { debounceMs: 50, check: runGates });
   watcher.close();
   assert.equal(events.length, 1);
   assert.ok(['passed', 'failed'].includes(events[0].status));

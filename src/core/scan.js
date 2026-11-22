@@ -73,10 +73,12 @@ function scanLines(text, patterns, allowMarker = ALLOW_MARKER) {
   return hits;
 }
 
-async function scanFiles(root, patterns, filter, allowGlobs = [], allowMarker = ALLOW_MARKER) {
+// `listed`: the analyzable files the caller already listed, so a check asks git
+// once instead of once per scan.
+async function scanFiles(root, patterns, filter, { allowGlobs = [], allowMarker = ALLOW_MARKER, listed } = {}) {
   // Same cut as the size gates: a file the policy excludes must not keep
   // blocking the commit through a scan.
-  const files = (await analyzableFiles(root)).filter(filter);
+  const files = (listed ?? await analyzableFiles(root)).filter(filter);
   const findings = [];
   for (const file of files) {
     const rel = path.relative(root, file);
@@ -91,18 +93,18 @@ function matchesAllow(rel, allowGlobs) {
   return allowGlobs.some((glob) => normalized === glob || normalized.startsWith(glob.replace(/\*+$/, '')));
 }
 
-export async function secretScan(root, allowGlobs = []) {
+export async function secretScan(root, allowGlobs = [], { files } = {}) {
   const patterns = [...SECRET_PATTERNS, { rule: 'high-entropy', test: highEntropyHit }];
-  const findings = await scanFiles(root, patterns, isTextFile, allowGlobs);
+  const findings = await scanFiles(root, patterns, isTextFile, { allowGlobs, listed: files });
   return { name: 'security:secret-scan', status: findings.length ? 'failed' : 'passed', findings };
 }
 
-export async function debugScan(root) {
-  const findings = await scanFiles(root, DEBUG_PATTERNS, isCodeFile);
+export async function debugScan(root, { files } = {}) {
+  const findings = await scanFiles(root, DEBUG_PATTERNS, isCodeFile, { listed: files });
   return { name: 'quality:no-debug-code', status: findings.length ? 'failed' : 'passed', findings };
 }
 
-export async function injectionScan(root) {
-  const findings = await scanFiles(root, INJECTION_PATTERNS, isTextFile, [], INJECTION_ALLOW_MARKER);
+export async function injectionScan(root, { files } = {}) {
+  const findings = await scanFiles(root, INJECTION_PATTERNS, isTextFile, { allowMarker: INJECTION_ALLOW_MARKER, listed: files });
   return { name: 'security:prompt-injection', status: findings.length ? 'failed' : 'passed', findings };
 }

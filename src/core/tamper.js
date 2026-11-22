@@ -118,7 +118,7 @@ export function tamperFix(item, issue) {
 }
 
 export async function tamperGate(root, options = {}) {
-  const diff = await taskDiff(root, options.base);
+  const diff = await taskDiff(root, options.base, options.memo);
   if (!diff) return { name: 'oracle:tamper', status: 'passed', message: 'sem git ou sem base: diff não medido', findings: [] };
   const released = await releasedFindings(root, options.issue);
   const all = await tamperFindings(root, diff);

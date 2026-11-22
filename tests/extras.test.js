@@ -11,6 +11,7 @@ import { secretScan } from '../src/core/scan.js';
 import { emit } from '../src/core/emitters.js';
 import { initProject } from '../src/core/init.js';
 import { watch, watchStatus } from '../src/core/watch.js';
+import { runGates } from '../src/core/gates.js';
 import { catalogYaml } from '../src/core/catalog-template.js';
 import { installPack } from './pack-fixture.js';
 
@@ -118,7 +119,7 @@ test('watch grava status consumível por watchStatus', async () => {
   const root = await dir();
   await mkdir(path.join(root, '.nano'), { recursive: true });
   await writeFile(path.join(root, '.nano/project.yml'), 'name: x\n');
-  const watcher = await watch(root, () => {}, { debounceMs: 50 });
+  const watcher = await watch(root, () => {}, { debounceMs: 50, check: runGates });
   watcher.close();
   const status = await watchStatus(root);
   assert.equal(status.running, true);
