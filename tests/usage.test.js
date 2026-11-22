@@ -1,56 +1,43 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { callTool } from '../src/core/mcp.js';
 import { collectUsage, readTranscript } from '../src/core/usage.js';
 import { flowProject, put } from './flow-fixture.js';
+import { SENTINEL, USAGE, PRICING, transcriptLines } from './usage-fixture.js';
 
-const SENTINEL = 'SEGREDO-SENTINELA-NAO-PODE-VAZAR';
-const USAGE = { models: ['model-a'], turns: 14, toolCalls: 31, tokens: { input: 41000, output: 6200, cacheRead: 390000, cacheWrite: 22000 } };
-const PRICING = 'currency: USD\nmodels:\n  model-a:\n    input: 3.00\n    output: 15.00\n    cacheRead: 0.30\n    cacheWrite: 3.75\n';
+// Core side of CA-07..CA-09; the same checks through nano_generate_receipt live
+// in parity-flow.test.js.
 
-function transcriptLines() {
-  const assistant = (id, model, usage, content) => ({ type: 'assistant', message: { id, role: 'assistant', model, usage, content } });
-  return [
-    { type: 'user', message: { role: 'user', content: `pedido com ${SENTINEL}` } },
-    assistant('m1', 'model-a', { input_tokens: 100, output_tokens: 10, cache_read_input_tokens: 1000, cache_creation_input_tokens: 50 }, [{ type: 'text', text: SENTINEL }]),
-    assistant('m1', 'model-a', { input_tokens: 100, output_tokens: 10, cache_read_input_tokens: 1000, cache_creation_input_tokens: 50 }, [{ type: 'tool_use', name: 'x', input: { path: SENTINEL } }]),
-    assistant('m2', 'model-b', { input_tokens: 200, output_tokens: 20, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, [{ type: 'tool_use' }, { type: 'tool_use' }]),
-    { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: SENTINEL }] } }
-  ].map((line) => JSON.stringify(line)).join('\n') + '\nlinha-que-nao-e-json\n';
-}
-
-async function receiptSummary(root, args = {}) {
-  const result = await callTool(root, 'nano_generate_receipt', { skipProjectCommands: true, issue: 'ISSUE-1', ...args });
-  return { result, raw: await readFile(path.join(root, '.nano', 'receipts', 'receipts.jsonl'), 'utf8') };
-}
-
-test('CA-07: adapter file → usage do receipt igual ao .nano/usage.json normalizado', async () => {
-  const root = await flowProject();
+test('CA-07 (core): adapter file → usage igual ao .nano/usage.json normalizado, com issue e faixa', async () => {
+  const root = await flowProject({ git: false });
   await put(root, '.nano/project.yml', 'name: x\nusage:\n  adapter: file\n');
   await put(root, '.nano/usage.json', JSON.stringify(USAGE));
-  const { result } = await receiptSummary(root);
-  const usage = result.summary.usage;
-  assert.equal(result.summary.schemaVersion, '1.1');
+  const { usage } = await collectUsage(root, { issue: 'ISSUE-1', tier: 'standard' });
   assert.deepEqual({ models: usage.models, turns: usage.turns, toolCalls: usage.toolCalls, tokens: usage.tokens }, USAGE);
   assert.equal(usage.source, 'file');
-  assert.equal(result.summary.issue, 'ISSUE-1');
-  assert.equal(result.summary.tier, 'standard');
+  assert.equal(usage.issue, 'ISSUE-1');
+  assert.equal(usage.tier, 'standard');
 });
 
-test('CA-08: adapter transcript-jsonl soma tokens, turnos e tool calls sem vazar conteúdo', async () => {
-  const root = await flowProject();
+test('CA-08 (core): adapter transcript-jsonl soma tokens, turnos e tool calls sem levar conteúdo nem caminho', async () => {
+  const root = await flowProject({ git: false });
   await put(root, '.nano/project.yml', 'name: x\nusage:\n  adapter: transcript-jsonl\n');
   await put(root, 'tmp/session.jsonl', transcriptLines());
-  const { result, raw } = await receiptSummary(root, { usageFrom: 'tmp/session.jsonl' });
-  const usage = result.summary.usage;
-  assert.deepEqual(usage.tokens, { input: 300, output: 30, cacheRead: 1000, cacheWrite: 50 });
-  assert.equal(usage.turns, 2, 'mensagem repetida (mesmo id) conta um turno');
-  assert.equal(usage.toolCalls, 3);
-  assert.deepEqual(usage.models.sort(), ['model-a', 'model-b']);
-  assert.ok(!raw.includes(SENTINEL), 'conteúdo do transcript vazou para o receipt');
-  assert.ok(!raw.includes('session.jsonl'), 'caminho do transcript vazou para o receipt');
+  const result = await collectUsage(root, { usageFile: path.join(root, 'tmp/session.jsonl') });
+  assert.deepEqual(result.usage.tokens, { input: 300, output: 30, cacheRead: 1000, cacheWrite: 50 });
+  assert.equal(result.usage.turns, 2, 'mensagem repetida (mesmo id) conta um turno');
+  assert.equal(result.usage.toolCalls, 3);
+  assert.deepEqual(result.usage.models.sort(), ['model-a', 'model-b']);
+  assert.ok(!JSON.stringify(result).includes(SENTINEL), 'conteúdo do transcript vazou para o usage');
+  assert.ok(!JSON.stringify(result).includes('session.jsonl'), 'caminho do transcript vazou para o usage');
+});
+
+test('CA-09 (core): sem adapter → usage null com usageReason', async () => {
+  const root = await flowProject({ git: false });
+  const result = await collectUsage(root, {});
+  assert.equal(result.usage, null);
+  assert.match(result.usageReason, /usage\.adapter/);
 });
 
 test('transcript-jsonl lê chaves configuráveis (neutralidade)', async () => {
@@ -60,14 +47,6 @@ test('transcript-jsonl lê chaves configuráveis (neutralidade)', async () => {
   const usage = await readTranscript(path.join(root, 't.jsonl'), { role_key: 'who', role_value: 'bot', model_key: 'llm', usage_key: 'counts', id_key: 'none', content_key: 'none', tool_type: 'x', fields: { input: 'in', output: 'out', cacheRead: 'cr', cacheWrite: 'cw' } });
   assert.deepEqual(usage.tokens, { input: 10, output: 14, cacheRead: 0, cacheWrite: 0 });
   assert.equal(usage.turns, 2);
-});
-
-test('CA-09: sem adapter → usage null + usageReason, receipt continua passed', async () => {
-  const root = await flowProject();
-  const { result } = await receiptSummary(root);
-  assert.equal(result.summary.usage, null);
-  assert.match(result.summary.usageReason, /usage\.adapter/);
-  assert.equal(result.summary.status, 'passed');
 });
 
 test('CA-10: com pricing.yml o custo bate com o cálculo manual; modelo sem preço → cost null + aviso', async () => {

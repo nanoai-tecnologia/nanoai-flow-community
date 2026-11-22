@@ -4,7 +4,6 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { rankCandidates } from '../src/core/rank.js';
-import { callTool } from '../src/core/mcp.js';
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-rank-'));
 
@@ -42,14 +41,6 @@ test('entre dois que passam, maior força de oráculo vence', async () => {
   assert.ok(result.winner.oracleScore > result.ranked[1].oracleScore);
 });
 
-test('tool MCP nano_rank_candidates devolve vencedor', async () => {
-  const root = await dir();
-  await candidate(root, 'good', { valid: true });
-  await candidate(root, 'bad', { valid: false });
-  const result = await callTool(root, 'nano_rank_candidates', { candidates: ['bad', 'good'], skipProjectCommands: true });
-  assert.equal(result.winner.candidate, 'good');
-});
-
 test('sem candidatos: ranking vazio e sem vencedor', async () => {
   const root = await dir();
   const result = await rankCandidates(root, {});
@@ -64,4 +55,9 @@ test('ranking é determinístico: duas rodadas dão a mesma ordem', async () => 
   const first = await rankCandidates(root, { candidates: ['a', 'b'], skipProjectCommands: true });
   const second = await rankCandidates(root, { candidates: ['a', 'b'], skipProjectCommands: true });
   assert.deepEqual(first.ranked.map((c) => c.candidate), second.ranked.map((c) => c.candidate));
+});
+
+test('candidato fora da raiz é recusado pelo sandbox (MCP em parity-flow.test.js)', async () => {
+  const root = await dir();
+  await assert.rejects(() => rankCandidates(root, { candidates: ['../fora'], skipProjectCommands: true }), /fora da raiz/);
 });

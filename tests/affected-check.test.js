@@ -1,71 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runCheck } from '../src/core/checks.js';
+import { runCheck, receiptCheck } from '../src/core/checks.js';
 import { generateReceipt } from '../src/core/receipt.js';
+
+// The receipt records a check it is handed; run it the way the flow does.
+const receiptOf = async (dir, options) => generateReceipt(dir, { ...options, check: await receiptCheck(dir, options) });
 import { verificationProof } from '../src/core/verification.js';
 import { start } from '../src/core/start.js';
-import { codeTestMap } from '../src/core/graph-query.js';
-import { callTool } from '../src/core/mcp-tools.js';
-import { initProject } from '../src/core/init.js';
+import { codeTestMap, graphQuery } from '../src/core/graph-query.js';
+import { git, CATALOG, project, commandOutput } from './affected-fixture.js';
 
 delete process.env.NANO_SLOT_HELD;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-
-function git(dir, ...args) {
-  return execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' });
-}
-
-// The test command prints which files it ran, so the check result shows what
-// the affected run really executed.
-const CATALOG = `commands:
-  test:
-    command: node run-tests.mjs
-    affected_command: node run-tests.mjs {tests}
-    safe: true
-    heavy: true
-  check:
-    parallel: true
-    composed_of:
-      - test
-  coverage:
-    command: node run-tests.mjs
-    safe: true
-    heavy: true
-`;
-
-const SOURCES = {
-  '.gitignore': '.nano/cache/\n.nano/receipts/\n.slots/\n',
-  'run-tests.mjs': "const files = process.argv.slice(2);\nconsole.log(files.length ? `ran:${files.join(',')}` : 'ran:all');\n",
-  'src/a.js': "import { b } from './b.js';\nexport const a = () => b();\n",
-  'src/b.js': 'export const b = () => 1;\n',
-  'src/c.js': 'export const c = () => 3;\n',
-  'tests/a.test.js': "import { a } from '../src/a.js';\n",
-  'tests/c.test.js': "import { c } from '../src/c.js';\n"
-};
-
-// `init: true` builds a full contract so the whole check can go green (the
-// verification proof needs a green receipt).
-async function project(extraCatalog = CATALOG, options = {}) {
-  const dir = await mkdtemp(path.join(tmpdir(), 'nano-affected-'));
-  const resources = `resources:\n  slots_dir: ${path.join(dir, '.slots').replace(/\\/g, '/')}\n`;
-  if (options.init) await initProject(dir, { yes: true });
-  const projectYml = options.init ? `${await readFile(path.join(dir, '.nano/project.yml'), 'utf8')}${resources}` : `project:\n  name: afetados\n${resources}`;
-  for (const [rel, content] of Object.entries({ ...SOURCES, '.nano/project.yml': projectYml, '.nano/commands.yml': extraCatalog })) {
-    await mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
-    await writeFile(path.join(dir, rel), content);
-  }
-  git(dir, 'init', '-q', '-b', 'main');
-  git(dir, 'add', '-A');
-  git(dir, 'commit', '-q', '-m', 'base');
-  return dir;
-}
-
-const commandOutput = (check) => JSON.stringify(check.checks.find((item) => item.name === 'commands:check')?.result ?? {});
 
 test('CA-15: check --affected roda só os testes alcançados e registra affected no resultado', async () => {
   const dir = await project();
@@ -110,13 +59,13 @@ test('CA-17: receipt só com --affected não é prova de verificação; o comple
   await writeFile(path.join(dir, 'src/b.js'), 'export const b = () => 2;\n');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'muda b');
-  const affected = await generateReceipt(dir, { affected: true, base: 'HEAD~1' });
+  const affected = await receiptOf(dir, { affected: true, base: 'HEAD~1' });
   assert.equal(affected.summary.affected.mode, 'affected');
   const refused = await verificationProof(dir);
   assert.equal(refused.proven, false);
   assert.match(refused.reason, /só rodou testes afetados; rode o check completo/);
   await new Promise((resolve) => setTimeout(resolve, 5));
-  const full = await generateReceipt(dir, {});
+  const full = await receiptOf(dir, {});
   assert.equal(full.summary.affected, undefined);
   assert.equal((await verificationProof(dir)).proven, true);
 });
@@ -126,7 +75,7 @@ test('CA-17: receipt com affected.mode full (fallback) também é prova', async 
   await writeFile(path.join(dir, 'package.json'), '{}\n');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'pkg');
-  const receipt = await generateReceipt(dir, { affected: true, base: 'HEAD~1' });
+  const receipt = await receiptOf(dir, { affected: true, base: 'HEAD~1' });
   assert.equal(receipt.summary.affected.mode, 'full');
   assert.equal((await verificationProof(dir)).proven, true);
 });
@@ -150,11 +99,7 @@ test('mapa código→teste: arquivos citados no título valem; sem arquivo no gr
   assert.match(none.testsReason, /nenhum arquivo da issue/);
 });
 
-test('nano_overview { graph } e nano_run_check { affected } expõem grafo e afetados via MCP', async () => {
-  const result = await callTool(ROOT, 'nano_overview', { graph: { query: 'deps', target: 'src/core/runner.js' } });
+test('grafo (core): deps de src/core/runner.js incluem commands.js (MCP em parity-flow.test.js)', async () => {
+  const result = await graphQuery(ROOT, { query: 'deps', target: 'src/core/runner.js' });
   assert.ok(result.graph.files.includes('src/core/commands.js'));
-  const dir = await project();
-  const check = await callTool(dir, 'nano_run_check', { affected: true });
-  assert.equal(check.affected.mode, 'affected');
 });
-

@@ -6,6 +6,8 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-11-21
+
 ### Added
 - **Spec 006 M1 — capacidade e semáforo.** `nanoctl inspect --resources` / `nano_inspect_project { resources: true }` mede CPU (amostrada por `os.cpus()`, porque `loadavg` é zero no Windows), memória, processos de agente declarados em `resources.agent_processes` e o custo histórico por comando (`.nano/cache/runs.jsonl`), e recomenda sessões, subagents e comandos pesados com teto humano de 3–4 sessões, cota do provedor (`provider_limits`) e `OLLAMA_NUM_PARALLEL` para `local_model`. Comandos `heavy: true` (template: `test`, `coverage`, `build`, `e2e`) passam por um semáforo entre sessões e worktrees em `~/.nano/slots`, com limpeza de vaga órfã, fila com timeout e fail-open; respeitado por `parallel: true`, sem vaga para resultado reaproveitado.
 - **Spec 006 M2 — contexto estável.** Gates `context:cache-stable` (data, UUID, hash, timestamp, caminho absoluto, contador em arquivo emitido), `context:budget` (`AGENTS.md`/`CLAUDE.md` ≤ 100 linhas e 12.000 bytes; skill ≤ 3 módulos) e `context:fresh` (link ou arquivo citado que não existe), com limites e allowlists em `quality.yml`. Teste de determinismo do `emit`.
@@ -43,6 +45,17 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
   - **Valores de edição:** `EDITIONS = ['SHARED_CORE', 'COMMUNITY', 'ENTERPRISE']` e `OFFERINGS = ['COMMUNITY', 'ENTERPRISE']`; `PROFESSIONAL` virou `ENTERPRISE` e `ENTERPRISE_FUTURE` deixou de existir. `detectEdition` devolve `'community'` ou `'enterprise'`.
   - **Ficam no overlay (ADR 0004 §6, mantida pela ADR 0008):** packs avançados por stack — os 16 packs (laravel, cakephp, spring, django, fastapi, flask, rails, node-monorepo, nextjs, node-vue, go, rust, ruby, php-composer, java-maven, dotnet) saíram de `stack-defs.js` e entram pelo ponto de extensão `.nano/stacks.json`; a Community distribui `generic`, `node` (JS/TS) e `python`. Também ficam no overlay os papéis especializados (dev-backend, dev-frontend, integration-qa, reviewer, security; o `init` da Community instala só o papel genérico `developer`), as policies organizacionais, o Intelligence MCP e a skill `nanoai-flow-intelligence`.
 
+### Changed
+- **CLI carrega módulos por subcomando.** `src/cli/main.js` mantém estáticos só argumentos, edição e help; o resto entra por `import('...')` literal (`src/cli/modules.js`), que o grafo segue como aresta. `help`/`--help` caem de ~200 ms para ~107 ms por execução.
+- **Help antes do despachante.** `bin/nanoctl.js` responde `nanoctl`, `help [cmd]` e `<cmd> --help|-h` por `src/cli/help.js` (só leitura) antes de carregar a CLI: help sem efeito colateral por construção.
+- **Gates separados do `check`.** `src/core/gates.js` (`runGates`, `createBaseline`) tem os gates estáticos, de policy, governança e execução; `runCheck` (`checks.js`) compõe capacidades (doctor, oracle, trace, accept, observability) + gates + `--affected`, com o mesmo resultado e a mesma ordem. Teste de um gate não importa mais doctor/accept/trace.
+- **Receipt registra o check que recebe.** `generateReceipt` exige `options.check` e não roda check; `flow.receiptFlow` e o runtime rodam `receiptCheck` antes. O fecho de imports do `receipt.js` cai de 66 para 10 arquivos do core.
+- **Grafo:** um literal que só nomeia um arquivo de teste (`'tests/x.test.js'`) deixa de ser aresta; import real de teste continua contando.
+- **Linha do `receipts.jsonl` guarda 20 linhas da saída de comando que falhou** (a pasta guarda 40): receipt com falha e stdout longo fica em 17,8% dos bytes da pasta (CA-22, era 21,8%).
+- `receipt.layout` (nome da spec) passa a valer junto com `receipts.layout`; `receipts.layout` vence se os dois existirem.
+- CI da Community roda a suíte com coverage (80% linhas/branches/funções) numa execução só.
+- **`check --affected` seleciona menos testes (spec 006, CA-15 parcial).** Com as mudanças acima e testes de unidade importando só o módulo testado, 31–34 dos 113 arquivos de `src/core` cortam ≥ 60% do tempo de testes (antes: 1 de 103); mediana de 29–38% (antes: 25%).
+
 ### Deprecated
 - `NANOAI_EDITION=professional` continua aceito como `enterprise` por uma versão minor; use `NANOAI_EDITION=enterprise`. A config do overlay segue em `.nano-pro/config.json`.
 
@@ -50,6 +63,8 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 - Nomes antigos das tools MCP (`nano_run_check`, `nano_generate_receipt`, `nano_list_commands`, … 42 no total): seguem funcionando como alias da superfície consolidada nesta minor e saem na seguinte.
 
 ### Fixed
+- **`nanoctl graph ...` quebrava** com `ReferenceError: rest is not defined`.
+- **Runtime `POST /receipt` aceitava `check` no corpo** e gravava o resultado enviado pelo cliente HTTP; agora o servidor sempre roda o check e ignora o do corpo.
 - **Incorporação da linha `nano-flow` (ADR 0008 §7 do umbrella).** Correções que só existiam na linha congelada `jeanstayne/nano-flow`:
   - **stop-gate respeita `stop_hook_active`.** Num Stop já bloqueado uma vez, o hook libera (exit 0) em vez de travar o host em loop quando o vermelho depende de decisão humana. Só o booleano literal `true` libera; stdin vazio, inválido ou ausente preserva o bloqueio. Teste de drift garante que `.nano/hooks/stop-gate.mjs` é idêntico ao template do gerador (independente de CRLF/LF).
   - **`exclude:` no `quality.yml`** para artefato de build **versionado** (bundle que o deploy consome sem rodar o empacotador), o caso que o `.gitignore` não cobre. Gates de tamanho e os scans de segredo, debug e injeção honram a mesma exclusão (`src/core/sources.js`).

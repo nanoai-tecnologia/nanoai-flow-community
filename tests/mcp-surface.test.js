@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import nodePath from 'node:path';
 import { toolList, callTool, dispatch, legacyToolList } from '../src/core/mcp.js';
 import { SURFACE, resolveSurfaceCall, surfaceStep } from '../src/core/mcp-surface.js';
 import { CAPABILITIES, MCP_ONLY_TOOLS } from '../src/core/capabilities.js';
-import { flowProject } from './flow-fixture.js';
+import { flowProject, readyIssue, put } from './flow-fixture.js';
+import { logOverride } from '../src/core/overrides.js';
+import { initProject } from '../src/core/init.js';
 
 // CA-33: ~8 high-level tools, enum arguments, aliases of the old tools for one
 // minor; no forced grammar (RF-30).
@@ -80,4 +85,84 @@ test('CA-22: regras e skill emitidas crescem no máximo 400 caracteres e ensinam
   await initProject(root, { yes: true });
   const skill = (await readFile(path.join(root, '.nano/model/skills/nano-project-workflow/SKILL.md'), 'utf8')).replace(/\r\n/g, '\n');
   assert.ok(skill.length - SKILL_1_5 <= 400, `skill +${skill.length - SKILL_1_5}`);
+});
+
+// Edition over MCP (moved from edition.test.js) and the tier flow over MCP
+// (moved from tier.test.js): the unit tests keep the core checks.
+
+const editionRoot = () => mkdtempSync(nodePath.join(os.tmpdir(), 'nano-ed-'));
+
+function enterpriseRoot() {
+  const r = editionRoot();
+  mkdirSync(nodePath.join(r, '.nano-pro'), { recursive: true });
+  writeFileSync(nodePath.join(r, '.nano-pro', 'config.json'), '{}');
+  return r;
+}
+
+test('MCP tools/list: Community expõe SDD e análise do repositório (ADR 0008)', async () => {
+  const { tools } = await dispatch(editionRoot(), { method: 'tools/list' });
+  const names = tools.map((t) => t.name);
+  assert.ok(names.includes('nano_check'), 'superfície consolidada presente');
+  assert.ok(names.includes('nano_files'), 'file-op core presente');
+  assert.ok(names.includes('nano_plan'), 'SDD na Community');
+  const targets = tools.find((t) => t.name === 'nano_inspect').inputSchema.properties.target.enum;
+  for (const target of ['overview', 'trace', 'assess', 'bench', 'onboarding']) assert.ok(targets.includes(target), `${target} deve estar na Community`);
+  const aliases = legacyToolList().map((t) => t.name);
+  for (const name of ['nano_run_check', 'nano_read_file', 'nano_overview', 'nano_trace', 'nano_assess', 'nano_create_spec', 'nano_create_adr', 'nano_create_work_item', 'nano_bench', 'nano_onboarding']) {
+    assert.ok(aliases.includes(name), `${name} deve seguir chamável como alias`);
+  }
+});
+
+test('MCP tools/list: Enterprise expõe a mesma superfície', async () => {
+  const community = (await dispatch(editionRoot(), { method: 'tools/list' })).tools;
+  const enterprise = (await dispatch(enterpriseRoot(), { method: 'tools/list' })).tools;
+  assert.deepEqual(enterprise, community);
+});
+
+test('MCP tools/call: Community executa tool de análise', async () => {
+  const root = editionRoot();
+  await initProject(root, {});
+  const res = await dispatch(root, { method: 'tools/call', params: { name: 'nano_overview', arguments: {} } });
+  assert.notEqual(res.isError, true, res.content?.[0]?.text);
+});
+
+test('CA-18 (MCP): nano_start sem override mantém a faixa; com override rebaixa', async () => {
+  const root = await flowProject();
+  const kept = await callTool(root, 'nano_start', { issueId: 'ISSUE-1', tier: 'trivial' });
+  assert.equal(kept.tier, 'standard');
+  assert.match(kept.tierRefused, /override humano/);
+  await logOverride(root, 'mudança de uma linha', { issue: 'ISSUE-1', finding: 'tier:trivial' });
+  const lowered = await callTool(root, 'nano_start', { issueId: 'ISSUE-1', tier: 'trivial' });
+  assert.equal(lowered.tier, 'trivial');
+  await assert.rejects(() => callTool(root, 'nano_start', { issueId: 'ISSUE-1', tier: 'enorme' }), /trivial, standard, complex/);
+});
+
+test('CA-15: faixa trivial — check + receipt bastam; start não exige critério nem card', async () => {
+  const root = await flowProject({ issue: readyIssue({ labels: ['tier:trivial'], acceptanceCriteria: [], column: 'Backlog' }) });
+  const started = await callTool(root, 'nano_start', { issueId: 'ISSUE-1' });
+  assert.equal(started.ready, true);
+  assert.equal(started.tier, 'trivial');
+  assert.equal(started.next[0].tool, 'nano_check');
+  const check = await callTool(root, 'nano_run_check', { issue: 'ISSUE-1' });
+  assert.equal(check.status, 'passed', JSON.stringify(check.failed));
+  assert.equal(check.next[0].tool, 'nano_receipt');
+  const receipt = await callTool(root, 'nano_generate_receipt', { issue: 'ISSUE-1' });
+  assert.equal(receipt.summary.status, 'passed');
+  assert.deepEqual(receipt.next, []);
+});
+
+test('CA-15: accept de issue trivial não cobra card/assignee', async () => {
+  const root = await flowProject({ issue: readyIssue({ labels: ['tier:trivial'], started: true, assignees: [] }) });
+  const report = await callTool(root, 'nano_accept', { issue: 'ISSUE-1' });
+  assert.ok(!report.gaps.some((gap) => gap.kind === 'started-without-assignee'), JSON.stringify(report.gaps));
+});
+
+test('CA-16 (fluxo): accept mede o diff e devolve next para reentrar na faixa mínima', async () => {
+  const root = await flowProject({ issue: readyIssue({ labels: ['tier:trivial'] }) });
+  for (const name of ['a', 'b', 'c', 'd']) await put(root, `src/${name}.js`, 'export default 1;\n');
+  const report = await callTool(root, 'nano_accept', { issue: 'ISSUE-1' });
+  const gap = report.gaps.find((item) => item.kind === 'tier-underdeclared');
+  assert.equal(gap.evidence.minimum, 'standard');
+  assert.equal(report.next[0].tool, 'nano_start');
+  assert.deepEqual(report.next[0].args, { issue: 'ISSUE-1', tier: 'standard' });
 });

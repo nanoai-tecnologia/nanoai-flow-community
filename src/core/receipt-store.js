@@ -13,8 +13,11 @@ import { LAYOUTS, receiptLine } from './receipt-format.js';
 export const RECEIPTS_DIR = path.join('.nano', 'receipts');
 export const JSONL = 'receipts.jsonl';
 
+// Spec 006 names the key `receipt.layout`; the code shipped `receipts.layout`.
+// Both are accepted and `receipts.layout` wins when a project declares both.
 export async function receiptLayout(root) {
-  const layout = (await readProject(root))?.receipts?.layout;
+  const project = await readProject(root);
+  const layout = project?.receipts?.layout ?? project?.receipt?.layout;
   return LAYOUTS.includes(layout) ? layout : 'jsonl';
 }
 

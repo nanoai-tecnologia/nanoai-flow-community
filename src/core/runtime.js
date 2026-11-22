@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { detectProject } from './detect.js';
 import { listCommands } from './commands.js';
 import { runCommand } from './runner.js';
-import { runCheck } from './checks.js';
+import { runCheck, receiptCheck } from './checks.js';
 import { generateReceipt } from './receipt.js';
 import { createWorkItem, decomposeWorkItem } from './work-items.js';
 import { createChangeRequest } from './scm.js';
@@ -23,6 +23,13 @@ function send(response, status, data) {
   response.end(JSON.stringify(data, null, 2));
 }
 
+// The receipt always records a check run here: a `check` in the request body
+// is ignored, so an HTTP caller cannot hand in a forged result.
+async function receiptRoute(root, body) {
+  const { check: _ignored, ...options } = body ?? {};
+  return generateReceipt(root, { ...options, check: await receiptCheck(root, options) });
+}
+
 async function route(root, url, request) {
   if (url.pathname === '/project') return detectProject(root);
   if (url.pathname === '/commands') return listCommands(root);
@@ -30,7 +37,7 @@ async function route(root, url, request) {
   if (url.pathname === '/trace') return trace(root, await readBody(request));
   if (url.pathname === '/accept') return accept(root, await readBody(request));
   if (url.pathname === '/check') return runCheck(root, await readBody(request));
-  if (url.pathname === '/receipt') return generateReceipt(root, await readBody(request));
+  if (url.pathname === '/receipt') return receiptRoute(root, await readBody(request));
   if (url.pathname === '/work-items') return workItemRoute(root, await readBody(request));
   if (url.pathname === '/work-items/decompose') return decomposeRoute(root, await readBody(request));
   if (url.pathname === '/change-requests') return createChangeRequest(root, 'local', await readBody(request));

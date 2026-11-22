@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { receiptStats, percentile } from '../src/core/receipt-stats.js';
-import { callTool } from '../src/core/mcp.js';
+import { receiptStats, percentile, renderStats } from '../src/core/receipt-stats.js';
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-stats-'));
 
@@ -29,6 +28,25 @@ test('CA-11: agrega por issue aceita, faixa e modelo; issue sem accept fica fora
   assert.deepEqual(Object.keys(stats.byTier).sort(), ['standard', 'trivial']);
   assert.deepEqual(Object.keys(stats.byModel).sort(), ['model-a', 'model-b']);
   assert.equal(stats.byTier.trivial.tokens.median, 2100);
+});
+
+// cacheHitRate = cacheRead / (input + cacheRead) per accepted task (cacheWrite
+// does not count), reported as nearest-rank median and p90 per group.
+const cached = (input, cacheRead, extra = {}) => usage(input, { tokens: { input, output: 50, cacheRead, cacheWrite: 999 }, ...extra });
+
+test('CA-11: taxa de cache por tarefa vem de cacheRead vs input, com mediana e p90 por faixa e modelo', async () => {
+  const root = await dir();
+  await receipt(root, 'c1', { ...ok, issue: 'I-1', tier: 'trivial', usage: cached(1000, 3000) });
+  await receipt(root, 'c2', { ...ok, issue: 'I-2', tier: 'trivial', usage: cached(1000, 1000) });
+  await receipt(root, 'c3', { ...ok, issue: 'I-3', tier: 'standard', usage: cached(900, 100, { models: ['model-b'] }) });
+  await receipt(root, 'c4', { ...ok, issue: 'I-4', tier: 'standard', usage: cached(500, 0, { models: ['model-b'] }) });
+  await receipt(root, 'c5', { ...ok, issue: 'I-5', tier: 'standard', usage: cached(0, 0, { models: ['model-b'] }) });
+  const stats = await receiptStats(root);
+  assert.deepEqual(stats.overall.cacheHitRate, { median: 0.1, p90: 0.75 }, 'tarefa sem input nem cacheRead fica fora');
+  assert.deepEqual(stats.byTier.trivial.cacheHitRate, { median: 0.5, p90: 0.75 });
+  assert.deepEqual(stats.byTier.standard.cacheHitRate, { median: 0, p90: 0.1 });
+  assert.deepEqual(stats.byModel['model-a'].cacheHitRate, { median: 0.5, p90: 0.75 });
+  assert.match(renderStats(stats), /todas .* 0\.10 \/ 0\.75/);
 });
 
 test('CA-29: soma todas as tentativas da issue e reporta mediana e p90 por modelo, sem média', async () => {
@@ -75,11 +93,12 @@ test('CA-13: stats sobre 1.000 receipts sintéticos em < 2 s', async () => {
   assert.ok(elapsed < 2000, `${elapsed.toFixed(0)} ms`);
 });
 
-test('MCP: nano_generate_receipt { stats: true } devolve a agregação sem gerar receipt', async () => {
+test('stats (core) só lê: não gera receipt nem altera os existentes (MCP em parity-flow.test.js)', async () => {
   const root = await dir();
   await receipt(root, 'r1', { ...ok, issue: 'I-1', usage: usage(1000) });
-  const stats = await callTool(root, 'nano_generate_receipt', { stats: true });
-  assert.equal(stats.status, 'passed');
-  assert.equal((await readdir(path.join(root, '.nano', 'receipts'))).length, 1);
-  assert.ok(await readFile(path.join(root, '.nano', 'receipts', 'r1', 'summary.json'), 'utf8'));
+  const before = await readFile(path.join(root, '.nano', 'receipts', 'r1', 'summary.json'), 'utf8');
+  const stats = await receiptStats(root);
+  assert.equal(stats.accepted, 1);
+  assert.deepEqual(await readdir(path.join(root, '.nano', 'receipts')), ['r1']);
+  assert.equal(await readFile(path.join(root, '.nano', 'receipts', 'r1', 'summary.json'), 'utf8'), before);
 });

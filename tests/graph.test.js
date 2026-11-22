@@ -41,16 +41,21 @@ const SMALL = {
   'tests/a.test.js': "import { a } from '../src/a.js';\n",
   'tests/c.test.js': "import { c } from '../src/util/c.js';\n",
   'tests/cli.test.js': "const cli = path.join(ROOT, 'bin', 'tool.js');\n",
+  // Names another test in a string: data, not an edge (it would inherit a.test's reach).
+  'tests/meta.test.js': "const expected = ['tests/a.test.js'];\n",
   'bin/tool.js': "import '../src/solo.js';\n"
 };
 
 test('CA-12: grafo do engine contém arestas de import conhecidas de src/core', async () => {
   const graph = await loadGraph(ROOT);
   const edges = [
-    ['src/core/checks.js', 'src/core/runner.js'], ['src/core/checks.js', 'src/core/commands.js'], ['src/core/checks.js', 'src/core/policy.js'],
-    ['src/core/checks.js', 'src/core/verification.js'], ['src/core/runner.js', 'src/core/commands.js'], ['src/core/runner.js', 'src/core/progress.js'],
+    // Gates live in gates.js; checks.js composes them with the capability reports.
+    ['src/core/checks.js', 'src/core/gates.js'], ['src/core/gates.js', 'src/core/runner.js'], ['src/core/gates.js', 'src/core/commands.js'], ['src/core/gates.js', 'src/core/policy.js'],
+    ['src/core/gates.js', 'src/core/verification.js'], ['src/core/runner.js', 'src/core/commands.js'], ['src/core/runner.js', 'src/core/progress.js'],
     ['src/core/runtime.js', 'src/core/runner.js'], ['src/core/mcp.js', 'src/core/mcp-tools.js'], ['src/core/policy.js', 'src/core/yaml.js'],
-    ['src/cli/main.js', 'src/core/checks.js']
+    // The CLI reaches the core through literal dynamic imports in modules.js:
+    // `import('...')` must still be an edge, or --affected would miss CLI tests.
+    ['src/cli/main.js', 'src/cli/modules.js'], ['src/cli/modules.js', 'src/core/flow.js'], ['src/cli/modules.js', 'src/core/gates.js']
   ];
   for (const [from, to] of edges) assert.ok(graph.deps[from]?.includes(to), `faltou ${from} → ${to}`);
 });
@@ -84,6 +89,7 @@ test('deps, dependents e impact em projeto pequeno; literal de caminho vira ares
   assert.deepEqual(impact.tests, ['tests/a.test.js', 'tests/c.test.js']);
   assert.deepEqual(impact.levels.map((level) => level.items), [['src/b.js', 'tests/c.test.js'], ['src/a.js'], ['tests/a.test.js']]);
   assert.deepEqual((await graphQuery(dir, { query: 'impact', target: 'src/solo.js' })).graph.tests, ['tests/cli.test.js']);
+  assert.deepEqual((await graphQuery(dir, { query: 'deps', target: 'tests/meta.test.js' })).graph.files, []);
   assert.equal((await graphQuery(dir, { query: 'deps', target: 'nao/existe.js' })).graph.inGraph, false);
   await assert.rejects(graphQuery(dir, { query: 'deps', target: '../fora.js' }), /fora do repositório/);
   await assert.rejects(graphQuery(dir, { query: 'xyz', target: 'src/a.js' }), /consulta inválida/);
@@ -136,7 +142,8 @@ test('CA-15/CA-16: --affected roda só os testes que alcançam o diff; config fo
   await writeFile(path.join(dir, 'src/util/c.js'), 'export function c() { return 2; }\n');
   await writeFile(path.join(dir, 'README.md'), '# y\n');
   const plan = await affectedPlan(dir);
-  assert.deepEqual([plan.mode, plan.tests, plan.totalTests], ['affected', ['tests/a.test.js', 'tests/c.test.js'], 3]);
+  // 4 tests in SMALL; tests/meta.test.js only names a.test.js, so it is not selected.
+  assert.deepEqual([plan.mode, plan.tests, plan.totalTests], ['affected', ['tests/a.test.js', 'tests/c.test.js'], 4]);
   for (const [file, reason] of [['package.json', /config/], ['.nano/commands.yml', /config/], ['.nano/policies/quality.yml', /config/], ['package-lock.json', /config/], ['dados.json', /fora do grafo/]]) {
     const scratch = await repo({ ...SMALL, 'package.json': '{}\n' });
     await mkdir(path.dirname(path.join(scratch, file)), { recursive: true });

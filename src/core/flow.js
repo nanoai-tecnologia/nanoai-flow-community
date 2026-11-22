@@ -1,4 +1,4 @@
-import { runCheck } from './checks.js';
+import { runCheck, receiptCheck } from './checks.js';
 import { start } from './start.js';
 import { accept } from './accept.js';
 import { generateReceipt } from './receipt.js';
@@ -126,7 +126,9 @@ export async function receiptFlow(root, args = {}) {
   const state = await issueState(root, issue);
   const tier = issue ? await issueTier(root, issue, { state, inputPath: args.inputPath }) : undefined;
   const usageInfo = await usageForFlow(root, args, { issue, tier, state });
-  const { check: stored, ...result } = await generateReceipt(root, { ...args, issue, tier, tiers: tiersFor(issue, tier), usageInfo });
+  const receiptArgs = { ...args, issue, tier, tiers: tiersFor(issue, tier), usageInfo };
+  const check = args.check ?? await receiptCheck(root, receiptArgs);
+  const { check: stored, ...result } = await generateReceipt(root, { ...receiptArgs, check });
   const checks = (result.summary.checks ?? []).map((check) => (check.status === 'failed' ? { ...check, fix: fixFor(check) } : check));
   const ctx = await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath });
   return { ...result, next: nextForReceipt({ ...result.summary, checks }, ctx) };

@@ -110,3 +110,18 @@ test('receipt de HEAD antigo não prova o estado atual: gate falha', async () =>
   const gate = result.checks.find((c) => c.name === 'verification:proof');
   assert.equal(gate.status, 'failed');
 });
+
+test('CA-17: runCheck com require_verification_proof reprova receipt só de afetados e aceita o completo', async () => {
+  const root = await dir();
+  await writeValidProject(root, { requireProof: true });
+  initGit(root);
+  const usageInfo = { usage: null, usageReason: 'sem adapter', usageWarnings: [] };
+  const green = { status: 'passed', projectCommandsRun: true, checks: [], capabilities: {} };
+  await generateReceipt(root, { check: { ...green, affected: { mode: 'affected', tests: ['tests/a.test.js'], fallbackReason: null } }, usageInfo });
+  const refused = (await runCheck(root, { skipProjectCommands: true })).checks.find((c) => c.name === 'verification:proof');
+  assert.equal(refused.status, 'failed');
+  assert.match(refused.message, /só rodou testes afetados; rode o check completo/);
+  await generateReceipt(root, { check: green, usageInfo });
+  const accepted = (await runCheck(root, { skipProjectCommands: true })).checks.find((c) => c.name === 'verification:proof');
+  assert.equal(accepted.status, 'passed');
+});

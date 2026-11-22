@@ -4,11 +4,11 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { detectEdition } from '../src/core/edition.js';
-import { dispatch, legacyToolList } from '../src/core/mcp.js';
-import { main } from '../src/cli/main.js';
 import { doctorScore } from '../src/core/doctor.js';
 import { createChangeRequest } from '../src/core/scm.js';
 import { initProject } from '../src/core/init.js';
+import { CAPABILITIES, MCP_ONLY_TOOLS, offeringForTool, offeringForCli } from '../src/core/capabilities.js';
+import { overview } from '../src/core/overview.js';
 
 const communityRoot = () => mkdtempSync(path.join(os.tmpdir(), 'nano-ed-'));
 function enterpriseRoot() {
@@ -41,31 +41,30 @@ test('detectEdition: NANOAI_EDITION aceita enterprise e o valor antigo professio
   assert.equal(withEdition('qualquer', () => detectEdition(communityRoot())), 'community');
 });
 
-test('MCP tools/list: Community expõe SDD e análise do repositório (ADR 0008)', async () => {
-  const { tools } = await dispatch(communityRoot(), { method: 'tools/list' });
-  const names = tools.map((t) => t.name);
-  assert.ok(names.includes('nano_check'), 'superfície consolidada presente');
-  assert.ok(names.includes('nano_files'), 'file-op core presente');
-  assert.ok(names.includes('nano_plan'), 'SDD na Community');
-  const targets = tools.find((t) => t.name === 'nano_inspect').inputSchema.properties.target.enum;
-  for (const target of ['overview', 'trace', 'assess', 'bench', 'onboarding']) assert.ok(targets.includes(target), `${target} deve estar na Community`);
-  const aliases = legacyToolList().map((t) => t.name);
+// Core side of the edition gate; tools/list, tools/call and the CLI over the
+// real transports live in mcp-surface.test.js and parity.test.js.
+
+test('oferta (core): Community oferece SDD, análise e file-ops nas tools (ADR 0008)', () => {
   for (const name of ['nano_run_check', 'nano_read_file', 'nano_overview', 'nano_trace', 'nano_assess', 'nano_create_spec', 'nano_create_adr', 'nano_create_work_item', 'nano_bench', 'nano_onboarding']) {
-    assert.ok(aliases.includes(name), `${name} deve seguir chamável como alias`);
+    assert.equal(offeringForTool(name), 'COMMUNITY', `${name} deve estar na Community`);
   }
 });
 
-test('MCP tools/list: Enterprise expõe a mesma superfície', async () => {
-  const community = (await dispatch(communityRoot(), { method: 'tools/list' })).tools;
-  const enterprise = (await dispatch(enterpriseRoot(), { method: 'tools/list' })).tools;
-  assert.deepEqual(enterprise, community);
+test('oferta (core): Enterprise não muda a superfície, toda tool declarada é Community', () => {
+  const declared = [...CAPABILITIES.flatMap((capability) => capability.mcp), ...MCP_ONLY_TOOLS];
+  assert.deepEqual(declared.filter((name) => offeringForTool(name) !== 'COMMUNITY'), []);
 });
 
-test('MCP tools/call: Community executa tool de análise', async () => {
+test('oferta (core): comandos de análise da CLI são Community', () => {
+  for (const cmd of ['overview', 'assess', 'trace', 'bench', 'onboarding']) assert.equal(offeringForCli(cmd), 'COMMUNITY', cmd);
+});
+
+test('Community executa análise do repositório direto no core', async () => {
   const root = communityRoot();
   await initProject(root, {});
-  const res = await dispatch(root, { method: 'tools/call', params: { name: 'nano_overview', arguments: {} } });
-  assert.notEqual(res.isError, true, res.content?.[0]?.text);
+  const data = await withEdition(undefined, () => overview(root, { write: false }));
+  assert.equal(withEdition(undefined, () => detectEdition(root)), 'community');
+  assert.ok(data && typeof data === 'object');
 });
 
 test('doctor: Community entrega maturidade completa', async () => {
@@ -75,31 +74,6 @@ test('doctor: Community entrega maturidade completa', async () => {
   assert.equal(typeof full.score, 'number');
   assert.equal(typeof full.levelName, 'string');
   assert.equal(full.mode, undefined, 'não existe mais modo básico');
-});
-
-test('CLI: Community executa comando de análise sem aviso de edição', async () => {
-  const root = communityRoot();
-  await initProject(root, {});
-  const prevCwd = process.cwd();
-  const prevExit = process.exitCode;
-  const errs = [];
-  const origErr = console.error;
-  const origLog = console.log;
-  console.error = (m) => errs.push(String(m));
-  console.log = () => {};
-  let exit;
-  try {
-    process.chdir(root);
-    await withEdition(undefined, () => main(['overview', '--json']));
-    exit = process.exitCode;
-  } finally {
-    process.chdir(prevCwd);
-    console.error = origErr;
-    console.log = origLog;
-    process.exitCode = prevExit;
-  }
-  assert.notEqual(exit, 2);
-  assert.ok(!errs.join('\n').includes('Enterprise'), errs.join('\n'));
 });
 
 test('change request remoto: Community registra local e avisa que é Enterprise', async () => {

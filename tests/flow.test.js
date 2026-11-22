@@ -1,61 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dispatch, callTool } from '../src/core/mcp.js';
 import { doctorScore } from '../src/core/doctor.js';
 import { overview } from '../src/core/overview.js';
 import { runCheck } from '../src/core/checks.js';
-import { flowProject } from './flow-fixture.js';
+import { mkdir, readdir } from 'node:fs/promises';
+import path from 'node:path';
+import { flowProject, readyIssue } from './flow-fixture.js';
 import { oracleStrength } from '../src/core/oracle.js';
 import { nextForDoctor } from '../src/core/next-doctor.js';
-import { shapeDoctor } from '../src/core/flow.js';
+import { shapeDoctor, checkFlow, doctorFlow, startFlow, receiptFlow, usageForFlow, issueTier, rankFlow } from '../src/core/flow.js';
 import { conciseOverview } from '../src/core/concise.js';
+import { issueState, updateIssueState } from '../src/core/flow-state.js';
 
-// CA-05: an agent that only chains next[0] from nano_start reaches
-// nano_generate_receipt without an out-of-order call. No LLM: the "agent" is
-// this loop.
-async function followNext(root, first) {
-  const trail = [];
-  let step = first;
-  for (let guard = 0; step && guard < 8; guard += 1) {
-    trail.push(step.tool);
-    const result = await callTool(root, step.tool, step.args);
-    step = result.next?.[0];
-    if (step && step.tool === null) throw new Error(`parou em humano: ${step.why}`);
-  }
-  return trail;
-}
-
-// Since M5 `next` points at the consolidated surface.
-const ORDER = ['nano_start', 'nano_check', 'nano_accept', 'nano_receipt'];
-
-function assertInOrder(trail) {
-  const positions = trail.map((tool) => ORDER.indexOf(tool));
-  for (let i = 1; i < positions.length; i += 1) assert.ok(positions[i] >= positions[i - 1], `fora de ordem: ${trail.join(' → ')}`);
-  assert.equal(trail.at(-1), 'nano_receipt');
-}
-
-test('CA-05: encadear só next[0] vai do start ao receipt sem chamada fora de ordem', async () => {
-  const root = await flowProject();
-  const trail = await followNext(root, { tool: 'nano_start', args: { issueId: 'ISSUE-1' } });
-  assert.deepEqual(trail, ORDER);
-});
-
-test('CA-05/CA-24: com require_verification_proof o encadeamento continua em ordem e termina no receipt', async () => {
-  const root = await flowProject({ requireProof: true });
-  const trail = await followNext(root, { tool: 'nano_run_check', args: { issue: 'ISSUE-1', skipProjectCommands: true } });
-  assertInOrder(trail);
-  assert.equal(trail[1], 'nano_check', 'check rápido sem prova leva ao check completo');
-});
-
-test('CA-01: toda resposta MCP é JSON compacto (sem indentação)', async () => {
-  const root = await flowProject();
-  for (const [name, args] of [['nano_doctor', {}], ['nano_run_check', { skipProjectCommands: true }], ['nano_start', { issueId: 'ISSUE-1' }], ['nano_list_commands', {}]]) {
-    const result = await dispatch(root, { method: 'tools/call', params: { name, arguments: args } });
-    const text = result.content[0].text;
-    assert.ok(!text.includes('\n'), `${name}: tem quebra de linha`);
-    assert.equal(text, JSON.stringify(JSON.parse(text)), `${name}: não está compacto`);
-  }
-});
+// Flow layer called directly (the MCP tools wrap these functions); the chain
+// over MCP (CA-05, CA-01, CA-27) lives in mcp.test.js.
 
 test('CA-02: doctor e overview concise reduzem ≥ 25% os bytes vs 1.5.0 (indentado, full) no próprio repo', async () => {
   const root = process.cwd();
@@ -79,40 +37,57 @@ function keys(value, prefix = '') {
 test('CA-03: detail full contém todas as chaves da saída 1.5.0', async () => {
   const root = await flowProject();
   const legacyCheck = await runCheck(root, { skipProjectCommands: true });
-  const fullCheck = await callTool(root, 'nano_run_check', { skipProjectCommands: true, detail: 'full' });
+  const fullCheck = await checkFlow(root, { skipProjectCommands: true, detail: 'full' });
   for (const key of keys(legacyCheck)) assert.ok(keys(fullCheck).includes(key), `check full sem ${key}`);
-  const fullDoctor = await callTool(root, 'nano_doctor', { detail: 'full' });
+  const fullDoctor = await doctorFlow(root, { detail: 'full' });
   for (const key of keys(await doctorScore(root))) assert.ok(keys(fullDoctor).includes(key), `doctor full sem ${key}`);
-  const fullStart = await callTool(root, 'nano_start', { issueId: 'ISSUE-1', detail: 'full' });
+  const fullStart = await startFlow(root, { issueId: 'ISSUE-1', detail: 'full' });
   assert.match(fullStart.protocol, /ISSUE-1/, 'protocolo em prosa só em full');
-  const conciseStart = await callTool(root, 'nano_start', { issueId: 'ISSUE-1' });
+  const conciseStart = await startFlow(root, { issueId: 'ISSUE-1' });
   assert.equal(conciseStart.protocol, undefined);
 });
 
 test('detail inválido é erro de input com os valores aceitos', async () => {
   const root = await flowProject();
-  await assert.rejects(() => callTool(root, 'nano_run_check', { skipProjectCommands: true, detail: 'verbose' }), /concise, full/);
+  await assert.rejects(() => checkFlow(root, { skipProjectCommands: true, detail: 'verbose' }), /concise, full/);
 });
 
 test('CA-28: terceira rodada de CI numa tarefa com ci_rounds 2 leva a next humano', async () => {
   const root = await flowProject({ ceremony: 'ci_rounds: 2\n' });
   const args = { issue: 'ISSUE-1', skipProjectCommands: true, ciRound: true };
-  await callTool(root, 'nano_run_check', args);
-  const second = await callTool(root, 'nano_run_check', args);
+  await checkFlow(root, args);
+  const second = await checkFlow(root, args);
   assert.notEqual(second.next[0].tool, null);
-  const third = await callTool(root, 'nano_run_check', args);
+  const third = await checkFlow(root, args);
   assert.equal(third.next[0].tool, null);
   assert.match(third.next[0].why, /CI/);
 });
 
-test('CA-27: três falhas seguidas do mesmo gate geram a dica de escalonamento', async () => {
-  const root = await flowProject();
-  const { writeFile } = await import('node:fs/promises');
-  await writeFile(`${root}/.nano/commands.yml`, 'commands:\n  check:\n    command: node -e "process.exit(3)"\n    safe: true\n');
-  const results = [];
-  for (let i = 0; i < 3; i += 1) results.push(await callTool(root, 'nano_run_check', { issue: 'ISSUE-1' }));
-  assert.equal(results[0].next[0].tool, 'nano_check');
-  assert.ok(results[0].next[0].fix.length >= 1);
-  assert.equal(results[2].next[0].tool, null);
-  assert.match(results[2].next[0].why, /escalar/);
+test('receipt stats pela camada de fluxo só agrega: nenhum receipt é gerado', async () => {
+  const root = await flowProject({ git: false });
+  const stats = await receiptFlow(root, { stats: true });
+  assert.equal(stats.status, 'skipped');
+  assert.equal(stats.receipts ?? 0, 0);
+  assert.ok(!(await readdir(path.join(root, '.nano'))).includes('receipts'), 'stats gerou receipt');
+});
+
+test('usageFrom do MCP fica confinado à raiz do projeto', async () => {
+  const root = await flowProject({ git: false });
+  await assert.rejects(() => usageForFlow(root, { usageFrom: '../fora.jsonl' }, {}), /fora da raiz/);
+});
+
+test('faixa da issue: a registrada no start vence a declarada; sem issue vale o default', async () => {
+  const root = await flowProject({ git: false, issue: readyIssue({ labels: ['tier:trivial'] }) });
+  assert.equal(await issueTier(root, 'ISSUE-1'), 'trivial');
+  assert.equal(await issueTier(root, undefined), 'standard');
+  await updateIssueState(root, 'ISSUE-1', (state) => ({ ...state, tier: 'complex' }));
+  assert.equal(await issueTier(root, 'ISSUE-1'), 'complex');
+});
+
+test('RF-12: candidatos do best-of-N contam como tentativas da issue', async () => {
+  const root = await flowProject({ git: false });
+  for (const name of ['a', 'b']) await mkdir(path.join(root, name), { recursive: true });
+  const result = await rankFlow(root, { issue: 'ISSUE-1', candidates: ['a', 'b'], skipProjectCommands: true });
+  assert.equal(result.ranked.length, 2);
+  assert.equal((await issueState(root, 'ISSUE-1')).candidates, 2);
 });

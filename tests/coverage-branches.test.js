@@ -7,10 +7,10 @@ import { detectProject } from '../src/core/detect.js';
 import { commandsTemplate, projectTemplate } from '../src/core/templates.js';
 import { numericRule, ruleEnabled, isCodeFile, readQuality } from '../src/core/policy.js';
 import { renderCi } from '../src/core/ci.js';
-import { main } from '../src/cli/main.js';
-
-// Exercises spec/scope/… through the CLI. They are Community offering
-// (ADR 0008), so no edition override is needed.
+import { createSpec } from '../src/core/specs.js';
+import { createMilestone, createBrief, appendDecision } from '../src/core/artifacts.js';
+import { scaffoldRepo } from '../src/core/scaffold.js';
+import { renderHelp, renderCommandHelp, offeringForCli } from '../src/core/capabilities.js';
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-cov-'));
 
@@ -79,23 +79,17 @@ test('renderCi cai no local por padrão', () => {
   assert.match(renderCi('desconhecido').path, /local-check/);
 });
 
-test('main roteia comandos de governança sem erro', async () => {
+test('governança direto no core: spec, milestone, brief, decisão e scaffold', async () => {
   const root = await dir();
-  const cwd = process.cwd();
-  process.chdir(root);
-  try {
-    await main(['init', '--yes']);
-    await main(['spec', 'create', 'auth']);
-    await main(['milestone', 'create', 'M inicial']);
-    await main(['brief', 'create', 'proj']);
-    await main(['decision', 'add', 'usar node test']);
-    await main(['scope', 'roles']);
-    await main(['scaffold']);
-  } finally {
-    process.chdir(cwd);
-  }
+  assert.match((await createSpec(root, 'auth')).id, /^001-auth$/);
+  assert.match((await createMilestone(root, 'M inicial')).file, /M\d+-m-inicial\.md$/i);
+  assert.equal((await createBrief(root, 'proj')).created, true);
+  assert.match((await appendDecision(root, 'usar node test')).entry, /usar node test/);
+  await scaffoldRepo(root);
+  await assert.rejects(() => createSpec(root, ''), /nome/);
 });
 
-test('main comando desconhecido lança', async () => {
-  await assert.rejects(() => main(['inexistente', 'sub']), /Unknown command/);
+test('comando desconhecido cai no help global e na oferta aberta', () => {
+  assert.equal(renderCommandHelp('inexistente'), renderHelp());
+  assert.equal(offeringForCli('inexistente'), 'COMMUNITY');
 });

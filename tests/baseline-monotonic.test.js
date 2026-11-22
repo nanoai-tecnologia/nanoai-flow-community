@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createBaseline } from '../src/core/checks.js';
+import { createBaseline } from '../src/core/gates.js';
 import { listFiles } from '../src/core/fs.js';
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-baseline-'));
