@@ -6,6 +6,8 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-11-22
+
 ### Added
 - **Gate de workflows (`npm run workflow-gate`, também no CI).** Lint sem dependência dos arquivos de `.github/workflows`: `: ` dentro de valor sem aspas, tab na indentação e ausência de `on:`/`jobs:`. O GitHub descarta um workflow inválido sem rodar nada nem falhar check — foi assim que o `release.yml` do #25 perdeu o `workflow_dispatch`.
 
