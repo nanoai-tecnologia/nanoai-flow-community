@@ -40,6 +40,8 @@ test('initialize negocia protocolVersion do cliente quando suportada', async () 
   assert.equal(unknown.protocolVersion, '2025-06-18');
   const missing = await dispatch('.', { method: 'initialize', params: {} });
   assert.equal(missing.protocolVersion, '2025-06-18');
+  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.deepEqual(missing.serverInfo, { name: 'nano-flow', version: pkg.version }, 'serverInfo segue a versão do package.json');
 });
 
 test('tools/call com erro de execução retorna isError, não erro de protocolo', async () => {
