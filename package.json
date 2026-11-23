@@ -1,6 +1,6 @@
 {
   "name": "@nanoai-tecnologia/nano-flow",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "Deterministic, zero-token, provider-neutral kernel for AI-First engineering.",
   "type": "module",
   "license": "Apache-2.0",
