@@ -100,6 +100,19 @@ test('accept verifica comando cadastrado no catálogo', async () => {
   assert.equal(report.summary.declaredCriteria, 0);
 });
 
+test('accept roda uma vez o comando que vários critérios citam', async () => {
+  const root = await dir();
+  const input = baseInput();
+  const criteria = ['CA-1', 'CA-2', 'CA-3'].map((id) => ({ id, text: id, checked: true, testCommandRef: 'acceptance_count' }));
+  input.issues = [{ ...validIssue(), acceptanceCriteria: criteria }];
+  const count = `node -e "require('fs').appendFileSync('tally.txt', 'x')"`;
+  await prepare(root, input, `${DEFAULT_COMMANDS}  acceptance_count:\n    command: ${count}\n    safe: true\n`);
+  const report = await accept(root);
+  assert.equal(report.status, 'passed');
+  assert.equal(report.summary.verifiedCriteria, 3);
+  assert.equal(await readFile(path.join(root, 'tally.txt'), 'utf8'), 'x');
+});
+
 test('accept --no-tests valida referência sem declarar execução', async () => {
   const report = await validAcceptanceScenario({ runTests: false });
   assert.equal(report.status, 'passed');

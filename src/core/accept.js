@@ -128,11 +128,14 @@ function scopeToIssue(input, issueId) {
   return { ...input, issues };
 }
 
+// Criteria usually cite the same command (`test`): without a memo each one
+// re-ran it. A caller's memo (receipt, check) is kept; otherwise the
+// invocation gets its own, so one accept runs each command at most once.
 export async function accept(root, options = {}) {
   const loaded = await loadTraceInput(root, options);
   if (!loaded) return { schemaVersion: TRACE_SCHEMA_VERSION, capability: 'accept', configured: false, status: 'skipped', summary: { reason: 'trace-input-not-found' }, gaps: [], evidence: [] };
   const input = scopeToIssue(loaded, options.issue);
-  const results = await evaluateIssues(root, input, options);
+  const results = await evaluateIssues(root, input, { ...options, memo: options.memo ?? new Map() });
   const report = buildAcceptReport(input, results.flatMap((item) => item.gaps), results.flatMap((item) => item.evidence));
   if (options.write !== false) await writeAcceptReport(root, report, options);
   return report;
