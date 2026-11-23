@@ -10,6 +10,9 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 - **Check completo ~2,5× mais rápido.** A suíte (`tools/test-suite.mjs`) rodava com `--test-concurrency=1` sem motivo registrado; agora roda os arquivos de teste em paralelo com `availableParallelism() - 1` processos (cada arquivo continua isolado no próprio processo). `--concurrency=N` ou `NANO_TEST_CONCURRENCY=N` ajustam; `1` volta ao modo serial; valor inválido é erro. O coverage nativo segue somando todos os processos e o limite de 80% segue reprovando.
 - **Gates de política em paralelo.** Scans, governança, contexto, neutralidade e observabilidade só leem a árvore e agora rodam juntos (com a checagem de tamanho e os relatórios de capacidade), na mesma ordem de saída e sem chamada extra ao git. O check rápido (`--skip-project-commands`) cai ~26%.
 
+### Fixed
+- **`accept` roda cada comando uma vez.** Chamado direto (`nano_accept`, `nanoctl accept`), o aceite executava o `testCommandRef` de cada critério sem memo: 3 critérios apontando para `test` rodavam a suíte 3 vezes. Num eval com Opus 5.5 (spec 006 M2), isso foram 35 dos 54 min da tarefa. Agora a invocação cria o próprio memo quando o chamador (receipt, check) não passa um; o resultado é o mesmo, com uma execução por comando.
+
 ## [1.6.1] - 2026-11-22
 
 ### Added
