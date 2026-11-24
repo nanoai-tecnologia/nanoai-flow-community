@@ -80,6 +80,8 @@ O engine continua zero-token: **mede, julga e registra**. Quem implementa a prop
 
 ## Critérios de aceite
 
+Status (2026-11-24): todos atendidos no #49 — `tests/evolution.test.js`, `tests/evolution-verify.test.js`, `tests/mcp-surface.test.js`.
+
 | CA | Verifica | Requisito |
 |---|---|---|
 | **CA-C1-1** | `scan` agrupa falhas de receipts e do `failures.jsonl` por assinatura, sem contar duas vezes o mesmo estado e sem infra; grupo visto em 1 estado não vira gap | RF-C1-1..RF-C1-3 |
