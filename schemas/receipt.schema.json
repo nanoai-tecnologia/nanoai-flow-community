@@ -12,7 +12,11 @@
     "exitCode": { "enum": [0, 1] },
     "createdAt": { "type": "string" },
     "role": { "type": "string" },
-    "checks": { "type": "array" },
+    "checks": {
+      "description": "Spec 007 (receipt 1.2): a failed command gate carries failureClass infra | code (RF-A7-1).",
+      "type": "array",
+      "items": { "type": "object", "properties": { "failureClass": { "enum": ["infra", "code"] } } }
+    },
     "capabilities": { "type": "object" },
     "evidence": { "type": "array", "items": { "type": "string" } },
     "projectCommandsRun": { "type": "boolean" },
@@ -21,6 +25,44 @@
       "description": "Spec 007 (receipt 1.2): sha256 of HEAD plus every local change to a non-ignored file, as seen by the recorded check. The verification proof only holds while the current tree has the same stateId.",
       "type": ["string", "null"],
       "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "harness": {
+      "description": "Spec 007 (receipt 1.2, RF-A2-2): manifest of the harness the receipt was measured on. receipt stats never groups receipts with different toolsHash. In receipts.jsonl lines, gates is left out when it equals the gate names of checks; readers restore it.",
+      "type": "object",
+      "required": ["engine", "edition", "tier", "toolsHash", "rulesHash"],
+      "properties": {
+        "engine": { "type": "string" },
+        "edition": { "enum": ["community", "enterprise"] },
+        "tier": { "enum": ["trivial", "standard", "complex"] },
+        "toolsHash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "rulesHash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "gates": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "autonomy": {
+      "description": "Spec 007 (receipt 1.2, RF-A7-2): computed from the issue's event log in .nano/state/flow.json; present only with an issue. partial = the bounded log dropped old events.",
+      "type": "object",
+      "required": ["humanSteps", "unattendedMaxS", "gateFailures", "checks"],
+      "properties": {
+        "humanSteps": { "type": "integer", "minimum": 0 },
+        "unattendedMaxS": { "type": "integer", "minimum": 0 },
+        "gateFailures": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 } },
+        "checks": { "type": "integer", "minimum": 0 },
+        "partial": { "type": "boolean" }
+      }
+    },
+    "commands": {
+      "description": "Spec 007 (receipt 1.2, RF-A7-1): failed commands of the recorded check. infra failures (timeout without output, spawn error, no disk space, network, heavy-command queue expired) do not count toward escalate_after.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "ok", "failureClass"],
+        "properties": {
+          "name": { "type": "string" },
+          "ok": { "const": false },
+          "failureClass": { "enum": ["infra", "code"] }
+        }
+      }
     },
     "issue": { "type": "string" },
     "tier": { "enum": ["trivial", "standard", "complex"] },
@@ -50,7 +92,16 @@
           "properties": { "currency": { "type": "string" }, "amount": { "type": "number", "minimum": 0 } }
         },
         "issue": { "type": "string" },
-        "tier": { "enum": ["trivial", "standard", "complex"] }
+        "tier": { "enum": ["trivial", "standard", "complex"] },
+        "coldCacheGaps": {
+          "description": "Spec 007 (RF-A2-4): pauses between turns longer than usage.cache_ttl_seconds (default 300). Present only when the usage adapter gives a time per turn.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["afterTurn", "pauseS"],
+            "properties": { "afterTurn": { "type": "integer", "minimum": 1 }, "pauseS": { "type": "integer", "minimum": 1 } }
+          }
+        }
       }
     },
     "usageReason": { "type": "string" },

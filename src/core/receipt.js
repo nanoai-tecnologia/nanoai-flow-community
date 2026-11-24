@@ -4,12 +4,16 @@ import { truncateOutputs, normalizeDecisions, renderDecisions, receiptLine } fro
 import { receiptLayout, appendReceiptLine } from './receipt-store.js';
 import { headSha } from './git.js';
 import { collectUsage, consumeUsageFile } from './usage.js';
+import { harnessOf } from './harness.js';
+import { failedCommands } from './failure-class.js';
 
 // Receipt 1.1 (spec 005, RF-07..RF-12): additive over 1.0 — `issue`, `tier`,
 // `usage`, `usageReason`, `usageWarnings`. `projectCommandsRun` and `headSha`
 // stay: the verification gate reads them.
 // Receipt 1.2 (spec 007, RNF-05): additive over 1.1 — `stateId`, the tree
-// state the recorded check verified (RF-A4-1); null when the check gave none.
+// state the recorded check verified (RF-A4-1); null when the check gave none;
+// `harness` (RF-A2-2, always), `autonomy` (RF-A7-2, with an issue) and
+// `commands`, the failed commands with their `failureClass` (RF-A7-1).
 export const RECEIPT_SCHEMA_VERSION = '1.2';
 
 let lastStamp = '';
@@ -54,6 +58,14 @@ function decisionFields(decisions) {
   return list.length ? { decisions: list } : {};
 }
 
+// Spec 007 fields of the summary: harness manifest, autonomy and failed commands.
+function measureFields(check, options) {
+  const commands = failedCommands(check);
+  return { harness: options.harness, ...(options.autonomy ? { autonomy: options.autonomy } : {}), ...(commands.length ? { commands } : {}) };
+}
+
+const checkEntry = (item) => ({ name: item.name, status: item.status, message: item.message, ...(item.failureClass ? { failureClass: item.failureClass } : {}) });
+
 function usageFields(info) {
   return { usage: info.usage, ...(info.usageReason ? { usageReason: info.usageReason } : {}), usageWarnings: info.usageWarnings ?? [] };
 }
@@ -67,8 +79,9 @@ function buildSummary(root, check, options, receiptId, head, usageInfo, layout) 
     ...(check.affected ? { affected: check.affected } : {}),
     ...(options.role ? { role: options.role } : {}),
     capabilities: capabilitySummary(check.capabilities),
-    checks: check.checks.map((item) => ({ name: item.name, status: item.status, message: item.message })),
+    checks: check.checks.map(checkEntry),
     evidence: evidenceFiles(check, receiptId, layout),
+    ...measureFields(check, options),
     ...usageFields(usageInfo),
     ...decisionFields(options.decisions)
   };
@@ -101,7 +114,8 @@ export async function generateReceipt(root, options = {}) {
   const receiptId = stamp();
   const layout = await receiptLayout(root);
   const usageInfo = options.usageInfo ?? await collectUsage(root, { usageFile: options.usageFile, issue: options.issue, tier: options.tier, attempts: options.attempts });
-  const summary = portable(buildSummary(root, check, options, receiptId, await headSha(root), usageInfo, layout), root);
+  const harness = await harnessOf(root, { check, tier: options.tier });
+  const summary = portable(buildSummary(root, check, { ...options, harness }, receiptId, await headSha(root), usageInfo, layout), root);
   const dir = await persistReceipt(root, summary, check, layout);
   if (summary.usage?.source === 'file') await consumeUsageFile(root);
   return { dir, summary, check };

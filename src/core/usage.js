@@ -15,9 +15,13 @@ const ENABLE = 'declare usage.adapter (file | transcript-jsonl) em .nano/project
 
 const TRANSCRIPT_DEFAULTS = {
   role_key: 'message.role', role_value: 'assistant', model_key: 'message.model', usage_key: 'message.usage',
-  id_key: 'message.id', content_key: 'message.content', tool_type: 'tool_use',
+  id_key: 'message.id', content_key: 'message.content', tool_type: 'tool_use', timestamp_key: 'timestamp',
   fields: { input: 'input_tokens', output: 'output_tokens', cacheRead: 'cache_read_input_tokens', cacheWrite: 'cache_creation_input_tokens' }
 };
+
+// Spec 007, RF-A2-4: a pause longer than the prompt-cache TTL makes the next
+// turn pay the cache write again.
+export const CACHE_TTL_SECONDS = 300;
 
 const TOKEN_KEYS = ['input', 'output', 'cacheRead', 'cacheWrite'];
 const emptyTokens = () => Object.fromEntries(TOKEN_KEYS.map((key) => [key, 0]));
@@ -31,7 +35,26 @@ export async function usageConfig(root) {
   const usage = (await readProject(root))?.usage ?? {};
   const transcript = { ...TRANSCRIPT_DEFAULTS, ...(usage.transcript ?? {}) };
   transcript.fields = { ...TRANSCRIPT_DEFAULTS.fields, ...(usage.transcript?.fields ?? {}) };
-  return { adapter: ADAPTERS.includes(usage.adapter) ? usage.adapter : 'none', transcript };
+  const ttl = Number(usage.cache_ttl_seconds);
+  return { adapter: ADAPTERS.includes(usage.adapter) ? usage.adapter : 'none', transcript, cacheTtlSeconds: ttl > 0 ? ttl : CACHE_TTL_SECONDS };
+}
+
+// `turns`: [turn number, epoch ms] of each turn that carries a time. Without
+// any time the adapter gives no clock: no field at all (absent, not empty).
+export function coldCacheGaps(turns, ttlSeconds = CACHE_TTL_SECONDS) {
+  if (!turns.length) return {};
+  const gaps = [];
+  for (let i = 1; i < turns.length; i += 1) {
+    const pauseS = Math.round((turns[i][1] - turns[i - 1][1]) / 1000);
+    if (pauseS > ttlSeconds) gaps.push({ afterTurn: turns[i - 1][0], pauseS });
+  }
+  return { coldCacheGaps: gaps };
+}
+
+// Adapter `file`: optional `turnTimes` (ISO, one per turn).
+function fileTurnTimes(raw) {
+  const times = Array.isArray(raw.turnTimes) ? raw.turnTimes : [];
+  return times.map((at, index) => [index + 1, Date.parse(at)]).filter(([, at]) => Number.isFinite(at));
 }
 
 function sumTokens(target, tokens) {
@@ -48,11 +71,12 @@ export function normalizeUsage(raw = {}, source) {
   return { source, models: [...new Set([...models, ...Object.keys(perModel)])], turns: num(raw.turns), toolCalls: num(raw.toolCalls), tokens: sumTokens(emptyTokens(), raw.tokens), perModel };
 }
 
-async function fileAdapter(root) {
+async function fileAdapter(root, ttlSeconds) {
   const file = path.join(root, '.nano', 'usage.json');
   if (!(await exists(file))) return { usage: null, reason: 'adapter file sem .nano/usage.json' };
   try {
-    return { usage: { ...normalizeUsage(JSON.parse(await readText(file)), 'file'), session: null } };
+    const raw = JSON.parse(await readText(file));
+    return { usage: { ...normalizeUsage(raw, 'file'), ...coldCacheGaps(fileTurnTimes(raw), ttlSeconds), session: null } };
   } catch (error) {
     return { usage: null, reason: `.nano/usage.json inválido: ${error.message}` };
   }
@@ -64,7 +88,8 @@ function assistantEntry(entry, map) {
   const tokens = Object.fromEntries(TOKEN_KEYS.map((key) => [key, num(usage[map.fields[key]])]));
   const content = dig(entry, map.content_key);
   const tools = Array.isArray(content) ? content.filter((item) => item?.type === map.tool_type).length : 0;
-  return { id: dig(entry, map.id_key), model: dig(entry, map.model_key), tokens, tools };
+  const time = map.timestamp_key ? dig(entry, map.timestamp_key) : undefined;
+  return { id: dig(entry, map.id_key), model: dig(entry, map.model_key), tokens, tools, at: typeof time === 'string' || typeof time === 'number' ? new Date(time).getTime() : NaN };
 }
 
 function accumulate(state, item) {
@@ -72,6 +97,7 @@ function accumulate(state, item) {
   if (item.id && state.seen.has(item.id)) return;
   if (item.id) state.seen.add(item.id);
   state.turns += 1;
+  if (Number.isFinite(item.at)) state.times.push([state.turns, item.at]);
   const model = item.model ? String(item.model) : 'desconhecido';
   state.perModel[model] = sumTokens(state.perModel[model] ?? emptyTokens(), item.tokens);
   sumTokens(state.tokens, item.tokens);
@@ -88,8 +114,8 @@ function consumeLine(state, line, map) {
 
 // Streams the JSONL in 1 MB chunks (RNF-06): constant memory whatever the
 // transcript size, and cheaper than a line-by-line reader.
-export async function readTranscript(file, map = TRANSCRIPT_DEFAULTS) {
-  const state = { turns: 0, toolCalls: 0, tokens: emptyTokens(), perModel: {}, seen: new Set() };
+export async function readTranscript(file, map = TRANSCRIPT_DEFAULTS, ttlSeconds = CACHE_TTL_SECONDS) {
+  const state = { turns: 0, toolCalls: 0, tokens: emptyTokens(), perModel: {}, seen: new Set(), times: [] };
   let rest = '';
   for await (const chunk of createReadStream(file, { encoding: 'utf8', highWaterMark: 1 << 20 })) {
     const lines = (rest + chunk).split('\n');
@@ -97,7 +123,7 @@ export async function readTranscript(file, map = TRANSCRIPT_DEFAULTS) {
     for (const line of lines) consumeLine(state, line, map);
   }
   consumeLine(state, rest, map);
-  return { source: 'transcript-jsonl', models: Object.keys(state.perModel), turns: state.turns, toolCalls: state.toolCalls, tokens: state.tokens, perModel: state.perModel };
+  return { source: 'transcript-jsonl', models: Object.keys(state.perModel), turns: state.turns, toolCalls: state.toolCalls, tokens: state.tokens, perModel: state.perModel, ...coldCacheGaps(state.times, ttlSeconds) };
 }
 
 // Opaque session id: lets stats keep the latest cumulative read of a transcript
@@ -107,11 +133,11 @@ const sessionOf = (file) => createHash('sha256').update(path.resolve(file)).dige
 async function transcriptAdapter(file, config) {
   if (!file) return { usage: null, reason: 'adapter transcript-jsonl sem transcript: passe --usage-from <arquivo> (ou usageFrom)' };
   if (!(await exists(file))) return { usage: null, reason: 'transcript informado não existe' };
-  return { usage: { ...(await readTranscript(file, config.transcript)), session: sessionOf(file) } };
+  return { usage: { ...(await readTranscript(file, config.transcript, config.cacheTtlSeconds)), session: sessionOf(file) } };
 }
 
 async function readAdapter(root, config, options) {
-  if (config.adapter === 'file') return fileAdapter(root);
+  if (config.adapter === 'file') return fileAdapter(root, config.cacheTtlSeconds);
   if (config.adapter === 'transcript-jsonl') return transcriptAdapter(options.usageFile, config);
   return { usage: null, reason: `sem adapter de uso: ${ENABLE}` };
 }

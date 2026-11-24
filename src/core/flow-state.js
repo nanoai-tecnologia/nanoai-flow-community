@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { readText, writeText, exists } from './fs.js';
+import { isInfra } from './failure-class.js';
 
 // Per-issue flow state, local and not versioned (.nano/state/flow.json): how
 // many checks ran, the current streak of failures of the same gate (escalation
@@ -49,17 +50,51 @@ function checkMark(result) {
   return { lastCheck: { stateId: result.stateId, status: result.status, full, at: new Date().toISOString() } };
 }
 
-// Records one check run: attempts, failure streak of the first failed gate and
-// CI rounds when the run is flagged as a CI round.
+// Event log of an issue (spec 007, RF-A7-2): start, check and human-step
+// events, the source of the receipt `autonomy`. Bounded: past MAX_EVENTS the
+// oldest go and `eventsDropped` counts them, so autonomy can say it is partial.
+export const MAX_EVENTS = 500;
+
+export function withEvents(current, events) {
+  if (!events.length) return current;
+  const all = [...(current.events ?? []), ...events];
+  const dropped = Math.max(0, all.length - MAX_EVENTS);
+  return { ...current, events: all.slice(dropped), ...(dropped ? { eventsDropped: (current.eventsDropped ?? 0) + dropped } : {}) };
+}
+
+function checkEvent(failed) {
+  const code = failed.filter((check) => !isInfra(check)).map((check) => check.name);
+  const infra = failed.filter(isInfra).map((check) => check.name);
+  return { at: new Date().toISOString(), type: 'check', ok: !failed.length, ...(code.length ? { failed: code } : {}), ...(infra.length ? { infra } : {}) };
+}
+
+// Infra failures (RF-A7-1) leave the streak as it was: they neither count
+// toward escalate_after nor break a streak of code failures.
+function nextStreak(current, result, failed) {
+  if (result.status === 'passed') return null;
+  const code = failed.find((check) => !isInfra(check));
+  return code ? streak(current.streak, code.name) : current.streak ?? null;
+}
+
+// Records one check run: attempts, failure streak of the first failed gate,
+// CI rounds when the run is flagged as a CI round, and the check event.
 export function recordCheck(root, issue, result, options = {}) {
-  const firstFailed = (result.checks ?? []).find((check) => check.status === 'failed')?.name;
-  return updateIssueState(root, issue, (current) => ({
+  const failed = (result.checks ?? []).filter((check) => check.status === 'failed');
+  return updateIssueState(root, issue, (current) => withEvents({
     ...current,
     checks: (current.checks ?? 0) + 1,
-    streak: result.status === 'passed' ? null : streak(current.streak, firstFailed),
+    streak: nextStreak(current, result, failed),
     ciRounds: (current.ciRounds ?? 0) + (options.ciRound ? 1 : 0),
     ...checkMark(result)
-  }));
+  }, issue ? [checkEvent(failed)] : []));
+}
+
+// Each `tool: null` step `next` hands out for an issue is one trip to a human.
+export async function recordHumanSteps(root, issue, steps = []) {
+  const count = steps.filter((step) => step.tool === null).length;
+  if (!issue || !count) return;
+  const at = new Date().toISOString();
+  await updateIssueState(root, issue, (current) => withEvents(current, Array.from({ length: count }, () => ({ at, type: 'human' }))));
 }
 
 // The check a receipt runs is a check too, but not an attempt of the issue:
