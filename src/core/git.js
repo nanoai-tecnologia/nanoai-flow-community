@@ -160,7 +160,7 @@ async function recoverInterruptedWorktree(root, branch, dir, reason) {
   return { ok: true };
 }
 
-function worktreeRequest(type, id, title) {
+export function worktreeRequest(type, id, title) {
   if (!BRANCH_TYPES.includes(type)) throw new Error(`tipo inválido: ${type}. Use: ${BRANCH_TYPES.join(', ')}`);
   if (!id || !title) throw new Error('worktree precisa de id e título');
   const name = `${type}-${id}-${slug(title)}`;
