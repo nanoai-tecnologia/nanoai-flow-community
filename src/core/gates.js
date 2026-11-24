@@ -8,6 +8,7 @@ import { secretScan, debugScan, injectionScan } from './scan.js';
 import { contractsGate, specLinkGate, agentsGate, branchGate, contextFiles, contextCacheGate, contextBudgetGate, contextFreshGate, contextConditionalGate, contextMcpBudgetGate } from './governance.js';
 import { readBaseline, applyBaseline, writeBaseline, violationSignatures } from './baseline.js';
 import { checkScope } from './scope.js';
+import { subtaskScopeGate } from './dag-scope.js';
 import { analyzeFileFunctions } from './analyzers/index.js';
 import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
@@ -110,14 +111,12 @@ async function catalogGate(root, options, name, gateName, checks) {
   if (commands[name]) checks.push(await commandGate(root, options, name, gateName));
 }
 
+// Role scope (`--role`) and, for a subtask of a decomposed issue, its owned globs (spec 007 C2).
 async function scopeGate(root, options, checks) {
+  await subtaskScopeGate(root, options, checks);
   if (!options.role) return;
-  try {
-    const result = await checkScope(root, options.role, options.base);
-    checks.push({ name: `agents:scope:${options.role}`, status: result.status, violations: result.violations });
-  } catch (error) {
-    checks.push({ name: `agents:scope:${options.role}`, status: 'failed', message: error.message });
-  }
+  const result = await checkScope(root, options.role, options.base).catch((error) => ({ status: 'failed', message: error.message }));
+  checks.push({ name: `agents:scope:${options.role}`, status: result.status, ...(result.message ? { message: result.message } : { violations: result.violations }) });
 }
 
 // A full run (project commands) is its own proof: requiring an earlier receipt

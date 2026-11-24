@@ -24,6 +24,7 @@ const CLI = {
   nano_accept: (args) => `nanoctl accept${issueFlag(args)}`,
   nano_generate_receipt: (args) => `nanoctl receipt${issueFlag(args)}`,
   nano_rank_candidates: () => '',
+  nano_create_worktree: (args) => `nanoctl worktree create ${args.type} ${args.id} ${args.title}`,
   nano_install_hooks: () => 'nanoctl hooks install',
   nano_init: () => 'nanoctl init --yes'
 };
@@ -32,7 +33,7 @@ const CLI = {
 const PERMISSION = {
   nano_start: 'can_read', nano_run_check: 'can_run_safe_tasks', nano_accept: 'can_run_safe_tasks',
   nano_rank_candidates: 'can_run_safe_tasks', nano_generate_receipt: 'can_write',
-  nano_install_hooks: 'can_write', nano_init: 'can_write'
+  nano_install_hooks: 'can_write', nano_init: 'can_write', nano_create_worktree: 'can_write'
 };
 
 // Action class (spec 007, RF-B7-1) of each tool when the builder does not tag one.

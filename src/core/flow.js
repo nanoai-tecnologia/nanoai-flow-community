@@ -6,6 +6,7 @@ import { doctorScore } from './doctor.js';
 import { overview } from './overview.js';
 import { oracleStrength } from './oracle.js';
 import { rankCandidates } from './rank.js';
+import { integrateSubtasks } from './dag-integrate.js';
 import { verificationProof } from './verification.js';
 import { readQuality, ruleEnabled } from './policy.js';
 import { readPermissions } from './config.js';
@@ -200,4 +201,9 @@ export async function rankFlow(root, args = {}) {
   const result = await rankCandidates(root, args, runCheck);
   if (args.issue) await updateIssueState(root, args.issue, (state) => ({ ...state, candidates: (state.candidates ?? 0) + result.ranked.length }));
   return result;
+}
+
+// Spec 007, C2: verified integration of a decomposed issue; check = runCheck.
+export function integrateFlow(root, args = {}) {
+  return integrateSubtasks(root, { issue: issueOf(args), skipProjectCommands: Boolean(args.skipProjectCommands) }, runCheck);
 }
