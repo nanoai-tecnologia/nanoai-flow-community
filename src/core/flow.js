@@ -19,7 +19,7 @@ import { recordFailures } from './failure-log.js';
 import { failureContext } from './failure-context.js';
 import { recordSnapshot } from './integrity.js';
 import { withFixes, fixFor } from './fixes.js';
-import { nextForStart, nextForCheck, nextForAccept, nextForReceipt, budgetState } from './next.js';
+import { nextForStart, nextForCheck, nextForAccept, nextForReceipt, budgetState, finish } from './next.js';
 import { nextForDoctor } from './next-doctor.js';
 import { detailOf, conciseCheck, conciseDoctor, conciseOverview, conciseStart } from './concise.js';
 import { collectUsage } from './usage.js';
@@ -140,7 +140,7 @@ export async function startFlow(root, args = {}) {
 async function abortFlow(root, args) {
   const report = await abortIssue(root, { ...args, issue: issueOf(args) });
   const ctx = await flowContext(root, report.issue, { inputPath: args.inputPath });
-  return { ...report, ...(await planned(root, report.issue, ctx, nextForAbort(report))) };
+  return { ...report, ...(await planned(root, report.issue, ctx, finish(nextForAbort(report), ctx))) };
 }
 
 export async function acceptFlow(root, args = {}) {

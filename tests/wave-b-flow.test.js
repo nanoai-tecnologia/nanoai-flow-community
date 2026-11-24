@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { checkFlow } from '../src/core/flow.js';
-import { updateIssueState, withEvents } from '../src/core/flow-state.js';
+import { checkFlow, acceptFlow } from '../src/core/flow.js';
 import { MCP_BYTES } from '../src/core/context.js';
 import { servedToolList } from '../src/core/mcp.js';
 import { flowProject, initGit, put } from './flow-fixture.js';
@@ -57,8 +56,10 @@ test('CA-B7-5 (fluxo): mesma árvore que já passou no check completo e agora fa
 const CODE = "process.stdout.write('not ok 1 - soma\\n  AssertionError: expected 3 to equal 4\\n');\nprocess.exit(1);\n";
 const INFRA = "process.stderr.write('ENOSPC: no space left on device\\n');\nprocess.exit(1);\n";
 
+// The real abort verb (nano_accept action abort, RF-B3-5): the issue ends without accept.
 async function abort(root, issue) {
-  await updateIssueState(root, issue, (state) => withEvents(state, [{ at: new Date().toISOString(), type: 'abort' }]));
+  const report = await acceptFlow(root, { abort: true, issue, reason: 'não converge' });
+  assert.equal(report.next[0].model_hint, 'capable', 'passo humano do abort também traz a dica (RF-B8-4)');
 }
 
 test('CA-B8-3: issue B que repete a falha de A abortada recebe "pare e escale" antes de escalate_after', async () => {
