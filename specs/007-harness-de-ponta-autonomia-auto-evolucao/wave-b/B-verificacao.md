@@ -25,13 +25,13 @@ Requisitos e critérios de aceite dos itens de verificação da onda B. Mesmo es
 
 ### B2 — mutação restrita ao diff no `accept`
 
-- **RF-B2-1** `accept --issue` (faixas `standard` e `complex`) gera mutantes determinísticos só em linhas mudadas do diff da issue, em código-fonte JS/TS que não é teste: inverte comparação (`===`/`!==`, `<`/`>=`…), troca booleano (`true`/`false`, `&&`/`||`), troca aritmético (`+`/`-`, `*`/`/`), descarta valor de `return` e nega condição de `if`. Nunca dentro de string, comentário, template ou regex.
+- **RF-B2-1** `accept --issue` (nas faixas de `rules.mutation.tiers`: `complex` por padrão, `standard` por opt-in) gera mutantes determinísticos só em linhas mudadas do diff da issue, em código-fonte JS/TS que não é teste: inverte comparação (`===`/`!==`, `<`/`>=`…), troca booleano (`true`/`false`, `&&`/`||`), troca aritmético (`+`/`-`, `*`/`/`), descarta valor de `return` e nega condição de `if`. Nunca dentro de string, comentário, template ou regex.
 - **RF-B2-2** No máximo `rules.mutation.max_mutants` (padrão 20) por aceite, escolhidos em rodízio por linha (espalha antes de aprofundar), em ordem estável.
 - **RF-B2-3** Cada mutante roda só os testes que alcançam o arquivo pelo grafo, com o `affected_command` do catálogo: primeiro os `rules.mutation.max_tests` (padrão 8) mais específicos ao arquivo (ordem do grafo), para um arquivo central não rodar a suíte inteira por mutante. Um sobrevivente desse corte roda de novo contra todos os testes que alcançam o arquivo antes de contar; sem orçamento para isso, sai `unconfirmed: true`. Mutante sem teste que o alcance conta como sobrevivente (`tests: 0`).
 - **RF-B2-4** Os mutantes rodam numa cópia temporária da árvore (arquivos rastreados e não ignorados; diretórios ignorados do topo, como `node_modules`, entram por link). A árvore do usuário nunca recebe um mutante: o `stateId` antes e depois é comparado e uma diferença sai como aviso `mutation:tree`. A cópia é apagada no fim, mesmo com erro.
 - **RF-B2-5** Antes dos mutantes de cada arquivo, os testes dele rodam uma vez sem mutação na cópia; vermelho ali pula os mutantes daquele arquivo (`baselineRed`), porque não é culpa do diff; todos vermelhos pulam a mutação com motivo. A cópia é um repositório git próprio (um snapshot), para testes que consultam o git do projeto.
 - **RF-B2-6** Orçamento `rules.mutation.budget_seconds` (padrão 120): passado o orçamento, nenhum mutante novo começa e o relatório sai `partial: true` com quantos rodaram.
-- **RF-B2-7** Sobreviventes saem como gap `mutation:survivor` com `arquivo:linha` e operador: `medium` (aviso) na faixa `standard`, `blocker` na `complex` quando há sobrevivente confirmado (só `unconfirmed` fica `medium`). O relatório `mutation` (status, mutantes, mortos, sobreviventes, parcial, duração) vai no resultado do `accept`.
+- **RF-B2-7** Sobreviventes saem como gap `mutation:survivor` com `arquivo:linha` e operador: `medium` (aviso) na faixa `standard` quando ela está em `tiers`, `blocker` na `complex` quando há sobrevivente confirmado (só `unconfirmed` fica `medium`). O relatório `mutation` (status, mutantes, mortos, sobreviventes, parcial, duração) vai no resultado do `accept`.
 - **RF-B2-8** `rules.mutation.enabled: false` em `quality.yml` desliga; sem `affected_command` no catálogo, a mutação é pulada com motivo. O `accept` que já falha por estrutura ou critério não roda mutação.
 
 ### B5 — checkpoint verificado com rollback
@@ -64,26 +64,26 @@ Requisitos e critérios de aceite dos itens de verificação da onda B. Mesmo es
 
 ### B1
 
-- [ ] CA-B1-1 Dois checks seguidos sem mudança: o segundo não executa o comando (marcador do comando não aparece) e traz `cached: { key, at }` no resultado e no receipt.
-- [ ] CA-B1-2 Resultado vermelho não é gravado: o segundo check executa de novo.
-- [ ] CA-B1-3 Mudar um arquivo rastreado, a linha de comando ou a toolchain muda a chave e executa de novo; voltar ao conteúdo volta a acertar.
-- [ ] CA-B1-4 No modo afetado, editar arquivo do grafo fora do fecho dos testes mantém a chave; editar arquivo do fecho muda.
-- [ ] CA-B1-5 Comando sem `safe: true`, com `cache: false`, `audit`, fora do git ou com `resources.check_cache: false` nunca é gravado.
-- [ ] CA-B1-6 Com `cache_verify_rate: 1`, um acerto é reexecutado; resultado divergente traz `cache:stale` e apaga a entrada. A amostragem é determinística.
-- [ ] CA-B1-7 `verificationProof` aceita receipt com resultado em cache de chave completa igual à atual e recusa chave diferente (outra toolchain) ou escopo `graph`.
-- [ ] CA-B1-8 Comando que escreve na árvore durante a execução não grava resultado.
+- [x] CA-B1-1 Dois checks seguidos sem mudança: o segundo não executa o comando (marcador do comando não aparece) e traz `cached: { key, at }` no resultado e no receipt.
+- [x] CA-B1-2 Resultado vermelho não é gravado: o segundo check executa de novo.
+- [x] CA-B1-3 Mudar um arquivo rastreado, a linha de comando ou a toolchain muda a chave e executa de novo; voltar ao conteúdo volta a acertar.
+- [x] CA-B1-4 No modo afetado, editar arquivo do grafo fora do fecho dos testes mantém a chave; editar arquivo do fecho muda.
+- [x] CA-B1-5 Comando sem `safe: true`, com `cache: false`, `audit`, fora do git ou com `resources.check_cache: false` nunca é gravado.
+- [x] CA-B1-6 Com `cache_verify_rate: 1`, um acerto é reexecutado; resultado divergente traz `cache:stale` e apaga a entrada. A amostragem é determinística.
+- [x] CA-B1-7 `verificationProof` aceita receipt com resultado em cache de chave completa igual à atual e recusa chave diferente (outra toolchain) ou escopo `graph`.
+- [x] CA-B1-8 Comando que escreve na árvore durante a execução não grava resultado.
 
 ### B2
 
-- [ ] CA-B2-1 Operadores geram os mutantes esperados só em código (string, comentário, template e regex intocados) e só nas linhas mudadas.
-- [ ] CA-B2-2 Teste fraco deixa sobrevivente com `arquivo:linha` e operador: `medium` na faixa `standard`, `blocker` na `complex`; teste forte mata todos e não gera gap; sobrevivente do corte `max_tests` morto por outro teste na confirmação não conta; não confirmado só avisa.
-- [ ] CA-B2-3 A árvore do usuário fica intacta: `stateId` igual antes e depois, e nenhum mutante no disco do projeto.
-- [ ] CA-B2-4 Limite de mutantes respeitado em rodízio por linha; orçamento estourado gera relatório parcial.
-- [ ] CA-B2-5 `rules.mutation.enabled: false`, catálogo sem `affected_command`, faixa `trivial` e baseline vermelho pulam com motivo.
+- [x] CA-B2-1 Operadores geram os mutantes esperados só em código (string, comentário, template e regex intocados) e só nas linhas mudadas.
+- [x] CA-B2-2 Teste fraco deixa sobrevivente com `arquivo:linha` e operador: `medium` na faixa `standard` (opt-in em `tiers`), `blocker` na `complex`; teste forte mata todos e não gera gap; sobrevivente do corte `max_tests` morto por outro teste na confirmação não conta; não confirmado só avisa.
+- [x] CA-B2-3 A árvore do usuário fica intacta: `stateId` igual antes e depois, e nenhum mutante no disco do projeto.
+- [x] CA-B2-4 Limite de mutantes respeitado em rodízio por linha; orçamento estourado gera relatório parcial.
+- [x] CA-B2-5 `rules.mutation.enabled: false`, catálogo sem `affected_command`, faixa `trivial` e baseline vermelho pulam com motivo.
 
 ### B5
 
-- [ ] CA-B5-1 Check verde grava `refs/nano/checkpoints/<issue>` com a árvore verificada (inclui arquivo não rastreado) sem mudar índice, branch nem `git status`.
-- [ ] CA-B5-2 Check vermelho depois do verde, em outro estado: `next` traz o passo de rollback com o comando `git` exato, opcional e depois do passo principal; check vermelho sem checkpoint não traz.
-- [ ] CA-B5-3 Receipt da issue traz `checkpoint`.
-- [ ] CA-B5-4 Depois do rollback, `accept` exige check (`verification:state`); o check seguinte acerta o cache e libera o aceite.
+- [x] CA-B5-1 Check verde grava `refs/nano/checkpoints/<issue>` com a árvore verificada (inclui arquivo não rastreado) sem mudar índice, branch nem `git status`.
+- [x] CA-B5-2 Check vermelho depois do verde, em outro estado: `next` traz o passo de rollback com o comando `git` exato, opcional e depois do passo principal; check vermelho sem checkpoint não traz.
+- [x] CA-B5-3 Receipt da issue traz `checkpoint`.
+- [x] CA-B5-4 Depois do rollback, `accept` exige check (`verification:state`); o check seguinte acerta o cache e libera o aceite.
