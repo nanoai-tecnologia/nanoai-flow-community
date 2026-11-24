@@ -3,9 +3,12 @@ import { loadGraph, isTestFile, walk, rankedTestsReaching } from './graph.js';
 import { readProject } from './config.js';
 import { changedFiles } from './affected.js';
 import { hiddenDir, isHiddenPath } from './hidden-dir.js';
+import { splitSymbol, symbolsQuery, callersQuery, symbolImpact } from './graph-symbols.js';
 
 // Graph queries (spec 006, RF-17, RF-20b): `deps`, `dependents`, `impact` and
-// `map`. Output is compact and bounded (50 items + count of the rest).
+// `map`. Output is compact and bounded (50 items + count of the rest). Spec
+// 007 C4 adds the symbol level: `symbols <file>`, `callers <file>#<symbol>`
+// and `impact <file>#<symbol>` (graph-symbols.js).
 
 const LIMIT = 50;
 const CHARS_PER_TOKEN = 3.2;
@@ -81,8 +84,21 @@ export function repoMap(graph, budgetTokens = 1000) {
   return { query: 'map', budgetTokens, tokens: Math.ceil(chars / CHARS_PER_TOKEN), lines, omitted: ranked.length - lines.length, stale: false };
 }
 
+// Symbol level (spec 007, RF-C4-5); null = a file-level query.
+async function symbolQuery(root, graph, request) {
+  if (!['symbols', 'callers', 'impact'].includes(request.query)) return null;
+  const { file, symbol } = splitSymbol(request.target);
+  if (request.query === 'impact' && !symbol) return null;
+  const target = normalizeTarget(root, file);
+  if (request.query === 'symbols') return symbolsQuery(root, graph, target);
+  if (!symbol) throw new Error('graph: callers exige alvo arquivo#símbolo (ex.: src/a.js#run)');
+  return request.query === 'callers' ? callersQuery(root, graph, target, symbol) : symbolImpact(root, graph, target, symbol);
+}
+
 export async function graphQuery(root, request = {}, options = {}) {
   const graph = await loadGraph(root);
+  const symbolic = await symbolQuery(root, graph, request);
+  if (symbolic) return { graph: symbolic };
   if (request.query === 'deps') return { graph: direct(root, graph, request, graph.deps) };
   if (request.query === 'dependents') return { graph: direct(root, graph, request, graph.dependents) };
   if (request.query === 'impact') return { graph: await impact(root, graph, request) };
@@ -90,11 +106,22 @@ export async function graphQuery(root, request = {}, options = {}) {
     const configured = (await readProject(root).catch(() => null))?.graph?.map_budget_tokens;
     return { graph: repoMap(graph, request.budget ?? options.budget ?? (typeof configured === 'number' ? configured : 1000)) };
   }
-  throw new Error(`graph: consulta inválida: ${request.query}. Use deps, dependents, impact ou map`);
+  throw new Error(`graph: consulta inválida: ${request.query}. Use deps, dependents, impact, map, symbols ou callers`);
+}
+
+const fallbackLines = (fallback) => (fallback ? [`incerto (${fallback.reasons.join(', ')}); leia:`, ...fallback.files.map((file) => `  ${file}`)] : []);
+
+/** Text form of the symbol answers (CLI without --json). */
+function renderSymbolGraph(graph) {
+  const head = `${graph.query} ${graph.target}${graph.symbol ? `#${graph.symbol}` : ''} (precisão ${graph.precision})`;
+  if (graph.query === 'symbols') return [head, ...graph.symbols.map((item) => `  ${item.name} ${item.kind} ${item.line}-${item.end}${item.exported.length ? ` exporta ${item.exported.join(', ')}` : ''}`), ...fallbackLines(graph.fallback)].join('\n');
+  if (graph.query === 'callers') return [head, ...(graph.callers ?? []).map((item) => `  ${item.file}: ${item.lines.join(', ')}`), ...fallbackLines(graph.fallback)].join('\n');
+  return [head, `símbolos: ${(graph.symbols ?? []).join(', ')}`, `testes alcançados (${graph.tests.length} de ${graph.fileTests} do arquivo):`, ...graph.tests.map((test) => `  ${test}`), ...fallbackLines(graph.fallback)].join('\n');
 }
 
 export function renderGraph(result) {
   const graph = result.graph;
+  if (graph.precision) return renderSymbolGraph(graph);
   if (graph.query === 'map') return [`mapa (${graph.tokens}/${graph.budgetTokens} tokens)`, ...graph.lines].join('\n');
   if (graph.query !== 'impact') return [`${graph.query} ${graph.target}${graph.inGraph ? '' : ' (fora do grafo)'}`, ...graph.files.map((file) => `  ${file}`)].join('\n');
   const tree = graph.levels.flatMap((level, index) => level.items.map((file) => `${'  '.repeat(index + 1)}${file}`));

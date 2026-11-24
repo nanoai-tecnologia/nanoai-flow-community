@@ -1,6 +1,7 @@
 import { gitRun } from './git.js';
 import { loadGraph, isTestFile, testsReaching } from './graph.js';
 import { matchesAny } from './scope.js';
+import { symbolAffectedEnabled, narrowPlan } from './symbol-affected.js';
 
 // `check --affected` (spec 006, RF-18): run only the tests that reach the diff
 // through the import graph. Any doubt falls back to the full suite, and the
@@ -47,7 +48,9 @@ const nonDocument = (file) => !matchesAny(file, IGNORED) || file.startsWith('.na
  * Plan of an affected run. `{ mode: 'affected', tests, changed, totalTests }`
  * or `{ mode: 'full', fallbackReason }`. The affected plan also carries what
  * the result cache keys on (spec 007, RF-B1-2): `base`, every changed file
- * (`changedAll`, documents included) and the `graph`.
+ * (`changedAll`, documents included) and the `graph`. With
+ * `graph.symbol_affected: true` the selection is narrowed per file by symbol
+ * (spec 007, RF-C4-9, symbol-affected.js); off, the plan is exactly this one.
  */
 export async function affectedPlan(root, options = {}) {
   let graph;
@@ -61,5 +64,6 @@ export async function affectedPlan(root, options = {}) {
   const outside = relevant.filter((file) => !graph.nodes[file]);
   if (outside.length) return full(`arquivo fora do grafo: ${outside.slice(0, 3).join(', ')}`);
   const totalTests = Object.keys(graph.nodes).filter(isTestFile).length;
-  return { mode: 'affected', tests: testsReaching(graph, relevant), changed: relevant.length, totalTests, base, changedAll: changed, graph };
+  const plan = { mode: 'affected', tests: testsReaching(graph, relevant), changed: relevant.length, totalTests, base, changedAll: changed, graph };
+  return (await symbolAffectedEnabled(root)) ? narrowPlan(root, plan, relevant) : plan;
 }
