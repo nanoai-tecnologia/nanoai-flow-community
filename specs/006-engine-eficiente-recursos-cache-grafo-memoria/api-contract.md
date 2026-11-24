@@ -45,6 +45,8 @@ resources:
   slots_dir: "~/.nano/slots"
   queue_timeout_seconds: 600
   cpu_per_heavy: 2
+  timeout_stretch_max: 3   # prazo de um comando estica até 3× o timeout_seconds com a máquina carregada; 1 desliga
+  timeout_busy_pct: 85     # CPU a partir da qual a janela conta como carregada
 ```
 
 ## `.nano/commands.yml` (trecho)

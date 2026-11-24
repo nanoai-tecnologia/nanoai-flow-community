@@ -58,9 +58,11 @@ function holderView(slot, now = Date.now()) {
 }
 
 // Read-only view for `capacity`: never deletes, so it is safe without the lock.
-export async function slotStatus(dir) {
+// `exclude` lists slot ids that belong to the caller (its own run, or the one an
+// ancestor holds and passed down in NANO_SLOT_HELD).
+export async function slotStatus(dir, exclude = []) {
   try {
-    const live = (await readSlotFiles(dir)).filter((entry) => !isOrphan(entry.slot));
+    const live = (await readSlotFiles(dir)).filter((entry) => !isOrphan(entry.slot) && !exclude.includes(entry.slot.id));
     return { busy: live.reduce((sum, entry) => sum + (entry.slot.weight ?? 1), 0), holders: live.map((entry) => holderView(entry.slot)) };
   } catch {
     return { busy: 0, holders: [] };

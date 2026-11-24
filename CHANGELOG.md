@@ -6,6 +6,12 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Changed
+- **Timeout acompanha a carga da máquina.** `timeout_seconds` vira o prazo base. Quando ele vence, o engine olha a janela que passou: CPU ≥ 85%, memória livre abaixo da reserva ou comando pesado de outra sessão no semáforo. Com carga, ganha mais 25% do prazo base, até `resources.timeout_stretch_max` × o base (padrão 3; `1` desliga). Sem carga, vence como antes: comando travado não carrega a máquina. Cada extensão aparece no progresso (`⧗ coverage: máquina carregada (CPU 97%); prazo +150 s, teto 1800 s`), no resultado (`timeoutExtendedS`) e em `runs.jsonl` (`extendedS`). A vaga do comando pesado dura o prazo esticado. `resources.timeout_busy_pct` ajusta o limiar de CPU. Num eval com 4 sessões em paralelo, o coverage de uma tarefa pronta reprovou por timeout só porque a máquina estava saturada.
+
+### Fixed
+- **Timeout derruba a árvore de processos.** `child.kill` só matava o shell: a suíte e seus workers seguiam rodando, seguravam o stdout (a chamada voltava só quando eles terminavam, 1219 s depois de um timeout de 600 s) e continuavam carregando a máquina. Agora o timeout encerra a árvore inteira (`taskkill /T` no Windows, descendentes via `ps` nos demais).
+
 ## [1.6.2] - 2026-11-23
 
 ### Changed

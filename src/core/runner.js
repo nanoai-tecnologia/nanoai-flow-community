@@ -1,68 +1,13 @@
-import { spawn } from 'node:child_process';
 import { listCommands, flattenCommand, assertRunnable } from './commands.js';
 import { stepStart, stepEnd, progress } from './progress.js';
-import { takeSlot } from './heavy.js';
+import { takeSlot, SLOT_ENV } from './heavy.js';
 import { recordRun, memoryWatch } from './runs.js';
+import { runShell } from './shell.js';
+import { readProject } from './config.js';
+import { resourcesConfig } from './capacity.js';
+import { loadAwareDeadline, machineProbe, stretchPolicy } from './deadline.js';
 
-const TRANSIENT_SPAWN = new Set(['EACCES', 'EBUSY', 'EPERM']);
-const TRANSIENT_CHILD_OUTPUT = /\bspawn (?:EACCES|EBUSY|EPERM)\b|access is denied|permission denied|acesso negado\.?/i;
-const MAX_COMMAND_ATTEMPTS = 3;
-const LOCAL_GIT_ENV = new Set([
-  'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CONFIG', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT',
-  'GIT_OBJECT_DIRECTORY', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_IMPLICIT_WORK_TREE', 'GIT_GRAFT_FILE',
-  'GIT_INDEX_FILE', 'GIT_NO_REPLACE_OBJECTS', 'GIT_REPLACE_REF_BASE', 'GIT_PREFIX', 'GIT_SHALLOW_FILE', 'GIT_COMMON_DIR'
-]);
-const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
-
-export function sanitizedCommandEnvironment(environment = process.env) {
-  return Object.fromEntries(Object.entries(environment).filter(([name]) => !LOCAL_GIT_ENV.has(name.toUpperCase())));
-}
-
-async function spawnWithRetry(command, cwd, extraEnv = {}) {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      return spawn(command, { cwd, shell: true, env: sanitizedCommandEnvironment({ ...process.env, ...extraEnv }) });
-    } catch (error) {
-      if (!TRANSIENT_SPAWN.has(error.code) || attempt === 2) throw error;
-      await pause(50 * (attempt + 1));
-    }
-  }
-  throw new Error('spawn retry esgotado');
-}
-
-async function runShellOnce(command, cwd, timeoutSeconds, extraEnv) {
-  const child = await spawnWithRetry(command, cwd, extraEnv);
-  return new Promise((resolve) => {
-    let stdout = '';
-    let stderr = '';
-    let timedOut = false;
-    const timer = timeoutSeconds ? setTimeout(() => {
-      timedOut = true;
-      child.kill('SIGTERM');
-    }, timeoutSeconds * 1000) : null;
-    child.stdout.on('data', (chunk) => { stdout += chunk; });
-    child.stderr.on('data', (chunk) => { stderr += chunk; });
-    child.on('error', (error) => resolve({ command, code: null, signal: null, timedOut, stdout, stderr: `${stderr}${error.message}`, ok: false }));
-    child.on('close', (code, signal) => {
-      if (timer) clearTimeout(timer);
-      resolve({ command, code, signal, timedOut, stdout, stderr, ok: code === 0 && !timedOut });
-    });
-  });
-}
-
-async function runShell(command, cwd, timeoutSeconds, extraEnv = {}) {
-  let result;
-  for (let attempt = 0; attempt < MAX_COMMAND_ATTEMPTS; attempt += 1) {
-    result = await runShellOnce(command, cwd, timeoutSeconds, extraEnv);
-    const transient = TRANSIENT_CHILD_OUTPUT.test(`${result.stdout}\n${result.stderr}`);
-    const emptyFailure = !result.ok && !result.timedOut && !result.stdout.trim() && !result.stderr.trim();
-    // A timeout is never transient: retrying multiplies the wait (a suite that
-    // prints "access is denied" in its own tests would run 3× the timeout).
-    if (result.ok || result.timedOut || (!transient && !emptyFailure) || attempt + 1 === MAX_COMMAND_ATTEMPTS) return result;
-    await pause(100 * (attempt + 1));
-  }
-  return result;
-}
+export { sanitizedCommandEnvironment, runShell, killTree, descendantsOf } from './shell.js';
 
 export { runCatalogued as runCommandSpec };
 
@@ -90,26 +35,51 @@ async function executeCommand(root, name, options) {
 
 // Every real execution lands in `.nano/cache/runs.jsonl` (duration, exit code,
 // free memory before/after and the peak it ate) — the cost `capacity` reports.
-async function runMeasured(root, name, command, timeoutSeconds, extraEnv, slotted) {
+async function runMeasured(root, name, command, deadline, extraEnv, slotted) {
   const startedAt = Date.now();
   const stopWatch = memoryWatch();
-  const result = await runShell(command.command, root, timeoutSeconds, extraEnv);
+  const result = await runShell(command.command, root, deadline, extraEnv);
   const memory = stopWatch();
-  await recordRun(root, { at: new Date(startedAt).toISOString(), command: name, ms: Date.now() - startedAt, code: result.code, ...memory, heavy: Boolean(command.heavy), slotted });
+  const extended = result.timeoutExtendedS ? { extendedS: result.timeoutExtendedS } : {};
+  await recordRun(root, { at: new Date(startedAt).toISOString(), command: name, ms: Date.now() - startedAt, code: result.code, ...memory, heavy: Boolean(command.heavy), slotted, ...extended });
   return result;
+}
+
+function announced(name, deadline) {
+  return {
+    ...deadline,
+    async next(elapsedMs) {
+      const extraMs = await deadline.next(elapsedMs);
+      const last = deadline.extensions.at(-1);
+      if (extraMs > 0 && last) progress(`⧗ ${name}: máquina carregada (${last.reasons.join(', ')}); prazo +${last.extraS} s, teto ${Math.round(deadline.maxMs / 1000)} s`);
+      return extraMs;
+    }
+  };
+}
+
+// `timeout_seconds` is the base deadline; a loaded machine stretches it up to
+// `resources.timeout_stretch_max` × (deadline.js). The run's own slot and the
+// one an ancestor holds (NANO_SLOT_HELD) never count as another session's.
+function deadlineFor(name, timeoutSeconds, config, slotId) {
+  if (!timeoutSeconds) return null;
+  const ownSlots = [process.env[SLOT_ENV], slotId].filter(Boolean);
+  return announced(name, loadAwareDeadline(timeoutSeconds, config, machineProbe(config, ownSlots)));
 }
 
 // `heavy: true` takes a slot of the cross-session semaphore first (spec 006).
 // Reused results never get here (the memo answers before), so they take no slot.
+// The slot lives as long as the stretched deadline can: expiring earlier would
+// hand it to another session while this run is still going.
 // Exported as runCommandSpec for `check --affected`, which runs the `test`
 // entry with its `affected_command` instead of its `command`.
 async function runCatalogued(root, name, command) {
   const timeoutSeconds = command.timeout_seconds ?? 300;
-  if (!command.heavy) return runMeasured(root, name, command, timeoutSeconds, {}, false);
-  const slot = await takeSlot(root, name, command, timeoutSeconds);
+  const config = resourcesConfig(await readProject(root).catch(() => null));
+  if (!command.heavy) return runMeasured(root, name, command, deadlineFor(name, timeoutSeconds, config, null), {}, false);
+  const slot = await takeSlot(root, name, command, timeoutSeconds * stretchPolicy(config).stretchMax);
   if (slot.expired) return slot.expired;
   try {
-    return { ...(await runMeasured(root, name, command, timeoutSeconds, slot.env, Boolean(slot.env.NANO_SLOT_HELD))), ...slot.report };
+    return { ...(await runMeasured(root, name, command, deadlineFor(name, timeoutSeconds, config, slot.env[SLOT_ENV]), slot.env, Boolean(slot.env.NANO_SLOT_HELD))), ...slot.report };
   } finally {
     await slot.release();
   }
