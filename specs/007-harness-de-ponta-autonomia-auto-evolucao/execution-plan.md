@@ -10,14 +10,18 @@ Depois desta spec, o resultado de um agente usando o Nano Engine depende menos d
 
 - [x] (2026-11-24) Pesquisa: 6 frentes, 76 referências de 2025–2026, todas conferidas no arXiv (títulos e datas).
 - [x] (2026-11-24) Spec 007 escrita; issues da onda A no work item `WI-1795000000000-spec-007-onda-a`.
-- [ ] Repositório do eval criado (humano) — destrava A0.
-- [ ] **Marco A0** — eval confiável (k = 5, IC, pass^k). Bloqueia a medição de todo o resto.
+- [x] (2026-11-24) Repositório do eval criado: `nanoai-tecnologia/nanoai-flow-eval` (privado), com autorização do usuário.
+- [x] (2026-11-24) **Marco A0** — eval confiável: runner headless (`claude -p`, `acceptEdits` + lista explícita de tools, deny nos oráculos, sem settings/plugins do usuário), k execuções, IC 95%, pass^k, regra do ruído, execução contaminada excluída. 20 testes sem chamada a modelo. Smoke T6 × v1.7.0: 9/9 ocultos, 53,9 min (2,6 min de API), mas sem receipt por falso positivo do `oracle:snapshot` em teste novo — corrigido no #46. CA-02, CA-03. CA-01 depende da matriz completa.
 - [x] (2026-11-24) **Marco A1+A3** — contexto (#36): regra 10 de precedência do código, `context:conditional-rules` (aviso), `context:fresh` com comandos citados, `context:mcp-budget` e respostas em ordem estável. `tools/list` 8.620 → 8.454 bytes. CA-04..CA-06, CA-10..CA-12.
 - [x] (2026-11-24) **Marco A4+A5** — verificação (#37): `stateId` numa chamada `git status` (107–134 ms num repo limpo de 10 mil arquivos), `verification:state` no `accept`, snapshot `oracle:snapshot` por issue (249 ms para 2 mil arquivos de teste). CA-13..CA-18.
 - [x] (2026-11-24) **Marco A2+A6+A7** — medição (#39): receipt 1.2 com `harness`, `autonomy`, `commands`/`failureClass`; `billedCostPerAccepted` no topo do `stats`, grupos por `{ tier, toolsHash }`; aviso de orçamento a 70%. CA-07..CA-09, CA-19..CA-22.
 - [x] (2026-11-24) **Fora do mapa, achados do eval do engine** — saída do CI cortada (#38); `affected` ignorado na action `command` e aceite que descobria um gap por chamada (#40).
 - [ ] **Fechamento da onda A** — eval k = 5 contra a 1.6.2 (CA-23) e release.
-- [ ] Onda B — abrir marcos com requisitos próprios.
+- [x] (2026-11-24) **Onda B** — requisitos em `wave-b/` (CA-B1..CA-B8 marcados).
+  - **B3+B4+B6** (#43): critérios ocultos, canários, `nano_accept { action: "abort" }`, contexto semente no `start`, DoR com perguntas em lote. `tools/list` 8.521 bytes.
+  - **B7+B8** (#44): autonomia por plano com plano de controle sempre humano no código (inclui `.nano/hidden/**`), reparo de CI com abstenção, escalonamento por histórico, `model_hint`.
+  - **B1+B2+B5** (#45): cache de resultado por conteúdo, mutação restrita ao diff (padrão só em `complex`: em `standard` somava ~2 min por aceite, quase sempre parcial), checkpoint verificado com rollback opcional. Rodada de CI nunca responde do cache.
+  - **Achados do smoke do eval** (#46): teste novo não reprova o `oracle:snapshot`; saída do `nano_check action:command` cortada no fim.
 - [ ] Onda C — C1 (auto-evolução) só depois de A0, A2, A5 e A7 entregues: são os sinais e as salvaguardas dele.
 
 ## Ordem e dependências

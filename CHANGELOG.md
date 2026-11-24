@@ -6,6 +6,26 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-11-24
+
+### Added
+- **Spec 007 B1 — cache de resultado por conteúdo.** Resultado verde de comando `safe` do catálogo é reaproveitado entre sessões em `.nano/cache/check-results/`, com chave por comando, linha de comando, conteúdo alcançado (`stateId`, ou o fecho do grafo dos testes afetados) e toolchain; `cached` no check e no receipt. Reverificação amostrada (`resources.cache_verify_rate`, padrão 0,1) acusa `cache:stale`. A prova de verificação só aceita chave da árvore inteira igual à atual, e rodada de CI nunca responde do cache.
+- **Spec 007 B2 — mutação restrita ao diff no `accept --issue`.** Mutantes determinísticos nas linhas mudadas de JS/TS, rodados contra os testes mais específicos numa cópia temporária (nunca na árvore do projeto) e confirmados com todos os testes que alcançam o arquivo. `mutation:survivor` bloqueia na faixa `complex`; `standard` entra por opt-in em `rules.mutation.tiers`.
+- **Spec 007 B3 — critérios ocultos, canários e abort.** Critério `hidden: true` roda testes de `.nano/hidden/<issue>/<critério>/` e o agente vê só id e resultado; diretório protegido por snapshot, `oracle:tamper` (`hidden-edited`) e pelo sandbox do `nano_files`. Canário que passa reprova com `oracle:canary` (só humano libera). `nano_accept { action: "abort" }` / `nanoctl accept --abort` registra que o critério só seria cumprido afrouxando o oráculo e devolve passo humano.
+- **Spec 007 B4 — contexto semente no `start`.** Arquivos inteiros ranqueados pelo grafo e pelo mapa código→teste, dentro de `graph.seed_budget_tokens` (padrão 8.000), com o que ficou de fora e por quê.
+- **Spec 007 B5 — checkpoint verificado.** Check verde grava `refs/nano/checkpoints/<issue>` sem tocar índice, branch ou árvore; check pior ganha passo opcional de rollback com os comandos git exatos.
+- **Spec 007 B6 — DoR com ambiguidade.** `start` devolve `questions` num lote só (critério vazio, vago sem âncora, conflito com ADR…); bloqueantes deixam a issue não pronta; `answers` no trace-input limpa.
+- **Spec 007 B7 — autonomia por plano.** `action_autonomy` em `.nano/permissions.yml`: plano de dados pode ser `auto`, plano de controle (CI, policies, permissões, gates, orçamentos, eval/critérios ocultos, merge/deploy, segredos, migrações, publicação) é sempre humano, imposto no código. Reparo de CI com abstenção: falha localizada no diff vira passo de reparo com teste e `arquivo:linha`; infra, ambiente, instável, fora do diff ou baixa confiança vão ao humano.
+- **Spec 007 B8 — escalonamento por histórico e `model_hint`.** Assinaturas de falha em `.nano/state/failures.jsonl`: falha que já derrubou outra issue manda parar e escalar antes de `escalate_after`. Todo passo do `next` traz `model_hint` (`capable` | `efficient`), sem nomear modelo.
+
+### Changed
+- `graph impact` mantém os testes mais próximos do alvo quando corta a lista em 50.
+- Descrições do `tools/list` enxugadas (8.521 bytes, limite 8.540).
+
+### Fixed
+- **Teste novo não reprova o `oracle:snapshot`.** Arquivo de teste criado depois do `start` (o que a issue pede) sai em `addedTests` e não bloqueia; config de teste nova, scripts dos comandos de teste, contrato e critérios ocultos continuam reprovando. Achado no smoke do eval.
+- **Saída do `nano_check { action: "command" }` cortada nas últimas 40 linhas**, com `omittedLines` (estourava o limite do MCP).
+
 ## [1.7.0] - 2026-11-24
 
 ### Added

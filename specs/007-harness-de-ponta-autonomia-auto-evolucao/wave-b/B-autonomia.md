@@ -33,15 +33,15 @@ Requisitos e critérios de aceite dos marcos B7 e B8 da spec 007. Consolidação
 
 ### Critérios de aceite
 
-- [ ] **CA-B7-1** Sem `action_autonomy`, os níveis são os defaults (dados `auto`, controle `human`) e o fluxo do fixture segue igual (CA-05 da spec 005 verde).
-- [ ] **CA-B7-2** `action_autonomy` com `auto` em classe de controle (sob `control`, sob `data` ou solta) continua `human`; o passo diz que o `auto` foi ignorado.
-- [ ] **CA-B7-3** `patch_code: human` faz o passo "corrija e repita o check" virar `tool: null` com o motivo; `rerun_checks: human` faz o mesmo com o check de rotina.
-- [ ] **CA-B7-4** Falha de teste localizada em arquivo do diff gera `next[0]` `nano_run_check` com o nome do teste e o `arquivo:linha`.
-- [ ] **CA-B7-5** Em rodada de CI, cada classe inelegível (infra, ambiente/dependência, instável, fora do diff, plano de controle) e a baixa confiança geram `tool: null` com o motivo e a evidência.
-- [ ] **CA-B7-6** Fora de rodada de CI, falha inelegível que não é de plano de controle mantém o `next` anterior (`nano_run_check`); falha em arquivo de plano de controle é humana.
-- [ ] **CA-B7-7** Rodada de CI acima de `ci_rounds` é humana mesmo com falha elegível.
-- [ ] **CA-B7-8** O parser reconhece TAP/`node:test`, jest/vitest, pytest, go test, eslint (stylish) e tsc; caminhos absolutos dentro da raiz viram relativos e `node_modules`/`node:internal` ficam de fora.
-- [ ] **CA-B7-9** O fluxo real (`checkFlow` com git) leva da falha elegível ao passo de reparo e, com `ciRound`, da falha fora do diff à abstenção.
+- [x] **CA-B7-1** Sem `action_autonomy`, os níveis são os defaults (dados `auto`, controle `human`) e o fluxo do fixture segue igual (CA-05 da spec 005 verde).
+- [x] **CA-B7-2** `action_autonomy` com `auto` em classe de controle (sob `control`, sob `data` ou solta) continua `human`; o passo diz que o `auto` foi ignorado.
+- [x] **CA-B7-3** `patch_code: human` faz o passo "corrija e repita o check" virar `tool: null` com o motivo; `rerun_checks: human` faz o mesmo com o check de rotina.
+- [x] **CA-B7-4** Falha de teste localizada em arquivo do diff gera `next[0]` `nano_run_check` com o nome do teste e o `arquivo:linha`.
+- [x] **CA-B7-5** Em rodada de CI, cada classe inelegível (infra, ambiente/dependência, instável, fora do diff, plano de controle) e a baixa confiança geram `tool: null` com o motivo e a evidência.
+- [x] **CA-B7-6** Fora de rodada de CI, falha inelegível que não é de plano de controle mantém o `next` anterior (`nano_run_check`); falha em arquivo de plano de controle é humana.
+- [x] **CA-B7-7** Rodada de CI acima de `ci_rounds` é humana mesmo com falha elegível.
+- [x] **CA-B7-8** O parser reconhece TAP/`node:test`, jest/vitest, pytest, go test, eslint (stylish) e tsc; caminhos absolutos dentro da raiz viram relativos e `node_modules`/`node:internal` ficam de fora.
+- [x] **CA-B7-9** O fluxo real (`checkFlow` com git) leva da falha elegível ao passo de reparo e, com `ciRound`, da falha fora do diff à abstenção.
 
 ## B8 — escalonamento por histórico + dica de modelo por fase
 
@@ -56,12 +56,12 @@ Requisitos e critérios de aceite dos marcos B7 e B8 da spec 007. Consolidação
 
 ### Critérios de aceite
 
-- [ ] **CA-B8-1** Assinatura igual entre execuções com números/linhas diferentes; infra não gera assinatura; saída sem erro reconhecível não gera assinatura.
-- [ ] **CA-B8-2** Assinatura vista numa issue terminada sem aceite (ou que estourou `escalate_after`) gera "pare e escale" na primeira falha da issue atual, com o id anterior; issue anterior aceita, em andamento sem estouro ou a própria issue atual não disparam.
-- [ ] **CA-B8-3** No fluxo real, a issue B que repete a falha de uma issue A abortada recebe "pare e escale" antes de `escalate_after`; falha de infra repetida não dispara.
-- [ ] **CA-B8-4** Todo passo de `next` (start, check, accept, receipt, doctor, humano) tem `model_hint` em `capable|efficient`; spec/plano/diagnóstico/ambiguidade/falha repetida → `capable`; reparo localizado, check de rotina, quadro e receipt → `efficient`.
-- [ ] **CA-B8-5** `model_hints` em `ceremony.yml` muda a dica de uma fase; valor com nome de modelo é ignorado e nenhum `next` contém nome de fornecedor ou de modelo.
-- [ ] **CA-B8-6** Orçamento de `tools/list` (`context:mcp-budget`) inalterado: nenhum parâmetro novo de tool.
+- [x] **CA-B8-1** Assinatura igual entre execuções com números/linhas diferentes; infra não gera assinatura; saída sem erro reconhecível não gera assinatura.
+- [x] **CA-B8-2** Assinatura vista numa issue terminada sem aceite (ou que estourou `escalate_after`) gera "pare e escale" na primeira falha da issue atual, com o id anterior; issue anterior aceita, em andamento sem estouro ou a própria issue atual não disparam.
+- [x] **CA-B8-3** No fluxo real, a issue B que repete a falha de uma issue A abortada recebe "pare e escale" antes de `escalate_after`; falha de infra repetida não dispara.
+- [x] **CA-B8-4** Todo passo de `next` (start, check, accept, receipt, doctor, humano) tem `model_hint` em `capable|efficient`; spec/plano/diagnóstico/ambiguidade/falha repetida → `capable`; reparo localizado, check de rotina, quadro e receipt → `efficient`.
+- [x] **CA-B8-5** `model_hints` em `ceremony.yml` muda a dica de uma fase; valor com nome de modelo é ignorado e nenhum `next` contém nome de fornecedor ou de modelo.
+- [x] **CA-B8-6** Orçamento de `tools/list` (`context:mcp-budget`) inalterado: nenhum parâmetro novo de tool.
 
 ## Fora do escopo
 

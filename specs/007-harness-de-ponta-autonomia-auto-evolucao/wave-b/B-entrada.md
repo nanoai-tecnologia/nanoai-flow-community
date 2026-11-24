@@ -53,6 +53,8 @@ Requisitos dos itens de entrada da onda B (spec 007): critérios ocultos, canár
 
 ## Critérios de aceite
 
+Status (2026-11-24): todos atendidos no #43 — `tests/hidden-checks.test.js` (B3), `tests/seed-context.test.js` (B4), `tests/ambiguity.test.js` e o CA-05 de `tests/mcp.test.js` (B6).
+
 | CA | Verifica | Requisito |
 |---|---|---|
 | **CA-B3-1** | critério oculto aprovado/reprovado roda os arquivos do diretório oculto pelo `affected_command`; a evidência não tem caminho, saída nem texto | RF-B3-1, RF-B3-2 |
