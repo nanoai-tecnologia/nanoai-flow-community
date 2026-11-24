@@ -12,13 +12,13 @@ import { activeGates } from './receipt-format.js';
 const ENGINE_VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 const sha256 = (text) => `sha256:${createHash('sha256').update(text).digest('hex')}`;
 
-// The tools/list this installation serves, answered the way the MCP server
-// answers it (edition filter included). Dynamic import: mcp.js reaches the flow
-// layer, which imports the receipt. Once spec 007 A3 lands, this becomes
-// `servedToolList(root)` from mcp.js.
+// The tools/list this installation serves: the same `servedToolList` the MCP
+// server answers with and `context:mcp-budget` measures (edition filter
+// included). Dynamic import: mcp.js reaches the flow layer, which imports the
+// receipt.
 export async function servedTools(root) {
-  const { dispatch } = await import('./mcp.js');
-  return (await dispatch(root, { method: 'tools/list' })).tools;
+  const { servedToolList } = await import('./mcp.js');
+  return servedToolList(root);
 }
 
 // Rules as emitted (.nano/model/rules.md, or the default), line endings
