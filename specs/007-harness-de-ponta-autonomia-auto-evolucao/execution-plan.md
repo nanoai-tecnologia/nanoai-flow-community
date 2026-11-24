@@ -22,7 +22,12 @@ Depois desta spec, o resultado de um agente usando o Nano Engine depende menos d
   - **B7+B8** (#44): autonomia por plano com plano de controle sempre humano no código (inclui `.nano/hidden/**`), reparo de CI com abstenção, escalonamento por histórico, `model_hint`.
   - **B1+B2+B5** (#45): cache de resultado por conteúdo, mutação restrita ao diff (padrão só em `complex`: em `standard` somava ~2 min por aceite, quase sempre parcial), checkpoint verificado com rollback opcional. Rodada de CI nunca responde do cache.
   - **Achados do smoke do eval** (#46): teste novo não reprova o `oracle:snapshot`; saída do `nano_check action:command` cortada no fim.
-- [ ] Onda C — C1 (auto-evolução) só depois de A0, A2, A5 e A7 entregues: são os sinais e as salvaguardas dele.
+- [x] (2026-11-24) **Onda C** — requisitos em `wave-c/` (CA-C1..CA-C4 atendidos).
+  - **C2** (#48): `decompose` em DAG (dono exclusivo por arquivo, dependências do grafo, ondas pela capacidade), `nano_check { action: "integrate" }` com merge verificado numa worktree própria, escopo por subtarefa.
+  - **C3** (#51): receipt 1.3 em cadeia de hash, Statement in-toto, assinatura SSH opcional (`allowed_signers` em `.nano/policies/`), `receipt verify`; prova exige cadeia íntegra; cache selado pelo receipt. Sem assinatura, um acréscimo bem-feito no fim ainda passa (limite registrado).
+  - **C4** (#50): grafo de símbolos JS/TS e Python (`symbols`, `callers`, `impact` por símbolo) com `precision: "lexical"` e fallback; `callers` 1,00/1,00 em 5 símbolos contra grep 0,40–1,00, 59–180× menos bytes; `--affected` por símbolo opt-in.
+  - **C1** (#49): `evolve scan`/`verify`, digest, propostas com evidência e predição, linhagem em `variants.jsonl`, fitness lexicográfica com regra do ruído, `blocked` quando o diff toca o plano de controle ou o próprio ciclo.
+  - `tools/list` em 8.531 de 8.540 bytes depois da onda C.
 
 ## Ordem e dependências
 

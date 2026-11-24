@@ -6,6 +6,20 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-11-24
+
+### Added
+- **Spec 007 C1 — ciclo de auto-evolução.** `nanoctl evolve scan` / `nano_receipt { action: "evolve" }` lê receipts, runs, falhas assinadas, memória e o `matrix.json` do eval, agrupa e ordena gaps, faz auto-inspeção e grava `.nano/evolution/digest.md` e propostas de issue com evidência e predição falsificável em `.nano/evolution/proposals/` (fora do quadro). `nanoctl evolve verify --issue <id>` confere a predição com a regra do ruído e a fitness em ordem estrita (qualidade → compliance → custo/tempo) e grava o veredito com linhagem em `.nano/evolution/variants.jsonl`; predição errada recomenda reverter (humano) e mudança no plano de controle ou no próprio ciclo sai `blocked`. `start` recusa issue de evolução sem `evidence` ou `prediction`. Bloco opcional `evolution` no `project.yml`; o agendamento é do projeto.
+- **Spec 007 C2 — decomposição em DAG e integração verificada.** Issue com subtarefas no trace-input (`parent`, `files`, `dependsOn`) gera plano com dono exclusivo por arquivo, dependências do grafo de imports, detecção de ciclo e ondas limitadas pela capacidade. `nano_check { action: "integrate" }` / `nanoctl check --integrate --issue <id>` integra em ordem topológica numa branch e worktree próprias, com check dos afetados a cada merge e completo no fim; vermelho para e nomeia a subtarefa. Nunca mexe no checkout do usuário nem faz push. `check --issue <subtarefa>` acusa arquivo fora dos globs da subtarefa.
+- **Spec 007 C3 — receipt verificável (1.3).** Cadeia de hash por store (`prev`, `chainStart`), Statement in-toto v1 (`intoto`), assinatura SSH opcional (`receipt.sign: ssh`, `.nano/policies/allowed_signers`) e `nanoctl receipt verify [--json]` / `nano_receipt { action: "verify" }`.
+- **Spec 007 C4 — grafo de símbolos.** `nanoctl graph symbols <arquivo>`, `graph callers <arquivo>#<símbolo>` e `graph impact <arquivo>#<símbolo>` (também em `nano_inspect { target: "overview", graph }`), com `precision: "lexical"` e `fallback` quando o analyzer não tem certeza. JS/TS e Python; PHP/Go/Java respondem com o fallback de arquivo. `graph.symbol_affected` (padrão `false`) estreita o `check --affected` por símbolo quando só corpos de função mudaram.
+
+### Changed
+- `verificationProof` exige receipt encadeado numa cadeia íntegra; `require_signature` (projeto ou policy de qualidade) também exige assinatura válida e recusa resultado de cache. Depois de atualizar, rode check e receipt para iniciar a cadeia.
+- Entradas do cache de check carregam um selo de conteúdo (`digest`), fixado pelos receipts em `cached[].digest`.
+- `receipt migrate` encadeia as linhas convertidas e ancora arquivos só com receipts antigos.
+- `graph.json` guarda os símbolos por nó (+95% de tamanho no repositório do engine); um grafo antigo é relido uma vez.
+
 ## [1.8.0] - 2026-11-24
 
 ### Added

@@ -36,6 +36,8 @@ O plano fica em `.nano/state/dag/<issue-mãe>.json` (local, fora do git) e regis
 
 ## Critérios de aceite
 
+Status (2026-11-24): todos atendidos no #48 — `tests/dag.test.js`, `tests/dag-integrate.test.js`.
+
 - [x] **CA-C2-1** Três subtarefas (A, B importa A, C independente) geram um plano `ready` com B dependendo de A pela aresta de import, `acceptance` de cada uma e branch/worktree iguais aos de `createWorktree`.
 - [x] **CA-C2-2** Globs sobrepostos (inclusive caminho literal novo casado pelo glob de outra subtarefa) geram `blocked` com os conflitos e `next` humano; sem ondas.
 - [x] **CA-C2-3** Ciclo explícito e ciclo inferido pelo grafo são erro com a cadeia; `dependsOn` desconhecido e subtarefa sem `files` geram `blocked` com o motivo.
