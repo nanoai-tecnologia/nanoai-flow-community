@@ -12,9 +12,10 @@ Depois desta spec, o resultado de um agente usando o Nano Engine depende menos d
 - [x] (2026-11-24) Spec 007 escrita; issues da onda A no work item `WI-1795000000000-spec-007-onda-a`.
 - [ ] Repositório do eval criado (humano) — destrava A0.
 - [ ] **Marco A0** — eval confiável (k = 5, IC, pass^k). Bloqueia a medição de todo o resto.
-- [ ] **Marco A1+A3** — contexto: regra de precedência, gate de regra condicional, `context:fresh` com comandos, superfície MCP estável e com orçamento.
-- [ ] **Marco A4+A5** — verificação: `stateId`, prova de estado, snapshot de integridade dos oráculos.
-- [ ] **Marco A2+A6+A7** — medição: receipt 1.2 (`harness`, `autonomy`, `failureClass`), custo faturado no topo do `stats`, aviso de orçamento.
+- [x] (2026-11-24) **Marco A1+A3** — contexto (#36): regra 10 de precedência do código, `context:conditional-rules` (aviso), `context:fresh` com comandos citados, `context:mcp-budget` e respostas em ordem estável. `tools/list` 8.620 → 8.454 bytes. CA-04..CA-06, CA-10..CA-12.
+- [x] (2026-11-24) **Marco A4+A5** — verificação (#37): `stateId` numa chamada `git status` (107–134 ms num repo limpo de 10 mil arquivos), `verification:state` no `accept`, snapshot `oracle:snapshot` por issue (249 ms para 2 mil arquivos de teste). CA-13..CA-18.
+- [x] (2026-11-24) **Marco A2+A6+A7** — medição (#39): receipt 1.2 com `harness`, `autonomy`, `commands`/`failureClass`; `billedCostPerAccepted` no topo do `stats`, grupos por `{ tier, toolsHash }`; aviso de orçamento a 70%. CA-07..CA-09, CA-19..CA-22.
+- [x] (2026-11-24) **Fora do mapa, achados do eval do engine** — saída do CI cortada (#38); `affected` ignorado na action `command` e aceite que descobria um gap por chamada (#40).
 - [ ] **Fechamento da onda A** — eval k = 5 contra a 1.6.2 (CA-23) e release.
 - [ ] Onda B — abrir marcos com requisitos próprios.
 - [ ] Onda C — C1 (auto-evolução) só depois de A0, A2, A5 e A7 entregues: são os sinais e as salvaguardas dele.
@@ -80,6 +81,12 @@ Números dos abstracts; PDFs completos não foram lidos. Esforço: P pequeno, M 
 - (2026-11-24) `budgetState` só sinaliza estouro; nada antes.
 - (2026-11-24) `tools/list` da 1.6.2: 8 tools, 8.540 bytes (`nano_inspect` 1.766, `nano_receipt` 1.715, `nano_check` 1.206).
 - (2026-11-24) O eval (`Projetos/eval-engine`) não está em git.
+- (2026-11-24) A meta de `tools/list` da spec (8.540) era a contagem de caracteres da 1.6.2; em bytes eram 8.620. O limite ficou em 8.540 bytes e as descrições foram enxugadas para 8.454: sobram 86 bytes, então crescer a superfície passa por policy.
+- (2026-11-24) O teto de +400 caracteres das regras emitidas (CA-22 da spec 005) estava em +391; a regra de precedência coube só enxugando outras linhas (+382).
+- (2026-11-24) Com `harness.gates` completo, a linha do `receipts.jsonl` passou de 20% do receipt em pasta (CA-22 da spec 006: 22,0%). A linha omite `gates` (é exatamente o conjunto de nomes de `checks`) e `readReceipts` reconstrói.
+- (2026-11-24) Reprovar o `accept --issue` por critério pendente quebrava o CA-05 da spec 005 (o fluxo que só segue `next[0]` virava loop de `nano_accept`). A correção (#40) antecipa critérios e quadro como aviso na primeira chamada.
+- (2026-11-24) A classificação `infra` procura códigos de rede/disco no fim da saída: um teste que falha por bug real e imprime `ECONNREFUSED` sairia como `infra`. Endurecer usando os nomes de teste que falharam (agora no fim do stderr, #38) como sinal de `code`.
+- (2026-11-24) O teste `RNF-06` (transcript de 10 MB em < 500 ms) falha sob carga no runner do CI (745 ms com 6 jobs). Trocar por limite relativo afrouxa um oráculo de desempenho: decisão humana pendente.
 
 ## Medições
 
