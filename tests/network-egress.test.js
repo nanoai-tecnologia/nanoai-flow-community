@@ -17,6 +17,7 @@ const BUDGET = {
   'src/core/runtime.js': 'servidor HTTP local: escuta em 127.0.0.1, nao envia',
   'src/core/kernel-update.js': 'consulta a versao publicada no registry; opt-in por --check-update, e o dado que sai e o nome do pacote',
   'src/core/git.js': 'executa o git do projeto; fetch/push vao para o remote que o projeto ja tem configurado',
+  'src/core/receipt-sign.js': 'ssh-keygen -Y sign/verify assina e verifica receipts localmente (spec 007 C3); o ssh-keygen nao abre conexao e nada sai da maquina',
 };
 
 // Network primitives in Node. `node:http` counts because serving also deserves

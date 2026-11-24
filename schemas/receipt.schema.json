@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:nano-flow:schema:receipt:1.2",
+  "$id": "urn:nano-flow:schema:receipt:1.3",
   "title": "Nano Flow Portable Receipt",
   "type": "object",
   "required": ["schemaVersion", "receiptId", "project", "status", "exitCode", "createdAt", "checks", "capabilities", "evidence"],
@@ -61,6 +61,41 @@
           "name": { "type": "string" },
           "ok": { "const": false },
           "failureClass": { "enum": ["infra", "code"] }
+        }
+      }
+    },
+    "prev": {
+      "description": "Spec 007 C3 (receipt 1.3, RF-C3-2): sha256 of the previous record's bytes as stored in the same store (receipts.jsonl line, or summary.json in receiptId order); null for the genesis record. nanoctl receipt verify walks the chain offline.",
+      "type": ["string", "null"],
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "chainStart": {
+      "description": "Spec 007 C3 (receipt 1.3, RF-C3-7): only on the first chained record after legacy (<= 1.2) records: how many legacy records precede it and the sha256 of all their bytes. A receipts.jsonl line with chainStart and no receiptId is the marker written by receipt migrate.",
+      "type": "object",
+      "required": ["lines", "digest"],
+      "properties": { "lines": { "type": "integer", "minimum": 1 }, "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" } }
+    },
+    "intoto": {
+      "description": "Spec 007 C3 (receipt 1.3, RF-C3-1): the part of the in-toto Statement v1 that cannot be rebuilt from the receipt: tree = git tree of HEAD (subject digest gitTree), commands = command name -> content key (sha256 hex of command, command line, stateId and toolchain), oracle = sha256 hex of the issue's oracle snapshot. The full Statement (predicateType https://nanoai.com.br/nano-engine/receipt/v1) is rebuilt by receiptStatement.",
+      "type": "object",
+      "properties": {
+        "tree": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
+        "commands": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" } },
+        "oracle": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "cached": {
+      "description": "Spec 007 B1 (RF-B1-4) and C3 (RF-C3-8): command results the recorded check reused from the result cache. digest is the content seal of the entry; the verification proof refuses when that entry changed or disappeared, and under require_signature refuses any cached result.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["command", "key", "scope", "at"],
+        "properties": {
+          "command": { "type": "string" },
+          "key": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+          "scope": { "enum": ["tree", "graph"] },
+          "at": { "type": "string" },
+          "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
         }
       }
     },

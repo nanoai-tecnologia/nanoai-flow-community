@@ -38,9 +38,9 @@ export const SURFACE = [
   },
   {
     name: 'nano_receipt', param: 'action', default: 'generate',
-    description: 'Evidência: receipt com usage (padrão), stats de custo por tarefa aceita ou override humano. Use ao fechar a tarefa.',
-    actions: { generate: 'nano_generate_receipt', stats: 'nano_generate_receipt', override: 'nano_log_override' },
-    preset: { stats: { stats: true } }
+    description: 'Evidência: receipt (padrão), stats de custo, verify da cadeia ou override humano. Use ao fechar a tarefa.',
+    actions: { generate: 'nano_generate_receipt', stats: 'nano_generate_receipt', verify: 'nano_generate_receipt', override: 'nano_log_override' },
+    preset: { stats: { stats: true }, verify: { verify: true } }
   },
   { name: 'nano_files', param: 'action', description: 'Lê, escreve ou lista arquivos na raiz do projeto (sandbox). Use sem acesso nativo a arquivos.', actions: { read: 'nano_read_file', write: 'nano_write_file', list: 'nano_list_files' } },
   {
