@@ -1,15 +1,27 @@
 name: Kernel CI
 
+# The timing tests (RNF-06 transcript, CA-13 stats, CA-06 slots) assert
+# absolute limits, and every runner shares one VM. Concurrent jobs of this repo
+# stretched them past the limit, so CI is serialized on our side:
+#   1. push runs only on main: a feat/fix branch with a PR used to run twice
+#      (push + pull_request), with nothing gained by the second run;
+#   2. one run per PR: a new commit cancels the superseded run of that PR,
+#      while main never cancels (every merge keeps its own verdict);
+#   3. the Node matrix runs one version at a time.
+# A repo-wide concurrency group is not used: GitHub keeps one pending run per
+# group and cancels the others, which would leave PRs with cancelled checks.
 on:
   push:
     branches:
       - main
-      - 'feat/**'
-      - 'fix/**'
   pull_request:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:
@@ -17,6 +29,7 @@ jobs:
     runs-on: [self-hosted, linux, x64]
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         node: [20, 22]
     steps:
