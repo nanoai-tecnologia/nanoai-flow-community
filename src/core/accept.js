@@ -75,6 +75,27 @@ function structuralGaps(issue, input) {
   return [...gaps, ...changeRequestGaps(issue, input, closed), ...workflowStateGaps(issue, input, closed, doing, started), ...skippedWorkflow(issue, input.workflow.sequence)];
 }
 
+// `accept --issue` answers, in its first call, what the issue still owes once
+// the agent records progress on the board: unmarked criteria, and the card in
+// progress with an assignee as soon as there is a sign the work started (a
+// change request, a column). Before, the first accept passed with no criterion
+// marked and these gaps surfaced one per later call, each accept a suite run
+// (eval of spec 007: 2 extra accepts per task). They are advisories (medium):
+// the accept still passes, so a flow that only follows `next` keeps going
+// (spec 005, CA-05); the board is the agent's to update, never the engine's.
+function upcomingGaps(issue, input, current) {
+  if (isDone(issue, input.workflow)) return [];
+  const pending = issue.acceptanceCriteria.filter((criterion) => !criterion.checked);
+  const advisories = [];
+  if (pending.length) advisories.push(gap('criteria-pending', 'medium', issue.id, `Critérios ainda não marcados: ${pending.map((criterion) => criterion.id).join(', ')}. Marque os atendidos, com testCommandRef, antes de fechar a issue.`, { criterionIds: pending.map((criterion) => criterion.id) }));
+  const raised = new Set(current.map((item) => item.kind));
+  const needs = [];
+  if (!isDoing(issue, input.workflow) && !raised.has('started-not-in-doing')) needs.push('coluna em andamento');
+  if (!issue.assignees.length && !raised.has('started-without-assignee')) needs.push('responsável atribuído');
+  if (needs.length) advisories.push(gap('board-on-start', 'medium', issue.id, `Ao registrar início (change request, coluna), o quadro vai exigir: ${needs.join(' e ')}. Atualize junto, num passo só.`, { needs }));
+  return advisories;
+}
+
 function renderMarkdown(report) {
   const lines = ['# ACCEPTANCE — Gate de aceite', '', `Status: **${report.status}**`, `Issues avaliadas: **${report.summary.issueCount}**`, `Critérios verificados: **${report.summary.verifiedCriteria}/${report.summary.checkedCriteria}**`, `Referências declaradas: **${report.summary.declaredCriteria}**`, `Gaps: **${report.summary.gapCount}**`, '', '## Gaps'];
   if (!report.gaps.length) lines.push('', '- Nenhum falso sinal de conclusão encontrado.');
@@ -87,8 +108,16 @@ function renderMarkdown(report) {
 }
 
 async function evaluateIssue(root, issue, input, options, context) {
-  const gaps = [...relaxForTier(structuralGaps(issue, input), tierOf(issue, context)), ...(await tierGaps(root, issue, context, options))];
-  const evidence = (await criterionEvidence(root, issue, options)).map((result) => ({ issueId: issue.id, ...result }));
+  const tier = tierOf(issue, context);
+  const structural = relaxForTier(structuralGaps(issue, input), tier);
+  // A trivial issue owes neither criteria nor board ritual (spec 005).
+  const upcoming = options.issue && tier !== 'trivial' ? upcomingGaps(issue, input, structural) : [];
+  const gaps = [...structural, ...upcoming, ...(await tierGaps(root, issue, context, options))];
+  // A claimed accept that already fails on structure is answered with every
+  // gap at once, without running the criteria commands: they would run again
+  // on the accept after the fix, and a suite run costs minutes.
+  const blocked = Boolean(options.issue) && gaps.some((item) => ['blocker', 'high'].includes(item.severity));
+  const evidence = blocked ? [] : (await criterionEvidence(root, issue, options)).map((result) => ({ issueId: issue.id, ...result }));
   for (const result of evidence) {
     if (!result.ok) gaps.push(gap('acceptance-unverified', 'blocker', issue.id, `Critério marcado sem evidência executável: ${result.criterionId}.`, { criterionId: result.criterionId, status: result.status, commandRef: result.commandRef }));
   }

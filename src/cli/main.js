@@ -116,7 +116,7 @@ async function runCore(root, cmd, sub, rest, args) {
   if (cmd === 'detect' || cmd === 'inspect') return print(await call('inspect', 'inspectForCli', root, args));
   if (cmd === 'doctor') return doctor(root, args);
   if (cmd === 'commands' && sub === 'list') return print(await call('commands', 'listCommands', root));
-  if (cmd === 'commands' && sub === 'run') return printWithExit(await call('runner', 'runCommand', root, rest[0]), (result) => result.ok);
+  if (cmd === 'commands' && sub === 'run') return printWithExit(await call('affectedRun', 'runCatalogCommand', root, rest[0], { affected: Boolean(args.affected), base: args.base }), (result) => result.ok);
   if (cmd === 'check') return printFlow(await call('flow', 'checkFlow', root, { ...checkOptions(args), ...flowArgs(args) }), (result) => result.status === 'passed', args);
   if (cmd === 'receipt') return runReceipt(root, sub, args);
   if (cmd === 'runtime' && sub === 'start') return call('runtime', 'startRuntime', root, Number(args.port ?? 7844));
