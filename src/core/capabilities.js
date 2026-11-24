@@ -36,7 +36,8 @@ export const CAPABILITIES = [
   { name: 'scope', cli: 'scope check', mcp: ['nano_check_scope'], help: 'scope check <papel> [--base <ref>] | scope roles' },
   { name: 'milestone', cli: 'milestone create', mcp: ['nano_create_milestone'], help: 'milestone create <título>' },
   { name: 'brief', cli: 'brief create', mcp: ['nano_create_brief'], help: 'brief create [título]' },
-  { name: 'decision', cli: 'decision add', mcp: ['nano_add_decision'], help: 'decision add <texto>' }
+  { name: 'decision', cli: 'decision add', mcp: ['nano_add_decision'], help: 'decision add <texto>' },
+  { name: 'evolve', cli: 'evolve', mcp: ['nano_generate_receipt'], help: 'evolve scan [--top N]          (auto-evolução zero-token: sinais → gaps → digest e propostas em .nano/evolution)\n  evolve verify --issue <id>     (predição × medido; veredito em variants.jsonl; errou → reverter é humano)\n  evolve scan                    # agenda semanal do projeto (cron "0 6 * * 1", CI agendado ou tarefa do host); o engine não traz agendador' }
 ];
 
 // Edition per capability: where the engine lives (open core). See the
@@ -55,7 +56,7 @@ export const CAPABILITY_EDITIONS = {
   adr: 'COMMUNITY', worktree: 'COMMUNITY', 'work-item': 'COMMUNITY',
   'change-request': 'SHARED_CORE', scaffold: 'COMMUNITY', hooks: 'COMMUNITY',
   baseline: 'SHARED_CORE', scope: 'SHARED_CORE', milestone: 'COMMUNITY',
-  brief: 'COMMUNITY', decision: 'COMMUNITY'
+  brief: 'COMMUNITY', decision: 'COMMUNITY', evolve: 'COMMUNITY'
 };
 
 export const EDITIONS = ['SHARED_CORE', 'COMMUNITY', 'ENTERPRISE'];
@@ -89,7 +90,9 @@ export const CAPABILITY_OFFERING = {
   'change-request': 'COMMUNITY',
   // Repository analysis with local maturity and history (ADR 0008 §2).
   overview: 'COMMUNITY', assess: 'COMMUNITY', onboarding: 'COMMUNITY',
-  'onboarding-score': 'COMMUNITY', bench: 'COMMUNITY', doctor: 'COMMUNITY'
+  'onboarding-score': 'COMMUNITY', bench: 'COMMUNITY', doctor: 'COMMUNITY',
+  // Self-evolution cycle (spec 007 C1): local signals, nothing leaves the machine.
+  evolve: 'COMMUNITY'
 };
 
 // A capability with no declared offering is not exposed by Community: new

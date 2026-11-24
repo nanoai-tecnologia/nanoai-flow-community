@@ -69,8 +69,15 @@ function normalizeIssue(value, index) {
     // Spec 007 C2: a subtask names its parent, sibling dependencies and criteria refs.
     ...(value?.parent ? { parent: String(value.parent) } : {}),
     ...(Array.isArray(value?.dependsOn) ? { dependsOn: value.dependsOn.map(String) } : {}),
-    ...(Array.isArray(value?.acceptance) ? { acceptance: value.acceptance.map(String) } : {})
+    ...(Array.isArray(value?.acceptance) ? { acceptance: value.acceptance.map(String) } : {}),
+    ...evolutionFields(value)
   };
+}
+
+// Spec 007 RF-C1-10: an evolution issue keeps its evidence and prediction for the DoR.
+function evolutionFields(value) {
+  const keys = ['type', 'scope', 'evidence', 'prediction'].filter((key) => value?.[key] !== undefined && value[key] !== null);
+  return Object.fromEntries(keys.map((key) => [key, value[key]]));
 }
 
 function normalizeRequirement(value, index) {

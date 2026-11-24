@@ -38,11 +38,12 @@ export const SURFACE = [
     description: 'Gate de saída (DoD): aceite no-bypass, oráculo íntegro; abort se só cumpre afrouxando o oráculo. Use ao concluir.',
     actions: { accept: 'nano_accept', abort: 'nano_accept' }, preset: { abort: { abort: true } }
   },
+  // Spec 007 C1: `evolve` = self-evolution cycle (no issue: scan; with issue: verify).
   {
     name: 'nano_receipt', param: 'action', default: 'generate',
-    description: 'Evidência: receipt (padrão), stats de custo, verify da cadeia ou override humano. Use ao concluir.',
-    actions: { generate: 'nano_generate_receipt', stats: 'nano_generate_receipt', verify: 'nano_generate_receipt', override: 'nano_log_override' },
-    preset: { stats: { stats: true }, verify: { verify: true } }
+    description: 'Evidência: receipt (padrão), stats de custo, verify da cadeia, override humano, evolve (gaps; issue = veredito). Use ao concluir.',
+    actions: { generate: 'nano_generate_receipt', stats: 'nano_generate_receipt', verify: 'nano_generate_receipt', override: 'nano_log_override', evolve: 'nano_generate_receipt' },
+    preset: { stats: { stats: true }, verify: { verify: true }, evolve: { evolve: true } }
   },
   { name: 'nano_files', param: 'action', description: 'Lê, escreve ou lista arquivos na raiz do projeto (sandbox). Use sem acesso nativo a arquivos.', actions: { read: 'nano_read_file', write: 'nano_write_file', list: 'nano_list_files' } },
   {

@@ -4,6 +4,7 @@ import { startTestMap } from './graph-query.js';
 import { loadGraph } from './graph.js';
 import { ambiguityQuestions, ambiguityGap } from './ambiguity.js';
 import { seedContext } from './seed-context.js';
+import { evolutionGaps } from './evolution-proposals.js';
 
 // Definition-of-Ready gate: closes the symmetry of the trace → start → accept
 // cycle. trace covers planning, accept covers the exit; without start the
@@ -98,9 +99,11 @@ function skipped(reason) {
   return { schemaVersion: TRACE_SCHEMA_VERSION, capability: 'start', configured: false, status: 'skipped', ready: false, summary: { reason }, gaps: [], protocol: '', files: [] };
 }
 
-// DoR gaps plus the ambiguity batch (spec 007, RF-B6-1, RF-B6-2).
+// DoR gaps plus the ambiguity batch (spec 007, RF-B6-1, RF-B6-2) and the evolution gaps (RF-C1-10).
 async function readiness(root, issue, workflow, tier) {
   const { gaps, doing } = evaluate(issue, workflow, tier);
+  // Spec 007 RF-C1-10: an evolution issue needs evidence and a prediction, in any tier.
+  gaps.push(...evolutionGaps(issue));
   const asked = await ambiguityQuestions(root, issue, { tier });
   const ambiguous = ambiguityGap(issue.id, asked.questions);
   if (ambiguous) gaps.push(ambiguous);
