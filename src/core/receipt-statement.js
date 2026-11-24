@@ -1,0 +1,81 @@
+import { createHash } from 'node:crypto';
+import { gitRun } from './git.js';
+import { cacheKey, toolchainId } from './check-cache.js';
+import { readIntegrity } from './integrity.js';
+import { expandLine } from './receipt-format.js';
+
+// in-toto Statement v1 of a receipt (spec 007, C3, RF-C3-1): the receipt names
+// the tree it verified (git tree of HEAD plus the stateId of the whole working
+// tree) and what verified it (gates, command identities, harness, oracle
+// snapshot). The line stores only what cannot be rebuilt (`intoto`: tree,
+// command keys, oracle hash); `receiptStatement` rebuilds the Statement from
+// the receipt, so the line stays small (spec 006, CA-22). The bytes that the
+// chain links and the signature covers are the line itself, which carries
+// every field of the Statement.
+
+export const STATEMENT_TYPE = 'https://in-toto.io/Statement/v1';
+export const PREDICATE_TYPE = 'https://nanoai.com.br/nano-engine/receipt/v1';
+const HEX = /^[0-9a-f]{40,64}$/;
+const bare = (digest) => String(digest).replace(/^sha256:/, '');
+
+/** HEAD and its tree in one git process (nulls outside a repository). */
+export async function headIdentity(root) {
+  const result = await gitRun(root, ['rev-parse', 'HEAD', 'HEAD^{tree}']);
+  const [head, tree] = result.ok ? result.stdout.trim().split(/\r?\n/) : [];
+  return { head: HEX.test(head ?? '') ? head : null, tree: HEX.test(tree ?? '') ? tree : null };
+}
+
+// Leaf command runs of a check: { name, command } of every executed command.
+// A top-level run has no name of its own: the gate names it (commands:check → check).
+function leaves(value, name, out = []) {
+  if (!value || typeof value !== 'object') return out;
+  if (typeof value.command === 'string') out.push({ name: value.name ?? name, command: value.command });
+  for (const child of Array.isArray(value.results) ? value.results : []) leaves(child, child?.name, out);
+  return out;
+}
+
+// Command identity = the B1 content key: command, command line, tree state and
+// toolchain in one hash (scope tree), the same key a cached result carries.
+async function commandKeys(root, check) {
+  if (!check?.stateId) return {};
+  const runs = (check.checks ?? []).flatMap((item) => leaves(item.result, item.command ?? String(item.name).replace(/^commands:/, '')));
+  if (!runs.length) return {};
+  const toolchain = await toolchainId(root);
+  return Object.fromEntries(runs.map((run) => [run.name, bare(cacheKey({ name: run.name, commandLine: run.command, scope: 'tree', content: check.stateId, toolchain }))]));
+}
+
+async function oracleHash(root, issue) {
+  if (!issue) return null;
+  const files = (await readIntegrity(root).catch(() => null))?.issues?.[issue]?.files;
+  return files ? createHash('sha256').update(JSON.stringify(files)).digest('hex') : null;
+}
+
+/** Compact `intoto` field of a new receipt. `check` is the raw check (real command lines). */
+export async function statementFields(root, check, { tree, issue } = {}) {
+  const [commands, oracle] = await Promise.all([commandKeys(root, check), oracleHash(root, issue)]);
+  const intoto = { ...(tree ? { tree } : {}), ...(Object.keys(commands).length ? { commands } : {}), ...(oracle ? { oracle } : {}) };
+  return Object.keys(intoto).length ? { intoto } : {};
+}
+
+function subjectOf(receipt) {
+  const digest = { ...(receipt.intoto?.tree ? { gitTree: receipt.intoto.tree } : {}), ...(receipt.stateId ? { nanoStateId: bare(receipt.stateId) } : {}) };
+  return [{ name: receipt.project?.name ?? 'project', digest }];
+}
+
+function predicateOf(receipt) {
+  const { intoto = {} } = receipt;
+  return {
+    receiptId: receipt.receiptId, ...(receipt.issue ? { issue: receipt.issue } : {}), status: receipt.status, projectCommandsRun: receipt.projectCommandsRun === true,
+    headSha: receipt.headSha ?? null, stateId: receipt.stateId ?? null,
+    gates: (receipt.checks ?? []).map((item) => ({ name: item.name, status: item.status })),
+    commands: Object.entries(intoto.commands ?? {}).map(([name, key]) => ({ name, key: `sha256:${key}` })),
+    ...(receipt.cached?.length ? { cached: receipt.cached } : {}), harness: receipt.harness ?? null,
+    oracleSnapshot: intoto.oracle ? `sha256:${intoto.oracle}` : null, prev: receipt.prev ?? null, createdAt: receipt.createdAt
+  };
+}
+
+/** The in-toto Statement v1 a stored receipt stands for. */
+export function receiptStatement(stored) {
+  const receipt = expandLine(stored);
+  return { _type: STATEMENT_TYPE, subject: subjectOf(receipt), predicateType: PREDICATE_TYPE, predicate: predicateOf(receipt) };
+}

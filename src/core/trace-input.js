@@ -65,7 +65,11 @@ function normalizeIssue(value, index) {
     columnHistory: array(value?.columnHistory), changeRequests: array(value?.changeRequests).map(normalizeChangeRequest),
     acceptanceCriteria: array(value?.acceptanceCriteria).map(normalizeCriterion),
     started: Boolean(value?.started), closedAt: value?.closedAt ?? null, files: array(value?.files).map(String),
-    tier: value?.tier ?? null, answers: normalizeAnswers(value?.answers)
+    tier: value?.tier ?? null, answers: normalizeAnswers(value?.answers),
+    // Spec 007 C2: a subtask names its parent, sibling dependencies and criteria refs.
+    ...(value?.parent ? { parent: String(value.parent) } : {}),
+    ...(Array.isArray(value?.dependsOn) ? { dependsOn: value.dependsOn.map(String) } : {}),
+    ...(Array.isArray(value?.acceptance) ? { acceptance: value.acceptance.map(String) } : {})
   };
 }
 
