@@ -9,7 +9,7 @@ export const CAPABILITIES = [
   { name: 'doctor', cli: 'doctor', mcp: ['nano_doctor'], help: 'doctor [--save] [--check-update] [--detail concise|full] (saúde: presente → válido → executável → comprovado)' },
   { name: 'trace', cli: 'trace', mcp: ['nano_trace'], help: 'trace [--input arquivo]        (PRD → requisito → milestone → issue → change request)' },
   { name: 'start', cli: 'start', mcp: ['nano_start'], help: 'start <issue> [--input arquivo] [--tier trivial|standard|complex] [--detail concise|full] (gate DoR + next)' },
-  { name: 'accept', cli: 'accept', mcp: ['nano_accept'], help: 'accept [--input arquivo] [--issue <id>] (aceite no-bypass; --no-tests só valida referências)' },
+  { name: 'accept', cli: 'accept', mcp: ['nano_accept'], help: 'accept [--input arquivo] [--issue <id>] [--abort "<motivo>" --criteria CA-1,CA-2] (aceite no-bypass; --no-tests só valida referências; --abort devolve a issue ao humano)' },
   { name: 'overview', cli: 'overview | graph', mcp: ['nano_overview'], help: 'overview | graph [--json] [--deep] [--detail concise|full] (legado -> OVERVIEW.md; graph deps|dependents|impact|map <alvo>)' },
   { name: 'assess', cli: 'assess', mcp: ['nano_assess'], help: 'assess [--json] [--deep]       (gaps -> MIGRATION.md ordenado por severidade com fixes)' },
   { name: 'onboarding-score', cli: 'onboarding-score', mcp: ['nano_onboarding_score'], help: 'onboarding-score               (auto-suficiência dev/agent + tool-coverage cross-IDE)' },
