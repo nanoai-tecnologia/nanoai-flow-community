@@ -1,18 +1,18 @@
 import { readReceipts } from './receipt-store.js';
+import { percentile, billingPricing, taskBill, billedCost, tokenTotals, autonomySpread, harnessGroups, sampleWarnings } from './receipt-groups.js';
+
+export { percentile };
+export { renderStats } from './receipt-stats-view.js';
 
 // Local cost per accepted task (spec 005, RF-11, RF-12, RF-13; blueprint P7).
 // The same work varies up to 30x between runs, so the payload carries median
-// and p90 only — never a mean. A task's cost sums every attempt of the issue
-// (failed checks and discarded best-of-N candidates included). Nothing leaves
-// the machine.
+// and p90 (plus quartiles and cv for the billed cost, spec 007 RF-A2-3) — never
+// a mean. A task's cost sums every attempt of the issue (failed checks and
+// discarded best-of-N candidates included). Nothing leaves the machine.
+// Spec 007 (RF-A2-2): a task is an issue measured on one tools/list manifest;
+// attempts under another manifest are another harness and never mix with it.
 
 const total = (tokens = {}) => (tokens.input ?? 0) + (tokens.output ?? 0) + (tokens.cacheRead ?? 0) + (tokens.cacheWrite ?? 0);
-
-export function percentile(values, p) {
-  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
-  if (!sorted.length) return null;
-  return sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)];
-}
 
 const spread = (values) => ({ median: percentile(values, 50), p90: percentile(values, 90) });
 
@@ -32,16 +32,23 @@ function addTokens(sum, tokens = {}) {
   return sum;
 }
 
-function taskOf(issue, receipts) {
+// The newest receipt of the task decides tier, manifest and autonomy (cumulative).
+function taskIdentity(issue, receipts) {
+  const last = receipts.at(-1);
+  return { issue, tier: last.tier ?? last.usage?.tier ?? 'standard', toolsHash: last.harness?.toolsHash ?? null, autonomy: receipts.findLast((item) => item.autonomy)?.autonomy ?? null };
+}
+
+function taskOf(issue, receipts, pricing) {
   const parts = sessions(receipts.filter((receipt) => receipt.usage));
-  if (!parts.length) return { issue, usage: null, tier: receipts.at(-1).tier ?? 'standard' };
+  const identity = taskIdentity(issue, receipts);
+  if (!parts.length) return { ...identity, usage: null };
   const costs = parts.map((part) => part.cost);
   const tokens = parts.reduce((sum, part) => addTokens(sum, part.tokens), {});
   return {
-    issue, tier: receipts.at(-1).tier ?? parts.at(-1).tier ?? 'standard',
-    models: [...new Set(parts.flatMap((part) => part.models ?? []))],
+    ...identity, models: [...new Set(parts.flatMap((part) => part.models ?? []))],
     usage: { tokens, turns: parts.reduce((sum, part) => sum + (part.turns ?? 0), 0), attempts: Math.max(...parts.map((part) => part.attempts ?? 1)) },
-    cost: costs.every(Boolean) ? { currency: costs[0].currency, amount: costs.reduce((sum, cost) => sum + cost.amount, 0) } : null
+    cost: costs.every(Boolean) ? { currency: costs[0].currency, amount: costs.reduce((sum, cost) => sum + cost.amount, 0) } : null,
+    billed: taskBill(parts, pricing)
   };
 }
 
@@ -56,7 +63,8 @@ function summarize(tasks) {
     tokens: spread(tasks.map((task) => total(task.usage.tokens))),
     turns: spread(tasks.map((task) => task.usage.turns)),
     attempts: spread(tasks.map((task) => task.usage.attempts)),
-    cacheHitRate: spread(tasks.map(cacheRate))
+    cacheHitRate: spread(tasks.map(cacheRate)),
+    autonomy: autonomySpread(tasks)
   };
 }
 
@@ -66,39 +74,39 @@ function groupBy(tasks, keys) {
   return Object.fromEntries(Object.entries(groups).map(([key, items]) => [key, summarize(items)]));
 }
 
-function byIssue(receipts) {
-  const issues = new Map();
-  for (const receipt of receipts.filter((item) => item.issue)) issues.set(receipt.issue, [...(issues.get(receipt.issue) ?? []), receipt]);
-  return [...issues].filter(([, items]) => items.some(accepted)).map(([issue, items]) => taskOf(issue, items));
+function byIssue(receipts, pricing) {
+  const tasks = new Map();
+  for (const receipt of receipts.filter((item) => item.issue)) {
+    const key = `${receipt.issue}\u0000${receipt.harness?.toolsHash ?? ''}`;
+    tasks.set(key, [...(tasks.get(key) ?? []), receipt]);
+  }
+  return [...tasks.values()].filter((items) => items.some(accepted)).map((items) => taskOf(items[0].issue, items, pricing));
+}
+
+// Views that aggregate every task (headline, overall, byTier, byModel) exist
+// only while all tasks share one manifest; otherwise `groups` is the answer.
+function wholeViews(measured, billing, options) {
+  if (new Set(measured.map((task) => task.toolsHash)).size > 1) {
+    return { billedCostPerAccepted: null, billedCostReason: 'manifestos de harness diferentes (toolsHash): veja groups' };
+  }
+  const { billedCostPerAccepted, reason } = billedCost(measured, billing);
+  const byTier = options.by === 'model' ? undefined : groupBy(measured, (task) => [task.tier]);
+  const byModel = options.by === 'tier' ? undefined : groupBy(measured, (task) => task.models);
+  return {
+    billedCostPerAccepted, ...(reason ? { billedCostReason: reason } : {}), warnings: sampleWarnings(measured.length), tokens: tokenTotals(measured),
+    overall: summarize(measured), ...(byTier ? { byTier } : {}), ...(byModel ? { byModel } : {})
+  };
 }
 
 export async function receiptStats(root, options = {}) {
   const since = options.since ? new Date(options.since).getTime() : null;
   const receipts = (await readReceipts(root)).filter((item) => !since || new Date(item.createdAt).getTime() >= since);
-  const tasks = byIssue(receipts);
+  const billing = await billingPricing(root);
+  const tasks = byIssue(receipts, billing.pricing);
   const measured = tasks.filter((task) => task.usage);
   // Receipts 1.0 (no issue) cannot be tied to a task: they count as "no usage".
   const legacy = receipts.filter((item) => !item.issue).length;
   const counts = { receipts: receipts.length, accepted: tasks.length, withUsage: measured.length, withoutUsage: tasks.length - measured.length + legacy };
   if (!measured.length) return { status: 'skipped', reason: 'nenhuma tarefa aceita com usage: declare usage.adapter em .nano/project.yml', ...counts };
-  const byTier = options.by === 'model' ? undefined : groupBy(measured, (task) => [task.tier]);
-  const byModel = options.by === 'tier' ? undefined : groupBy(measured, (task) => task.models);
-  return { status: 'passed', ...counts, overall: summarize(measured), ...(byTier ? { byTier } : {}), ...(byModel ? { byModel } : {}) };
-}
-
-// Human table for `nanoctl receipt stats` (ui-contract of spec 005).
-const fmt = (spread, digits = 0) => (spread?.median == null ? '—' : `${spread.median.toFixed(digits)} / ${spread.p90.toFixed(digits)}`);
-
-function rows(title, groups = {}) {
-  const lines = Object.entries(groups).map(([key, item]) => `  ${key.padEnd(16)} ${String(item.tasks).padStart(6)}  ${(item.cost ? `${item.cost.currency} ${fmt(item.cost, 4)}` : '—').padEnd(24)} ${fmt(item.tokens).padEnd(20)} ${fmt(item.turns).padEnd(12)} ${fmt(item.cacheHitRate, 2)}`);
-  return [`${title} (mediana / p90)`, `  ${'grupo'.padEnd(16)} ${'tarefas'.padStart(6)}  ${'custo'.padEnd(24)} ${'tokens'.padEnd(20)} ${'turnos'.padEnd(12)} cache`, ...lines];
-}
-
-export function renderStats(stats) {
-  if (stats.status !== 'passed') return `receipt stats: ${stats.reason}\nreceipts: ${stats.receipts ?? 0} · sem usage: ${stats.withoutUsage ?? 0}`;
-  const blocks = [rows('Geral', { todas: stats.overall })];
-  if (stats.byTier) blocks.push(rows('Por faixa', stats.byTier));
-  if (stats.byModel) blocks.push(rows('Por modelo', stats.byModel));
-  const footer = `receipts: ${stats.receipts} · tarefas aceitas: ${stats.accepted} · sem usage: ${stats.withoutUsage}${stats.overall.cost ? '' : ' · declare preços em .nano/pricing.yml'}`;
-  return [...blocks.map((block) => block.join('\n')), footer].join('\n\n');
+  return { status: 'passed', ...counts, ...wholeViews(measured, billing, options), groups: harnessGroups(measured, billing) };
 }

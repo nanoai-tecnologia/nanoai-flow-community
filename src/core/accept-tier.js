@@ -2,6 +2,8 @@ import { readCeremony } from './ceremony.js';
 import { declaredTier, tierGap } from './tier.js';
 import { taskDiff } from './diff.js';
 import { tamperGate } from './tamper.js';
+import { SNAPSHOT, snapshotGap } from './integrity.js';
+import { stateGap } from './verification.js';
 
 // Tier side of the accept gate (spec 005, RF-15, RF-17, RF-27). A trivial issue
 // does not owe the board ritual (card, assignee, workflow, change request), but
@@ -21,8 +23,17 @@ export function relaxForTier(gaps, tier) {
 async function tamperGaps(root, issueId, options) {
   if (options.tamper === false) return [];
   const result = await tamperGate(root, { issue: issueId, base: options.base, memo: options.memo });
-  if (result.status !== 'failed') return [];
-  return [gap('oracle:tamper', 'blocker', issueId, `Diff afrouxa o oráculo: ${result.findings.map((item) => item.kind).join(', ')}.`, { findings: result.findings }, result.fix)];
+  const tamper = result.status === 'failed' ? [gap('oracle:tamper', 'blocker', issueId, `Diff afrouxa o oráculo: ${result.findings.map((item) => item.kind).join(', ')}.`, { findings: result.findings }, result.fix)] : [];
+  // Spec 007 RF-A5-2: the snapshot taken at start sees what the diff does not.
+  const snapshot = await snapshotGap(root, issueId);
+  return snapshot ? [...tamper, gap(SNAPSHOT, 'blocker', issueId, snapshot.message, snapshot.evidence, snapshot.fix)] : tamper;
+}
+
+// Spec 007 RF-A4-3: an edit after the last check means no check saw this tree.
+async function stateGaps(root, issueId, options) {
+  if (options.verifyState === false) return [];
+  const stale = await stateGap(root, issueId);
+  return stale ? [gap('verification:state', 'blocker', issueId, stale.message, stale.evidence, stale.fix)] : [];
 }
 
 // Context shared by every issue of one accept run: ceremony, tiers and, for the
@@ -41,5 +52,5 @@ export async function tierGaps(root, issue, context, options = {}) {
   if (issue.id !== options.measureIssue) return [];
   const tier = tierOf(issue, context);
   const underdeclared = tierGap(issue.id, tier, context.diff, context.ceremony);
-  return [...(underdeclared ? [underdeclared] : []), ...(await tamperGaps(root, issue.id, options))];
+  return [...(underdeclared ? [underdeclared] : []), ...(await stateGaps(root, issue.id, options)), ...(await tamperGaps(root, issue.id, options))];
 }

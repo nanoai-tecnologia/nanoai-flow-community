@@ -5,7 +5,7 @@ import { analyzableFiles } from './sources.js';
 import { runCommand } from './runner.js';
 import { listCommands } from './commands.js';
 import { secretScan, debugScan, injectionScan } from './scan.js';
-import { contractsGate, specLinkGate, agentsGate, branchGate, contextFiles, contextCacheGate, contextBudgetGate, contextFreshGate } from './governance.js';
+import { contractsGate, specLinkGate, agentsGate, branchGate, contextFiles, contextCacheGate, contextBudgetGate, contextFreshGate, contextConditionalGate, contextMcpBudgetGate } from './governance.js';
 import { readBaseline, applyBaseline, writeBaseline, violationSignatures } from './baseline.js';
 import { checkScope } from './scope.js';
 import { analyzeFileFunctions } from './analyzers/index.js';
@@ -13,13 +13,15 @@ import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
 import { verificationProof } from './verification.js';
 import { tamperGate } from './tamper.js';
+import { snapshotChecks } from './integrity.js';
+import { treeState } from './tree-state.js';
+import { classified } from './failure-class.js';
 
 // The gates of `check` (static, policy, governance, execution), without the
-// capability reports (doctor, trace, accept, oracle) and the --affected
-// priming that checks.js adds on top. Split so a test of one gate imports only
-// what gates need: the code graph then stops tying every gate test to doctor,
-// accept and trace, and --affected selects far fewer tests (spec 006, CA-15).
-// runCheck (checks.js) is still the one entry point of the real `check`.
+// capability reports and the --affected priming that checks.js adds on top.
+// Split so a test of one gate imports only what gates need: the code graph stops
+// tying every gate test to doctor, accept and trace (spec 006, CA-15). runCheck
+// (checks.js) is still the one entry point of the real `check`.
 
 async function checkFile(root, file, maxFile, maxFn) {
   const text = await readText(file);
@@ -68,7 +70,7 @@ function secretAllowlist(security) {
 
 async function contextGates(root, quality) {
   const emitted = await contextFiles(root);
-  return Promise.all([contextCacheGate, contextBudgetGate, contextFreshGate].map((gate) => gate(root, quality, emitted)));
+  return Promise.all([contextCacheGate, contextBudgetGate, contextFreshGate, contextConditionalGate, contextMcpBudgetGate].map((gate) => gate(root, quality, emitted)));
 }
 
 async function observabilityGate(root) {
@@ -98,7 +100,7 @@ async function policyGates(root, quality, security, architecture, files) {
 // With a memo, reuses what the composed `check`/accept already ran in this invocation.
 async function commandGate(root, options, name, gateName) {
   const result = await runCommand(root, name, { memo: options.memo });
-  const gate = { name: gateName, status: result.ok ? 'passed' : 'failed', message: result.ok ? undefined : `comando ${name} falhou (exit ${result.code})` };
+  const gate = classified({ name: gateName, status: result.ok ? 'passed' : 'failed', message: result.ok ? undefined : `comando ${name} falhou (exit ${result.code})` }, result, name);
   return result.reused ? { ...gate, reused: true } : gate;
 }
 
@@ -126,7 +128,7 @@ async function verificationProofGate(root, quality, checks, options = {}) {
     checks.push({ name: 'verification:proof', status: 'passed', message: 'prova gerada nesta execução (comandos do projeto)' });
     return;
   }
-  const proof = await verificationProof(root);
+  const proof = await verificationProof(root, { state: options.treeState });
   checks.push({ name: 'verification:proof', status: proof.proven ? 'passed' : 'failed', message: proof.proven ? undefined : proof.reason });
 }
 
@@ -164,6 +166,7 @@ async function appendExecutionGates(root, quality, options, checks) {
   await scopeGate(root, options, checks);
   await verificationProofGate(root, quality, checks, options);
   checks.push(await tamperGate(root, { issue: options.issue, base: options.base, memo: options.memo }));
+  checks.push(...await snapshotChecks(root, options.issue));
   if (!options.skipProjectCommands && projectReady) await runProjectCommand(root, options, checks);
   await coverageGate(root, quality, options, checks);
   await catalogGate(root, options, 'audit', 'security:dependencies', checks);
@@ -183,9 +186,9 @@ async function runProjectCommand(root, options, checks) {
   try {
     const result = await runCommand(root, options.command ?? 'check', { memo: options.memo });
     const message = result.failed?.length ? `falharam: ${result.failed.join(', ')}` : undefined;
-    checks.push({ name: 'commands:check', status: result.ok ? 'passed' : 'failed', message, result });
+    checks.push(classified({ name: 'commands:check', status: result.ok ? 'passed' : 'failed', message, result }, result, options.command ?? 'check'));
   } catch (error) {
-    checks.push({ name: 'commands:check', status: 'failed', message: error.message });
+    checks.push(classified({ name: 'commands:check', status: 'failed', message: error.message }, { ok: false, error: error.message }));
   }
 }
 
@@ -200,10 +203,11 @@ export async function runGates(root, options = {}, capabilities = NO_CAPABILITIE
   const quality = await readQuality(root);
   const security = await readSecurity(root);
   const architecture = await readArchitecture(root);
-  const run = 'memo' in options ? options : { ...options, memo: ruleEnabled(quality, 'reuse_check_results', true) ? new Map() : undefined };
+  const base = 'memo' in options ? options : { ...options, memo: ruleEnabled(quality, 'reuse_check_results', true) ? new Map() : undefined };
+  const run = { ...base, treeState: base.treeState ?? treeState(root) };
   const checks = await initialChecks(root, quality, security, architecture, capabilities);
   await appendExecutionGates(root, quality, run, checks);
-  return checkResult(capabilities, checks, options);
+  return { ...checkResult(capabilities, checks, options), stateId: (await run.treeState).stateId };
 }
 
 // Accepts today's static/policy violations. Capability reports are left out on

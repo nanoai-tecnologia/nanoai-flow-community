@@ -6,6 +6,7 @@ import { observability } from './observability.js';
 import { oracleStrength } from './oracle.js';
 import { prepareAffected } from './affected-run.js';
 import { runGates } from './gates.js';
+import { treeState } from './tree-state.js';
 
 // `check` = capability reports (doctor, oracle, trace, accept, observability)
 // + every gate (gates.js) + the --affected priming. The gates live apart so
@@ -18,7 +19,8 @@ async function capabilityChecks(root, options) {
     doctorScore(root),
     oracleStrength(root),
     trace(root, common),
-    accept(root, { ...common, runTests: !options.skipProjectCommands, memo: options.memo, measureIssue: options.issue, base: options.base, tiers: options.tiers, tamper: false }),
+    // Tamper, oracle snapshot and tree state are gates of this same check (gates.js).
+    accept(root, { ...common, runTests: !options.skipProjectCommands, memo: options.memo, measureIssue: options.issue, base: options.base, tiers: options.tiers, tamper: false, verifyState: false }),
     observability(root)
   ]);
   const checks = [
@@ -36,6 +38,11 @@ export async function runCheck(root, options = {}) {
   // Each command runs at most once per invocation; gates and accept reuse the
   // result (spec 004). `reuse_check_results: {enabled: false}` turns it off.
   const run = { ...options, memo: ruleEnabled(quality, 'reuse_check_results', true) ? new Map() : undefined };
+  // The tree the check verifies (spec 007, RF-A4-1) is the one before any
+  // command runs, so a command that writes into the tree cannot race it. The
+  // fast check runs no command: there it overlaps with the gates.
+  run.treeState = treeState(root);
+  if (!options.skipProjectCommands) await run.treeState;
   // `--affected` (spec 006): primes the memo with the affected subset run.
   const affected = options.affected && !options.skipProjectCommands ? await prepareAffected(root, run, quality) : null;
   const capabilities = await capabilityChecks(root, run);

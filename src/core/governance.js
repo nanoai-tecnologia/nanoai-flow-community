@@ -7,7 +7,7 @@ import { currentBranch, validBranchName } from './git.js';
 import { ruleEnabled } from './policy.js';
 
 // Context gates over the emitted files (spec 006 front 2) live in context.js.
-export { contextFiles, contextCacheGate, contextBudgetGate, contextFreshGate } from './context.js';
+export { contextFiles, contextCacheGate, contextBudgetGate, contextFreshGate, contextConditionalGate, contextMcpBudgetGate } from './context.js';
 
 async function contractFiles(root) {
   const dir = path.join(root, 'contracts');

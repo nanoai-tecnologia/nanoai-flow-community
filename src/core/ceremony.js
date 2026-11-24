@@ -15,6 +15,9 @@ export const CEREMONY_DEFAULTS = {
   sensitive_paths: SENSITIVE_DEFAULTS,
   escalate_after: 3,
   ci_rounds: 2,
+  // Spec 007, RF-A6-1: share of the tier budget that triggers the progress step;
+  // a tier may override it in tiers.<tier>.budget.warn_pct.
+  budget: { warn_pct: 70 },
   tiers: {
     trivial: { steps: ['check', 'receipt'], max_files: 3, max_lines: 60, allow_sensitive: false, best_of_n: 1, budget: { turns: 15 } },
     standard: { steps: ['start', 'check', 'accept', 'receipt'], max_files: 15, max_lines: 600, allow_sensitive: true, best_of_n: 1, budget: { turns: 60 } },
@@ -39,6 +42,7 @@ export function normalizeCeremony(raw = {}) {
     sensitive_paths: list(raw.sensitive_paths, SENSITIVE_DEFAULTS),
     escalate_after: positive(raw.escalate_after, CEREMONY_DEFAULTS.escalate_after),
     ci_rounds: positive(raw.ci_rounds, CEREMONY_DEFAULTS.ci_rounds),
+    budget: { warn_pct: positive(raw.budget?.warn_pct, CEREMONY_DEFAULTS.budget.warn_pct) },
     tiers
   };
 }
@@ -52,6 +56,12 @@ export function tierPolicy(ceremony, tier) {
   return ceremony.tiers[tier] ?? ceremony.tiers[ceremony.default_tier];
 }
 
+// Budget of a tier with its effective warn_pct (tier key, else the top-level one).
+export function tierBudget(ceremony, tier) {
+  const budget = tierPolicy(ceremony, tier).budget ?? {};
+  return { ...budget, warn_pct: positive(budget.warn_pct, ceremony.budget?.warn_pct ?? CEREMONY_DEFAULTS.budget.warn_pct) };
+}
+
 // Emitted by init and proposed by sync (block YAML: the core parser does not
 // read inline maps).
 export const CEREMONY_TEMPLATE = `# Faixas de cerimônia (spec 005): passos exigidos, limites do diff, orçamento e best-of-N por faixa.
@@ -60,6 +70,9 @@ schema_version: 1.0
 default_tier: standard
 escalate_after: 3
 ci_rounds: 2
+# Acima de warn_pct do orçamento da faixa (tokens ou turnos), o next pede um passo de progresso ao humano.
+budget:
+  warn_pct: 70
 sensitive_paths:
   - "contracts/**"
   - "schemas/**"

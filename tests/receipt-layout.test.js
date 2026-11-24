@@ -5,6 +5,7 @@ import path from 'node:path';
 import { generateReceipt } from '../src/core/receipt.js';
 import { receiptLayout } from '../src/core/receipt-store.js';
 import { verificationProof } from '../src/core/verification.js';
+import { treeState } from '../src/core/tree-state.js';
 import { flowProject, put, commitAll } from './flow-fixture.js';
 
 // CA-30 (spec 006): the receipt layout is storage only. The same receipt
@@ -13,12 +14,15 @@ import { flowProject, put, commitAll } from './flow-fixture.js';
 const usageInfo = { usage: null, usageReason: 'sem adapter', usageWarnings: [] };
 const result = (status, extra = {}) => ({ status, projectCommandsRun: true, capabilities: {}, checks: [], ...extra });
 const receiptsDir = (root) => path.join(root, '.nano', 'receipts');
+// Spec 007 (RF-A4-1): a real check records the tree state it saw; the
+// stand-in check results of the sequence carry the same stateId.
+const checked = async (root, status, extra = {}) => result(status, { stateId: (await treeState(root)).stateId, ...extra });
 
 const STEPS = [
-  ['verde', (root) => generateReceipt(root, { check: result('passed'), usageInfo })],
-  ['vermelho', (root) => generateReceipt(root, { check: result('failed'), usageInfo })],
-  ['só afetados', (root) => generateReceipt(root, { check: result('passed', { affected: { mode: 'affected', tests: ['tests/a.test.js'], fallbackReason: null } }), usageInfo })],
-  ['completo de novo', (root) => generateReceipt(root, { check: result('passed'), usageInfo })],
+  ['verde', async (root) => generateReceipt(root, { check: await checked(root, 'passed'), usageInfo })],
+  ['vermelho', async (root) => generateReceipt(root, { check: await checked(root, 'failed'), usageInfo })],
+  ['só afetados', async (root) => generateReceipt(root, { check: await checked(root, 'passed', { affected: { mode: 'affected', tests: ['tests/a.test.js'], fallbackReason: null } }), usageInfo })],
+  ['completo de novo', async (root) => generateReceipt(root, { check: await checked(root, 'passed'), usageInfo })],
   ['outro HEAD', async (root) => { await writeFile(path.join(root, 'novo.txt'), 'x\n'); commitAll(root, 'novo commit'); }]
 ];
 

@@ -62,9 +62,32 @@ export function renderDecisions(decisions = []) {
   return `# Agent Decisions\n\n${blocks.join('\n')}\n`;
 }
 
+// Gate names a check ran (receipt `harness.gates`, spec 007 RF-A2-2). Per-file
+// size violations are findings, not gates.
+export function activeGates(checks = []) {
+  const names = checks.map((item) => item?.name).filter((name) => name && !/^(file|function):/.test(name));
+  return [...new Set(names)].sort();
+}
+
+const sameList = (a, b) => a.length === b.length && a.every((item, index) => item === b[index]);
+
+// `harness.gates` is exactly the gate names of `checks`: the line leaves it out
+// (RF-28 keeps the line small) and the reader puts it back (expandLine).
+function lineHarness(summary) {
+  const gates = summary.harness?.gates;
+  if (!Array.isArray(gates) || !sameList(gates, activeGates(summary.checks))) return {};
+  const { gates: derived, ...harness } = summary.harness;
+  return { harness };
+}
+
+export function expandLine(receipt) {
+  if (!receipt?.harness || receipt.harness.gates) return receipt;
+  return { ...receipt, harness: { ...receipt.harness, gates: activeGates(receipt.checks) } };
+}
+
 // One JSONL line: the summary plus the failing command outputs, cut to the
 // shorter line tail (LINE_TAIL_LINES).
 export function receiptLine(summary, check) {
   const failures = (check?.checks ?? []).filter((item) => item.status === 'failed' && item.result).map((item) => ({ name: item.name, result: truncateOutputs(item.result, LINE_TAIL_LINES) }));
-  return JSON.stringify({ ...summary, ...(failures.length ? { failures } : {}) });
+  return JSON.stringify({ ...summary, ...lineHarness(summary), ...(failures.length ? { failures } : {}) });
 }

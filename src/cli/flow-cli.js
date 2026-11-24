@@ -8,10 +8,16 @@ function hint(step) {
   return `Próximo: ${action}  — ${step.why}`;
 }
 
+// Spec 007 ui-contract: `⚠ orçamento 71%: tokens 71.000/100.000 (faixa standard)`.
+export function budgetLine(warning) {
+  if (!warning) return null;
+  return `⚠ orçamento ${warning.pct}%: ${warning.detail}${warning.tier ? ` (faixa ${warning.tier})` : ''}`;
+}
+
 export function printFlow(result, isOk, args = {}) {
   console.log(JSON.stringify(result, null, 2));
-  const line = args.json ? null : hint(result?.next?.[0]);
-  if (line) console.error(line);
+  const lines = args.json ? [] : [budgetLine(result?.budgetWarning), hint(result?.next?.[0])];
+  for (const line of lines.filter(Boolean)) console.error(line);
   if (!isOk(result)) process.exitCode = 1;
   return result;
 }
