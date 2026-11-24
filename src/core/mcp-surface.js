@@ -28,7 +28,9 @@ export const SURFACE = [
   {
     name: 'nano_check', param: 'action', default: 'check',
     description: 'Gates do projeto (padrão), comando do catálogo ou rank de candidatas; devolve next e fix. Use após cada mudança.',
-    actions: { check: 'nano_run_check', command: 'nano_run_command', rank: 'nano_rank_candidates' }
+    // Spec 007 C2: `integrate` = verified merge of the decomposed issue's subtasks; same legacy tool, preset flag.
+    actions: { check: 'nano_run_check', command: 'nano_run_command', rank: 'nano_rank_candidates', integrate: 'nano_run_check' },
+    preset: { integrate: { integrate: true } }
   },
   // Spec 007 RF-B3-5: `abort` = the criteria cannot be met without loosening the oracle; same legacy tool, preset flag.
   {
@@ -38,7 +40,7 @@ export const SURFACE = [
   },
   {
     name: 'nano_receipt', param: 'action', default: 'generate',
-    description: 'Evidência: receipt (padrão), stats de custo, verify da cadeia ou override humano. Use ao fechar a tarefa.',
+    description: 'Evidência: receipt (padrão), stats de custo, verify da cadeia ou override humano. Use ao concluir.',
     actions: { generate: 'nano_generate_receipt', stats: 'nano_generate_receipt', verify: 'nano_generate_receipt', override: 'nano_log_override' },
     preset: { stats: { stats: true }, verify: { verify: true } }
   },

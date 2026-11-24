@@ -2,6 +2,7 @@ import path from 'node:path';
 import { ensureDir, writeText } from './fs.js';
 import { slug } from './text.js';
 import { specExists } from './specs.js';
+import { decomposeDag } from './dag-plan.js';
 
 const SCOPE_BLOCK = '## Arquivos permitidos\n- (defina os globs permitidos)\n\n## Arquivos proibidos\n- (defina os globs proibidos)';
 const DOD_BLOCK = '## DoD\n- [ ] Lint passou\n- [ ] Testes passaram\n- [ ] Contratos atualizados quando aplicável\n- [ ] nano.run_check passou\n- [ ] Receipt gerado';
@@ -24,7 +25,11 @@ export async function createWorkItem(root, title, options = {}) {
   return { id, title, spec: opts.spec ?? null, milestone: opts.milestone ?? null, file };
 }
 
+// An issue of the trace-input with subtasks (`parent`) decomposes into a DAG
+// plan (spec 007, C2); anything else keeps the six default parts.
 export async function decomposeWorkItem(root, idOrTitle, options = {}) {
+  const dag = await decomposeDag(root, String(idOrTitle ?? '').trim(), options);
+  if (dag) return dag;
   const title = String(idOrTitle ?? '').replace(/^WI-\d+[- ]?/, '') || 'feature';
   const pieces = ['contrato', 'testes', 'implementação', 'integração', 'documentação', 'receipt'];
   const items = [];
