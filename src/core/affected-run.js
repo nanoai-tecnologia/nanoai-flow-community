@@ -1,5 +1,6 @@
 import { listCommands } from './commands.js';
-import { runCommandSpec } from './runner.js';
+import { runCommandSpec, runCommand } from './runner.js';
+import { readQuality } from './policy.js';
 import { affectedPlan } from './affected.js';
 import { progress } from './progress.js';
 
@@ -29,4 +30,20 @@ export async function prepareAffected(root, run, quality) {
     for (const name of ['test', 'coverage']) run.memo.set(name, pending);
   }
   return { mode: plan.mode, tests: plan.tests, fallbackReason: plan.fallbackReason ?? null };
+}
+
+/**
+ * One catalogued command, honoring `affected` (`nano_check { action: "command" }`,
+ * `nanoctl commands run <name> --affected`). Before, `affected` was dropped on
+ * this path and `test` ran the full suite. Same plan as `check --affected`: the
+ * subset primes a fresh memo and the command reads it, so `test`, `coverage`
+ * and a composed `check` all take the subset. The primed answer is this run's
+ * own execution, not a reuse, so `reused` is not reported.
+ */
+export async function runCatalogCommand(root, name, options = {}) {
+  if (!options.affected) return runCommand(root, name);
+  const run = { base: options.base, memo: new Map() };
+  const affected = await prepareAffected(root, run, await readQuality(root));
+  const { reused, ...result } = await runCommand(root, name, { memo: run.memo });
+  return { ...result, affected };
 }

@@ -5,6 +5,7 @@
 // — still sees every module the CLI can reach.
 export const load = {
   adr: () => import('../core/adr.js'),
+  affectedRun: () => import('../core/affected-run.js'),
   artifacts: () => import('../core/artifacts.js'),
   assess: () => import('../core/assess.js'),
   bench: () => import('../core/bench.js'),
