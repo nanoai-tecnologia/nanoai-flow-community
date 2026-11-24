@@ -19,7 +19,9 @@ const CONTROL_PATHS = [
   ['policies', ['.nano/policies/**']],
   ['permissions', ['.nano/permissions.yml']],
   ['gates', ['.nano/commands.yml', '.nano/baseline.json']],
-  ['eval_suite', ['.nano/evals/**', '.nano/evolution/**']],
+  // `.nano/hidden/**` holds the hidden acceptance checks (spec 007 B3): oracles
+  // the agent must not see or edit, so changing them is never data-plane work.
+  ['eval_suite', ['.nano/evals/**', '.nano/evolution/**', '.nano/hidden/**']],
   ['secrets', ['.env', '.env.*', '**/.env', '**/.env.*', '**/*.pem', '**/*.key']],
   ['data_migrations', ['migrations/**', '**/migrations/**']]
 ];

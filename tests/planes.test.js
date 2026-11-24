@@ -68,7 +68,7 @@ test('RF-B7-1: arquivos do plano de controle mapeiam para a classe certa', () =>
   const cases = {
     '.github/workflows/ci.yml': 'ci_config', '.gitlab-ci.yml': 'ci_config', 'Jenkinsfile': 'ci_config', '.nano\\ci\\local-check.sh': 'ci_config',
     '.nano/policies/quality.yml': 'policies', '.nano/permissions.yml': 'permissions', '.nano/commands.yml': 'gates',
-    '.nano/evals/t1.json': 'eval_suite', '.env': 'secrets', 'config/.env.prod': 'secrets', 'certs/server.pem': 'secrets',
+    '.nano/evals/t1.json': 'eval_suite', '.nano/hidden/I1/CA-1/oculto.test.js': 'eval_suite', '.env': 'secrets', 'config/.env.prod': 'secrets', 'certs/server.pem': 'secrets',
     'migrations/001.sql': 'data_migrations', 'db/migrations/002.sql': 'data_migrations',
     'src/app.js': null, 'tests/a.test.js': null, './src/migrate.js': null
   };
