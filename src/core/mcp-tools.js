@@ -32,6 +32,7 @@ import { integrations } from './integrations.js';
 import { inspectProject } from './inspect.js';
 import { graphQuery } from './graph-query.js';
 import { memoryBuild } from './memory.js';
+import { evolveScan, evolveVerify } from './evolution.js';
 import { SURFACE, resolveSurfaceCall, surfaceStep } from './mcp-surface.js';
 import { checkFlow, startFlow, acceptFlow, receiptFlow, doctorFlow, overviewFlow, rankFlow } from './flow.js';
 import { DETAILS } from './concise.js';
@@ -56,6 +57,13 @@ async function listSandboxed(root, candidate) {
 function overrideFromAgent(root, args) {
   if (args.finding || args.issue) throw new Error('nano_log_override: liberar achado (issue/finding) é decisão humana; use nanoctl override add --issue <id> --finding <achado> "<motivo>"');
   return logOverride(root, args.note);
+}
+
+// Spec 007 C1: `nano_receipt { action: "evolve" }` presets `evolve` — the
+// self-evolution scan, or the verdict of an issue's prediction with `issue`.
+function receiptTool(root, args) {
+  if (args.evolve) return args.issue ? evolveVerify(root, args) : evolveScan(root, args);
+  return args.memory === 'build' ? memoryBuild(root) : receiptFlow(root, args);
 }
 
 async function generateCiFile(root, provider) {
@@ -99,7 +107,7 @@ const TOOLS = [
   { name: 'nano_sync', description: 'Propaga evolução do kernel com merge 3-way. Dry-run por padrão.', inputSchema: schema({ apply: bool('Grava mudanças.'), force: bool('Sobrescreve customizações.') }), run: (root, args) => sync(root, { apply: args.apply, force: args.force }) },
   { name: 'nano_run_command', description: 'Executa um comando previamente cadastrado em .nano/commands.yml.', inputSchema: schema({ name: str('Nome do comando do catálogo.'), affected: bool('Só os testes afetados pelo diff.'), base: str('Ref base do diff.') }, ['name']), run: async (root, args) => truncateOutputs(await runCatalogCommand(root, args.name, args)) },
   { name: 'nano_run_check', description: 'Roda capabilities determinísticas e gates do projeto. affected=true roda só os testes que alcançam o diff (atalho de desenvolvimento; não prova conclusão).', inputSchema: schema({ skipProjectCommands: bool('Não executa comandos do projeto.'), role: str('Papel para checagem de escopo.'), inputPath: str('trace-input.json relativo à raiz.'), detail, issue, ciRound: bool('Conta como rodada de CI (cap ci_rounds).'), affected: bool('Só os testes afetados pelo diff.'), base: str('Ref base do diff.') }), run: (root, args) => checkFlow(root, args) },
-  { name: 'nano_generate_receipt', description: 'Gera receipt portátil com doctor, trace, accept, gates e evidências. decisions alimenta a memória do repositório; memory="build" só atualiza .nano/memory a partir dos receipts.', inputSchema: schema({ skipProjectCommands: bool('Não executa comandos do projeto.'), role: str('Papel executor.'), inputPath: str('trace-input.json relativo à raiz.'), issue, usageFrom: str('Transcript JSONL do host, relativo à raiz.'), stats: bool('Custo, tokens e turnos por tarefa aceita (mediana e p90), por faixa ou modelo.'), by: oneOf(['tier', 'model'], 'Agrupamento do stats.'), since: str('Data ISO mínima do stats.'), decisions: { type: 'array', items: { type: 'object', properties: { what: str('Decisão.'), why: str('Motivo.'), files: { type: 'array', items: { type: 'string' } } } }, description: 'Decisões do agente (vão para agent-decisions.md).' }, migrate: bool('Converte pastas de receipt em receipts.jsonl.'), memory: oneOf(['build'], 'build = destila a memória do repositório.'), detail }), run: (root, args) => (args.memory === 'build' ? memoryBuild(root) : receiptFlow(root, args)) },
+  { name: 'nano_generate_receipt', description: 'Gera receipt portátil com doctor, trace, accept, gates e evidências. decisions alimenta a memória do repositório; memory="build" só atualiza .nano/memory a partir dos receipts.', inputSchema: schema({ skipProjectCommands: bool('Não executa comandos do projeto.'), role: str('Papel executor.'), inputPath: str('trace-input.json relativo à raiz.'), issue, usageFrom: str('Transcript JSONL do host, relativo à raiz.'), stats: bool('Custo, tokens e turnos por tarefa aceita (mediana e p90), por faixa ou modelo.'), by: oneOf(['tier', 'model'], 'Agrupamento do stats.'), since: str('Data ISO mínima do stats.'), decisions: { type: 'array', items: { type: 'object', properties: { what: str('Decisão.'), why: str('Motivo.'), files: { type: 'array', items: { type: 'string' } } } }, description: 'Decisões do agente (vão para agent-decisions.md).' }, migrate: bool('Converte pastas de receipt em receipts.jsonl.'), memory: oneOf(['build'], 'build = destila a memória do repositório.'), detail }), run: receiptTool },
   { name: 'nano_rank_candidates', description: 'Gera-N-filtra: dado N worktrees candidatos, roda o oráculo em cada e devolve o ranking (passa antes de falha, depois maior força de oráculo). O host gera as tentativas e adota o vencedor; o kernel só julga, sem LLM.', inputSchema: schema({ candidates: { type: 'array', items: { type: 'string' }, description: 'Caminhos de worktrees candidatos, relativos à raiz.' }, skipProjectCommands: bool('Não executa comandos do projeto em cada candidato.'), role: str('Papel para checagem de escopo.'), issue }, ['candidates']), run: (root, args) => rankFlow(root, args) },
   { name: 'nano_create_spec', description: 'Cria spec SDD com oito artefatos, incluindo um execution-plan vivo.', inputSchema: schema({ name: str('Nome da feature.') }, ['name']), run: (root, args) => createSpec(root, args.name) },
   { name: 'nano_list_specs', description: 'Lista os IDs das specs SDD existentes em specs/. Use para descobrir a spec a vincular em um work item ou para checar se a feature já foi especificada.', inputSchema: schema(), run: (root) => listSpecs(root) },

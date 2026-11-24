@@ -54,7 +54,8 @@ export function signatureOf(check, root) {
   return `${check.name}|${normalize(`${finding.file}: ${finding.rule ?? finding.message ?? ''}`, root)}`;
 }
 
-async function readLog(root) {
+// Exported for the evolution cycle (spec 007, RF-C1-1), which clusters these lines.
+export async function readLog(root) {
   try {
     return (await fs.readFile(path.join(root, FILE), 'utf8')).split('\n').filter(Boolean).flatMap((line) => {
       try { return [JSON.parse(line)]; } catch { return []; }

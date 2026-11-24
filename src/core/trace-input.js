@@ -65,8 +65,14 @@ function normalizeIssue(value, index) {
     columnHistory: array(value?.columnHistory), changeRequests: array(value?.changeRequests).map(normalizeChangeRequest),
     acceptanceCriteria: array(value?.acceptanceCriteria).map(normalizeCriterion),
     started: Boolean(value?.started), closedAt: value?.closedAt ?? null, files: array(value?.files).map(String),
-    tier: value?.tier ?? null, answers: normalizeAnswers(value?.answers)
+    tier: value?.tier ?? null, answers: normalizeAnswers(value?.answers), ...evolutionFields(value)
   };
+}
+
+// Spec 007 RF-C1-10: an evolution issue keeps its evidence and prediction for the DoR.
+function evolutionFields(value) {
+  const keys = ['type', 'scope', 'evidence', 'prediction'].filter((key) => value?.[key] !== undefined && value[key] !== null);
+  return Object.fromEntries(keys.map((key) => [key, value[key]]));
 }
 
 function normalizeRequirement(value, index) {

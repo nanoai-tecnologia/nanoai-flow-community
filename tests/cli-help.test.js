@@ -29,7 +29,7 @@ const INVOCATIONS = [
   ['work-item', 'decompose', 'x'], ['change-request', 'create', '--title', 't'],
   ['change-request', 'review', '1', '--state', 'approved'], ['scaffold'], ['hooks', 'install'],
   ['baseline', 'create'], ['scope', 'check', 'reviewer'], ['scope', 'roles'], ['milestone', 'create', 'x'],
-  ['brief', 'create', 'x'], ['decision', 'add', 'x'], ['runtime', 'start'], ['mcp'], ['help'], []
+  ['brief', 'create', 'x'], ['decision', 'add', 'x'], ['evolve', 'scan'], ['evolve', 'verify', '--issue', 'EVO-1'], ['runtime', 'start'], ['mcp'], ['help'], []
 ];
 
 // A single sandbox (the project plus its parent dir, to catch writes outside it):

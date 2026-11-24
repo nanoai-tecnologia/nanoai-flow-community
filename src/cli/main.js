@@ -133,7 +133,15 @@ async function runCore(root, cmd, sub, rest, args) {
   if (cmd === 'watch') return runWatch(root, sub, args);
   if (cmd === 'override' && sub === 'add') return print(await call('overrides', 'logOverride', root, rest.join(' '), { issue: args.issue, finding: args.finding }));
   if (cmd === 'override' && sub === 'stats') return print(await call('overrides', 'overrideStats', root));
+  if (cmd === 'evolve') return runEvolve(root, sub, args);
   return undefined;
+}
+
+// Spec 007 C1: `evolve scan [--top N]` | `evolve verify --issue <id>` (exit 1 = verdict asks a human).
+async function runEvolve(root, sub, args) {
+  if (sub === 'scan') return print(await call('evolution', 'evolveScan', root, { top: args.top }));
+  if (sub === 'verify') return printWithExit(await call('evolution', 'evolveVerify', root, { issue: args.issue }), (result) => result.status === 'passed');
+  throw new Error('evolve: use "evolve scan [--top N]" ou "evolve verify --issue <id>" (nanoctl evolve --help)');
 }
 
 async function runReceipt(root, sub, args) {

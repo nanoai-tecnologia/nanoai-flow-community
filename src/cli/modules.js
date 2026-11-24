@@ -14,6 +14,7 @@ export const load = {
   commands: () => import('../core/commands.js'),
   detect: () => import('../core/detect.js'),
   emitters: () => import('../core/emitters.js'),
+  evolution: () => import('../core/evolution.js'),
   flow: () => import('../core/flow.js'),
   gates: () => import('../core/gates.js'),
   flowCli: () => import('./flow-cli.js'),

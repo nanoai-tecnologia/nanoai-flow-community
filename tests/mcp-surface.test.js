@@ -67,6 +67,21 @@ test('edição Community: a tool consolidada expõe a oferta inteira e ação in
   assert.match(invalid.content[0].text, /Aceitos: project/);
 });
 
+// Spec 007 C1 (RNF-C1-2): the evolution cycle rides on nano_receipt, no new tool or parameter.
+test('CA-C1-13: nano_receipt action evolve faz scan sem issue e verify com issue, dentro do orçamento de bytes', async () => {
+  const tools = toolList();
+  assert.ok(Buffer.byteLength(JSON.stringify(tools)) <= 8540, `${Buffer.byteLength(JSON.stringify(tools))}`);
+  const receipt = tools.find((tool) => tool.name === 'nano_receipt');
+  assert.ok(receipt.inputSchema.properties.action.enum.includes('evolve'));
+  assert.deepEqual(resolveSurfaceCall('nano_receipt', { action: 'evolve', issue: 'EVO-1' }), { legacy: 'nano_generate_receipt', args: { issue: 'EVO-1', evolve: true } });
+  const root = await flowProject();
+  const scan = await callTool(root, 'nano_receipt', { action: 'evolve' });
+  assert.equal(scan.status, 'passed');
+  assert.equal(scan.digest, '.nano/evolution/digest.md');
+  assert.deepEqual((await callTool(root, 'nano_generate_receipt', { evolve: true })).gaps.map((gap) => gap.id), scan.gaps.map((gap) => gap.id));
+  await assert.rejects(() => callTool(root, 'nano_receipt', { action: 'evolve', issue: 'EVO-nada' }), /não encontrada/);
+});
+
 // CA-22 (spec 005): the emitted rules and skill grow by at most 400
 // characters. Baselines are the 1.5.0 texts (DEFAULT_RULES and PROJECT_SKILL).
 const RULES_1_5 = 2226;
