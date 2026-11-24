@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { toolList, callTool, resolveCall, legacyToolList } from './mcp-tools.js';
 import { offeringForTool } from './capabilities.js';
 import { detectEdition } from './edition.js';
+import { stableOrder } from './concise.js';
 
 export { toolList, callTool, legacyToolList };
 
@@ -11,8 +12,10 @@ const LATEST_PROTOCOL = '2025-06-18';
 // three releases, so a client could not tell which engine answered.
 const PACKAGE_VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
+// Spec 007, RF-A3-3: same data, same bytes. Keys go in a stable order with
+// the volatile ones (time, duration) last, so two answers share a long prefix.
 function content(data) {
-  return { content: [{ type: 'text', text: JSON.stringify(data) }] };
+  return { content: [{ type: 'text', text: JSON.stringify(stableOrder(data)) }] };
 }
 
 function serverInfo(requested) {
@@ -38,11 +41,17 @@ function isOffered(name, edition) {
   return edition === 'enterprise' || offeringForTool(name) === 'COMMUNITY';
 }
 
+// The tools/list this root's edition serves (also measured by context:mcp-budget).
+export function servedToolList(root) {
+  const edition = detectEdition(root);
+  return toolList((legacy) => isOffered(legacy, edition));
+}
+
 export async function dispatch(root, request) {
   const edition = detectEdition(root);
   if (request.method === 'initialize') return serverInfo(request.params?.protocolVersion);
   if (request.method === 'ping') return {};
-  if (request.method === 'tools/list') return { tools: toolList((legacy) => isOffered(legacy, edition)) };
+  if (request.method === 'tools/list') return { tools: servedToolList(root) };
   if (request.method === 'tools/call') {
     if (!isOffered(legacyName(request.params), edition)) {
       return { content: [{ type: 'text', text: `${request.params?.name}: recurso da edição Enterprise. Instale o overlay para habilitar — https://nanoai.com.br` }], isError: true };
