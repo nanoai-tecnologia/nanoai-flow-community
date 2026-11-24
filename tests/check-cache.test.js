@@ -60,7 +60,9 @@ test('CA-B1-1: segundo check sem mudança reaproveita o verde do cache, sem exec
   assert.match(second.cached[0].key, /^sha256:[0-9a-f]{64}$/);
   assert.ok(second.cached[0].at);
   const child = second.checks.find((item) => item.name === 'commands:check').result.results[0];
-  assert.deepEqual(child.cached, { key: second.cached[0].key, scope: 'tree', at: second.cached[0].at });
+  // Spec 007 C3 (RF-C3-8): the hit also carries the content seal the receipt pins.
+  assert.match(second.cached[0].digest, /^sha256:[0-9a-f]{64}$/);
+  assert.deepEqual(child.cached, { key: second.cached[0].key, scope: 'tree', at: second.cached[0].at, digest: second.cached[0].digest });
   assert.match(commandOutput(second), /ran:all/, 'a saída gravada volta junto');
   assert.deepEqual(conciseCheck(second).cached, [{ command: 'test', at: second.cached[0].at }]);
   const receipt = await generateReceipt(dir, { check: await receiptCheck(dir, {}) });

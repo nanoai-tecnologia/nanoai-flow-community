@@ -1,8 +1,9 @@
 import path from 'node:path';
-import { ensureDir, writeText } from './fs.js';
+import { writeText } from './fs.js';
 import { truncateOutputs, normalizeDecisions, renderDecisions, receiptLine } from './receipt-format.js';
-import { receiptLayout, appendReceiptLine } from './receipt-store.js';
-import { headSha } from './git.js';
+import { receiptLayout, appendReceiptLine, writeFolderSummary } from './receipt-store.js';
+import { statementFields, headIdentity } from './receipt-statement.js';
+import { signingConfig, receiptSigner } from './receipt-sign.js';
 import { collectUsage, consumeUsageFile } from './usage.js';
 import { harnessOf } from './harness.js';
 import { failedCommands } from './failure-class.js';
@@ -17,7 +18,10 @@ import { failedCommands } from './failure-class.js';
 // Spec 007 wave B, still additive on 1.2: `cached`, the command results the
 // check reused from the result cache (RF-B1-4), and `checkpoint`, the last
 // verified checkpoint of the issue (RF-B5-3).
-export const RECEIPT_SCHEMA_VERSION = '1.2';
+// Receipt 1.3 (spec 007, C3): additive over 1.2 — `prev` and `chainStart`
+// (hash chain, receipt-chain.js), `intoto` (the compact part of the in-toto
+// Statement, receipt-statement.js) and `cached[].digest` (RF-C3-8).
+export const RECEIPT_SCHEMA_VERSION = '1.3';
 
 let lastStamp = '';
 let sameStamp = 0;
@@ -90,24 +94,27 @@ function buildSummary(root, check, options, receiptId, head, usageInfo, layout) 
     evidence: evidenceFiles(check, receiptId, layout),
     ...measureFields(check, options),
     ...usageFields(usageInfo),
-    ...decisionFields(options.decisions)
+    ...decisionFields(options.decisions),
+    ...(options.intoto ?? {})
   };
 }
 
-async function writeFolder(root, summary, check) {
+async function writeFolder(root, summary, check, sign) {
+  const written = await writeFolderSummary(root, summary, { sign });
   const dir = path.join(root, '.nano/receipts', summary.receiptId);
-  await ensureDir(dir);
-  await writeText(path.join(dir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
   await writeText(path.join(dir, 'checks.json'), `${JSON.stringify(check, null, 2)}\n`);
   await writeText(path.join(dir, 'agent-decisions.md'), renderDecisions(summary.decisions ?? []));
-  return dir;
+  return { ...written, dir };
 }
 
 // Layout jsonl (default): one compact line; dir: the 1.0 folder; both: both.
-async function persistReceipt(root, summary, check, layout) {
-  const dir = layout === 'jsonl' ? null : await writeFolder(root, summary, check);
-  if (layout !== 'dir') await appendReceiptLine(root, receiptLine(summary, check));
-  return dir;
+// Each store links the record into its own chain; the signature covers the
+// line, or summary.json when there is no line (RF-C3-2, RF-C3-4).
+async function persistReceipt(root, summary, check, layout, sign) {
+  const folder = layout === 'jsonl' ? null : await writeFolder(root, summary, check, layout === 'dir' ? sign : null);
+  const line = layout === 'dir' ? null : await appendReceiptLine(root, receiptLine(summary, check), { sign });
+  const { record, signature } = line ?? folder;
+  return { dir: folder?.dir ?? null, link: { prev: record.prev, ...(record.chainStart ? { chainStart: record.chainStart } : {}) }, signature };
 }
 
 // The receipt records a check it is handed (`options.check`); it never runs
@@ -121,9 +128,10 @@ export async function generateReceipt(root, options = {}) {
   const receiptId = stamp();
   const layout = await receiptLayout(root);
   const usageInfo = options.usageInfo ?? await collectUsage(root, { usageFile: options.usageFile, issue: options.issue, tier: options.tier, attempts: options.attempts });
-  const harness = await harnessOf(root, { check, tier: options.tier });
-  const summary = portable(buildSummary(root, check, { ...options, harness }, receiptId, await headSha(root), usageInfo, layout), root);
-  const dir = await persistReceipt(root, summary, check, layout);
+  const [harness, identity, signing] = await Promise.all([harnessOf(root, { check, tier: options.tier }), headIdentity(root), signingConfig(root)]);
+  const intoto = await statementFields(root, raw, { tree: identity.tree, issue: options.issue });
+  const summary = portable(buildSummary(root, check, { ...options, harness, intoto }, receiptId, identity.head, usageInfo, layout), root);
+  const { dir, link, signature } = await persistReceipt(root, summary, check, layout, receiptSigner(root, signing));
   if (summary.usage?.source === 'file') await consumeUsageFile(root);
-  return { dir, summary, check };
+  return { dir, summary: { ...summary, ...link }, check, ...(signature ? { signature } : {}) };
 }
