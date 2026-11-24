@@ -30,7 +30,12 @@ export const SURFACE = [
     description: 'Gates do projeto (padrão), comando do catálogo ou rank de candidatas; devolve next e fix. Use após cada mudança.',
     actions: { check: 'nano_run_check', command: 'nano_run_command', rank: 'nano_rank_candidates' }
   },
-  { name: 'nano_accept', description: 'Gate de saída (DoD): aceite no-bypass, faixa medida pelo diff, oráculo íntegro. Use ao concluir a issue.', actions: { accept: 'nano_accept' } },
+  // Spec 007 RF-B3-5: `abort` = the criteria cannot be met without loosening the oracle; same legacy tool, preset flag.
+  {
+    name: 'nano_accept', param: 'action', default: 'accept',
+    description: 'Gate de saída (DoD): aceite no-bypass, oráculo íntegro; abort se só cumpre afrouxando o oráculo. Use ao concluir.',
+    actions: { accept: 'nano_accept', abort: 'nano_accept' }, preset: { abort: { abort: true } }
+  },
   {
     name: 'nano_receipt', param: 'action', default: 'generate',
     description: 'Evidência: receipt com usage (padrão), stats de custo por tarefa aceita ou override humano. Use ao fechar a tarefa.',

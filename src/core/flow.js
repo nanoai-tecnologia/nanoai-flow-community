@@ -26,6 +26,7 @@ import { collectUsage } from './usage.js';
 import { receiptStats } from './receipt-stats.js';
 import { migrateReceipts } from './receipt-store.js';
 import { resolveProjectPathSafe } from './path-sandbox.js';
+import { recordQuestions, abortIssue, nextForAbort } from './issue-events.js';
 
 // Flow layer (spec 005): wraps the core flow capabilities with `next`, `fix`,
 // `detail` and the tier of the issue, shared by the MCP tools and the CLI
@@ -128,13 +129,22 @@ export async function startFlow(root, args = {}) {
   const report = await start(root, { issueId: issue, inputPath: args.inputPath, write: args.write !== false, tier: chosen.tier });
   // Spec 007 RF-A5-1: oracles are fingerprinted once the issue is ready, whatever `write` says.
   const integrity = report.ready ? await recordSnapshot(root, report.issue.id) : undefined;
+  await recordQuestions(root, issue, report.questions);
   const ctx = await flowContext(root, issue, { inputPath: args.inputPath });
   const tail = await planned(root, issue, ctx, nextForStart(report, ctx));
   const body = { ...report, tier: chosen.tier, ...(chosen.refused ? { tierRefused: chosen.refused } : {}), ...(integrity ? { integrity } : {}) };
   return detail === 'full' ? { ...body, ...tail } : { ...conciseStart(body), ...tail };
 }
 
+// Spec 007 RF-B3-5: the abort verb rides on nano_accept (`action: "abort"`).
+async function abortFlow(root, args) {
+  const report = await abortIssue(root, { ...args, issue: issueOf(args) });
+  const ctx = await flowContext(root, report.issue, { inputPath: args.inputPath });
+  return { ...report, ...(await planned(root, report.issue, ctx, nextForAbort(report))) };
+}
+
 export async function acceptFlow(root, args = {}) {
+  if (args.abort) return abortFlow(root, args);
   const issue = issueOf(args);
   const tier = await issueTier(root, issue, { inputPath: args.inputPath });
   const options = { inputPath: args.inputPath, write: args.write !== false, runTests: args.runTests !== false, issue, measureIssue: issue, base: args.base, tiers: tiersFor(issue, tier) };

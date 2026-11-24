@@ -112,7 +112,7 @@ export function nextForStart(report, ctx = {}) {
     const issue = report.issue?.id ?? ctx.issue;
     if (!report.ready) {
       const blocker = (report.gaps ?? []).find((gap) => gap.severity === 'blocker');
-      return [human(`issue não pronta: ${blocker?.message ?? 'resolva os bloqueios do DoR'}`)];
+      return [human(`issue não pronta: ${blocker?.message ?? 'resolva os bloqueios do DoR'}`, blocker?.fix)];
     }
     const check = tag(call('nano_run_check', { issue }, 'issue pronta; validar antes de aceitar'), ctx.tier === 'complex' ? 'plan' : 'implement', 'patch_code');
     const n = ctx.bestOfN ?? 1;
@@ -173,6 +173,14 @@ function gapFix(gap) {
   return gap ? [clip(`${gap.entityId ?? gap.kind}: ${gap.kind} — ${gap.message}`, 160)] : undefined;
 }
 
+// Spec 007 B3: a passing canary and a hidden check the agent cannot run are human calls.
+const HIDDEN_GAPS = { 'oracle:canary': 'critério impossível passou; humano investiga', 'hidden-unavailable': 'critério oculto sem como rodar; humano configura' };
+
+function hiddenStep(gaps) {
+  const found = gaps.find((gap) => HIDDEN_GAPS[gap.kind]);
+  return found ? human(`${found.kind}: ${HIDDEN_GAPS[found.kind]}`, gapFix(found)) : null;
+}
+
 export function nextForAccept(report, ctx = {}) {
   return withGuard(ctx, () => {
     const gaps = report.gaps ?? [];
@@ -183,6 +191,8 @@ export function nextForAccept(report, ctx = {}) {
     if (tamper) return [human('oracle:tamper: reverta o afrouxamento do oráculo ou peça override humano', gapFix(tamper))];
     const snapshot = gaps.find((gap) => gap.kind === 'oracle:snapshot');
     if (snapshot) return [human('oracle:snapshot: oráculo mudou depois do start; reverta ou peça override humano', gapFix(snapshot))];
+    const hidden = hiddenStep(gaps);
+    if (hidden) return [hidden];
     const stale = gaps.find((gap) => gap.kind === 'verification:state');
     if (stale) return [call('nano_run_check', { issue }, 'a árvore mudou depois do último check; rode o check e repita o aceite', gapFix(stale))];
     if (report.status === 'passed' || report.status === 'skipped') return [call('nano_generate_receipt', { issue }, 'aceite aprovado; gerar o receipt')];

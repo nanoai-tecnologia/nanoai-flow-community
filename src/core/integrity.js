@@ -5,6 +5,7 @@ import { readText, writeText, exists } from './fs.js';
 import { readHistory } from './history.js';
 import { isTestFile } from './tamper.js';
 import { parseYaml } from './yaml.js';
+import { hiddenDir, isHiddenPath } from './hidden-dir.js';
 
 // Oracle snapshot (spec 007, RF-A5-1..3). oracle:tamper judges the task diff,
 // so it is blind to what git does not show — a test ignored by .gitignore is
@@ -36,9 +37,11 @@ export function commandScripts(catalog) {
   return new Set(words.split(/\s+/).map((word) => word.replace(/^['"]|['"]$/g, '').replace(/^\.\//, '')).filter((word) => /^[\w./-]+\.\w+$/.test(word)));
 }
 
+// The hidden acceptance directory (spec 007, RF-B3-3) is an oracle file by file.
 async function oracleMatcher(root) {
   const scripts = commandScripts(await readText(path.join(root, '.nano', 'commands.yml'), ''));
-  return (rel) => CONTRACT.test(rel) || isTestFile(rel) || CONFIG.test(path.posix.basename(rel)) || scripts.has(rel);
+  const hidden = await hiddenDir(root);
+  return (rel) => CONTRACT.test(rel) || isTestFile(rel) || CONFIG.test(path.posix.basename(rel)) || scripts.has(rel) || isHiddenPath(rel, hidden);
 }
 
 async function walk(root, rel, isOracle, out) {
