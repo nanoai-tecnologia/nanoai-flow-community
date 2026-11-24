@@ -4,6 +4,8 @@ import { emittedTargets } from './emitters.js';
 import { ruleEnabled } from './policy.js';
 import { readSkills } from './skills.js';
 import { isIgnored } from './git.js';
+import { listCommands } from './commands.js';
+import { conditionalFindings, citedCommands, inCatalog } from './context-rules.js';
 
 // Context gates (spec 006 front 2, blueprint P3). What the engine emits for the
 // agent (AGENTS.md, CLAUDE.md, host rules, skills) is the stable prefix of every
@@ -24,6 +26,7 @@ const VOLATILE = [
 const ruleOf = (quality, name) => (quality?.rules?.[name] && typeof quality.rules[name] === 'object' ? quality.rules[name] : {});
 const listOf = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []);
 const isSkillFile = (file) => /(^|\/)skills\//.test(file);
+const number = (value, fallback) => (typeof value === 'number' && value > 0 ? value : fallback);
 
 // Text the agent loads. Hook scripts and settings never reach the prompt.
 export async function contextFiles(root) {
@@ -77,7 +80,6 @@ export function budgetFindings(files, skills, limits) {
 export async function contextBudgetGate(root, quality, files) {
   if (!ruleEnabled(quality, 'context_budget', true)) return { name: 'context:budget', status: 'passed' };
   const rule = ruleOf(quality, 'context_budget');
-  const number = (value, fallback) => (typeof value === 'number' && value > 0 ? value : fallback);
   const limits = { maxLines: number(rule.max_lines, 100), maxBytes: number(rule.max_bytes, 12000), maxModules: number(rule.max_skill_modules, 3), allowlist: listOf(rule.allowlist) };
   const findings = budgetFindings(files ?? await contextFiles(root), await readSkills(path.join(root, '.nano', 'model')), limits);
   return { name: 'context:budget', status: findings.length ? 'failed' : 'passed', findings };
@@ -111,13 +113,53 @@ export async function contextFreshGate(root, quality, files) {
   if (!ruleEnabled(quality, 'context_fresh', true)) return { name: 'context:fresh', status: 'passed' };
   if (!(await exists(path.join(root, '.nano', 'model', 'rules.md')))) return { name: 'context:fresh', status: 'passed', message: 'sem .nano/model/rules.md: texto padrão do engine' };
   const allowlist = listOf(ruleOf(quality, 'context_fresh').allowlist);
+  const emitted = files ?? await contextFiles(root);
   const findings = [];
-  for (const item of files ?? await contextFiles(root)) {
+  for (const item of emitted) {
     const source = isSkillFile(item.file) ? item.file.replace(/^.*?skills\//, '.nano/model/skills/') : item.file;
     for (const cited of citedPaths(item.content).filter((value) => !allowlist.includes(value))) {
       if (await missing(root, source, cited)) findings.push({ file: item.file, cited });
     }
   }
+  findings.push(...await staleCommands(root, emitted, allowlist));
   const unique = dedupe(findings);
   return { name: 'context:fresh', status: unique.length ? 'failed' : 'passed', findings: unique };
+}
+
+// Spec 007, RF-A1-3: a command the rules cite must exist in the catalog.
+// Only the rules (not skills): they are what every turn of the agent reads.
+async function staleCommands(root, files, allowlist) {
+  const catalog = await listCommands(root).catch(() => ({}));
+  return files.filter((item) => !isSkillFile(item.file)).flatMap((item) => citedCommands(item.content)
+    .filter((citation) => !allowlist.includes(citation.cited) && !inCatalog(citation, catalog))
+    .map((citation) => ({ file: item.file, cited: citation.cited, kind: 'comando fora do catálogo' })));
+}
+
+// Spec 007, RF-A1-2: warns (never fails) on a rule whose action hangs on a
+// written condition. Same text emitted to several hosts is reported once.
+export async function contextConditionalGate(root, quality, files) {
+  if (!ruleEnabled(quality, 'context_budget', true)) return { name: 'context:conditional-rules', status: 'passed' };
+  const allowlist = listOf(ruleOf(quality, 'context_budget').conditional_allow);
+  const seen = new Set();
+  const findings = (files ?? await contextFiles(root)).filter((item) => !isSkillFile(item.file))
+    .flatMap((item) => conditionalFindings(item.file, item.content, allowlist))
+    .filter((finding) => !seen.has(finding.rule) && seen.add(finding.rule));
+  if (!findings.length) return { name: 'context:conditional-rules', status: 'passed' };
+  const fix = ['reescreva na forma prescritiva ("Sempre…", "Nunca…", "Antes de X, faça Y") ou registre o trecho em context_budget.conditional_allow (quality.yml)'];
+  return { name: 'context:conditional-rules', status: 'warning', findings, fix };
+}
+
+// Spec 007, RF-A3-2: tools/list is part of the prefix of every turn. Its size
+// (UTF-8 bytes of the list the installed edition serves) has a ceiling; raising
+// it is a policy change. Loaded lazily: the MCP modules import the gates.
+export const MCP_BYTES = 8540;
+
+export async function contextMcpBudgetGate(root, quality) {
+  if (!ruleEnabled(quality, 'context_budget', true)) return { name: 'context:mcp-budget', status: 'passed' };
+  const limit = number(ruleOf(quality, 'context_budget').mcp_bytes, MCP_BYTES);
+  const { servedToolList } = await import('./mcp.js');
+  const bytes = Buffer.byteLength(JSON.stringify(servedToolList(root)));
+  if (bytes <= limit) return { name: 'context:mcp-budget', status: 'passed', bytes, limit };
+  const fix = ['encurte as descrições das tools (propósito + quando usar); subir context_budget.mcp_bytes é decisão humana'];
+  return { name: 'context:mcp-budget', status: 'failed', message: `tools/list com ${bytes} bytes (limite ${limit})`, bytes, limit, fix };
 }

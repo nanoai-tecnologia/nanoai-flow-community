@@ -52,3 +52,20 @@ export function conciseStart(report) {
   const { protocol, files, ...rest } = report;
   return { ...rest, gaps: (report.gaps ?? []).map(({ evidence, ...gap }) => gap) };
 }
+
+// Spec 007, RF-A3-3: fields that change on every call. They go last in each
+// object so the bytes before them repeat between answers (prompt cache).
+export const VOLATILE_KEYS = ['at', 'ms', 'durationMs', 'queuedMs', 'timeoutExtendedS'];
+const VOLATILE = new Set(VOLATILE_KEYS);
+
+const isPlainObject = (value) => value !== null && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+
+// Copy of `value` with every plain object's keys sorted and the volatile ones
+// moved to the end (in VOLATILE_KEYS order). Arrays keep their order.
+export function stableOrder(value) {
+  if (Array.isArray(value)) return value.map(stableOrder);
+  if (!isPlainObject(value)) return value;
+  const keys = Object.keys(value);
+  const ordered = [...keys.filter((key) => !VOLATILE.has(key)).sort(), ...VOLATILE_KEYS.filter((key) => keys.includes(key))];
+  return Object.fromEntries(ordered.map((key) => [key, stableOrder(value[key])]));
+}

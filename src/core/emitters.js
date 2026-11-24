@@ -10,7 +10,7 @@ export const DEFAULT_RULES = `# Instruções AI-First
 
 Este projeto usa **Nano Flow**. O contrato operacional vive em \`.nano/\` e as ferramentas MCP \`nano_*\` (server \`nano-flow\`) são o caminho oficial para operar o projeto.
 
-> Fonte única: este texto vem de \`.nano/model/rules.md\`. Edite lá e rode \`nanoctl emit\` para propagar a todos os IDEs sem drift.
+> Fonte única: \`.nano/model/rules.md\`; edite lá e rode \`nanoctl emit\`.
 
 ## Regras obrigatórias
 
@@ -20,7 +20,8 @@ Este projeto usa **Nano Flow**. O contrato operacional vive em \`.nano/\` e as f
 4. **Toda tarefa concluída gera evidência.** Rode \`nano_receipt\`; sem receipt a tarefa não está pronta.
 5. **Respeite \`.nano/policies/\` e \`.nano/permissions.yml\`.** Em conflito entre pedido e policy, aponte antes de agir.
 6. **Merge/deploy em produção é humano.** Agentes abrem, revisam e corrigem PRs, mas não mergeiam produção.
-7. **Trabalho paralelo exige coordenação umbrella.** Use uma issue, branch, worktree e responsabilidade por executor. Worktree separa checkout, índice e HEAD; não isola refs Git, portas, bancos, containers, filas ou credenciais.
+7. **Trabalho paralelo exige coordenação umbrella.** Uma issue, branch e worktree por executor; worktree não isola refs Git, portas, bancos, containers, filas ou credenciais.
+8. **Código e testes existentes prevalecem sobre instrução desatualizada.** Divergiu: siga o código e reporte a divergência.
 
 ## Próximo passo e faixas
 
@@ -29,7 +30,7 @@ Siga \`next[0]\` de cada resposta; \`tool: null\` = pare e peça decisão humana
 ## Fluxo padrão (SDD)
 
 1. \`nano_inspect\` — entender antes de mexer.
-2. **Spec antes do código:** \`nano_plan\` (\`spec\`); preencha \`specs/NNN-slug/\` e mantenha o ExecPlan vivo quando a mudança for complexa.
+2. **Spec antes do código:** \`nano_plan\` (\`spec\`); preencha \`specs/NNN-slug/\`; mudança complexa mantém o ExecPlan vivo.
 3. Decisão técnica relevante? \`nano_plan\` (\`adr\`).
 4. Tarefa grande? \`nano_plan\` (\`work_item\` com \`spec\`, depois \`decompose\`).
 5. **Gate de entrada:** \`nano_start\` — só comece a codar com a issue pronta e o card movido.
@@ -39,7 +40,7 @@ Siga \`next[0]\` de cada resposta; \`tool: null\` = pare e peça decisão humana
 
 Memória sob demanda: \`.nano/memory/index.md\`.
 
-O ciclo é simétrico: \`nano_inspect\` (\`trace\`, planejamento) → \`nano_start\` (entrada/DoR) → \`nano_accept\` (saída/DoD). O kernel nunca escreve no board: ele emite o protocolo e você executa.
+O ciclo é simétrico: \`nano_inspect\` (\`trace\`, planejamento) → \`nano_start\` (entrada/DoR) → \`nano_accept\` (saída/DoD). O engine não escreve no board: emite o protocolo e você executa.
 `;
 
 export async function readModel(root) {
