@@ -38,6 +38,9 @@ export async function signingConfig(root) {
   };
 }
 
+// RF-C3-8: under require_signature the receipt's check runs without the result cache.
+export const freshCacheFor = async (root) => (await signingConfig(root)).requireSignature || undefined;
+
 // One ssh-keygen run with `input` on stdin. Never throws: a missing binary,
 // a timeout (a passphrase prompt with no terminal) or an error come back as data.
 export function sshKeygen(args, input = '') {
