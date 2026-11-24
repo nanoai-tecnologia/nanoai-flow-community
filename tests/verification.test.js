@@ -8,7 +8,7 @@ import path from 'node:path';
 // play no part in it.
 import { runGates } from '../src/core/gates.js';
 import { generateReceipt } from '../src/core/receipt.js';
-import { latestReceipt } from '../src/core/receipt-store.js';
+import { latestReceipt, writeFolderSummary } from '../src/core/receipt-store.js';
 import { treeState } from '../src/core/tree-state.js';
 import { readFile } from 'node:fs/promises';
 
@@ -37,10 +37,10 @@ function initGit(root) {
   return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root }).toString().trim();
 }
 
+// Spec 007 C3 (RF-C3-5): a proof needs a receipt on the hash chain, so the
+// hand-written summaries go through the engine's chained folder writer.
 async function writeReceipt(root, stamp, summary) {
-  const dest = path.join(root, '.nano', 'receipts', stamp);
-  await mkdir(dest, { recursive: true });
-  await writeFile(path.join(dest, 'summary.json'), JSON.stringify(summary));
+  await writeFolderSummary(root, { receiptId: stamp, ...summary });
 }
 
 test('policy desligada: runGates não adiciona gate verification:proof', async () => {

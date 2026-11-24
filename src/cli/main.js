@@ -32,6 +32,16 @@ function checkOptions(args) {
   };
 }
 
+// Spec 007 C3: `receipt verify` exits 1 on a broken chain or an invalid signature.
+function printVerify(report, args) {
+  if (args.json) return printWithExit(report, (result) => result.status === 'passed');
+  const broken = report.broken ? ` — elo quebrado: ${report.broken.store}, registro ${report.broken.position}: ${report.broken.reason}` : '';
+  const stores = Object.entries(report.chain).map(([store, item]) => `  ${store}: ${item.records} registros${item.legacy ? ` (${item.legacy} legados)` : ''}`);
+  console.log([`receipt verify: ${report.status}${broken}`, ...stores, ...(report.fix ?? []).map((line) => `  fix: ${line}`)].join('\n'));
+  if (report.status !== 'passed') process.exitCode = 1;
+  return report;
+}
+
 async function printStats(stats, args) {
   console.log(args.json ? JSON.stringify(stats, null, 2) : await call('receiptStats', 'renderStats', stats));
   return stats;
@@ -147,6 +157,7 @@ async function runEvolve(root, sub, args) {
 
 async function runReceipt(root, sub, args) {
   if (sub === 'migrate') return print(await call('flow', 'receiptFlow', root, { migrate: true }));
+  if (sub === 'verify') return printVerify(await call('flow', 'receiptFlow', root, { verify: true }), args);
   if (sub === 'stats') return printStats(await call('flow', 'receiptFlow', root, { stats: true, by: args.by, since: args.since }), args);
   return printFlow(await call('flow', 'receiptFlow', root, receiptOptions(args)), (result) => result.summary.status === 'passed', args);
 }

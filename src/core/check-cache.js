@@ -80,13 +80,23 @@ export function shouldVerify(key, uses, rate) {
 
 const entryFile = (root, key) => path.join(root, CACHE_DIR, `${key.replace(/^sha256:/, '')}.json`);
 
+// Spec 007 C3 (RF-C3-8): content seal of an entry (mutable counters left out).
+// No secret: it rejects an entry edited by hand, not one forged with the seal
+// recomputed; the receipt pins it and the strict proof refuses cached results.
+const seal = (entry) => `sha256:${sha(JSON.stringify([entry.key, entry.command, entry.commandLine, entry.scope, entry.at, entry.result]))}`;
+
 async function readEntry(root, key) {
   try {
     const entry = JSON.parse(await fs.readFile(entryFile(root, key), 'utf8'));
-    return entry?.key === key && entry.result?.ok === true ? entry : null;
+    return entry?.key === key && entry.result?.ok === true && entry.digest === seal(entry) ? entry : null;
   } catch {
     return null;
   }
+}
+
+/** The entry a receipt relied on still exists with the same content seal. */
+export async function entryIntact(root, key, digest) {
+  return (await readEntry(root, key))?.digest === digest;
 }
 
 // Write-then-rename: a concurrent reader sees the old entry or the new one, never half.
@@ -131,7 +141,7 @@ async function cachePlan(root, name, command, ctx) {
 
 async function hit(root, plan, entry, memo) {
   await writeEntry(root, { ...entry, uses: (entry.uses ?? 0) + 1 });
-  const cached = { key: plan.key, scope: plan.scope, at: entry.at };
+  const cached = { key: plan.key, scope: plan.scope, at: entry.at, digest: entry.digest };
   push(memo, HITS, { command: plan.name, commandLine: plan.commandLine, ...cached });
   progress(`↺ ${plan.name}: resultado em cache de ${entry.at}`);
   return { ...entry.result, cached };
@@ -154,7 +164,8 @@ async function reverified(root, plan, entry, result, memo) {
 // RF-B1-6: stored only when the tree did not move while the command ran. A
 // check defers the comparison to its end (one tree state for every command).
 async function keep(root, plan, result, memo) {
-  const entry = { schemaVersion: 1, key: plan.key, command: plan.name, commandLine: plan.commandLine, scope: plan.scope, uses: 0, at: new Date().toISOString(), result: storedResult(result) };
+  const fields = { schemaVersion: 1, key: plan.key, command: plan.name, commandLine: plan.commandLine, scope: plan.scope, uses: 0, at: new Date().toISOString(), result: storedResult(result) };
+  const entry = { ...fields, digest: seal(fields) };
   if (memo?.get(DEFER)) return push(memo, PENDING, { entry, before: plan.before });
   if ((await treeState(root)).stateId === plan.before) await writeEntry(root, entry);
 }

@@ -43,7 +43,8 @@ function checkRun(root, options, quality) {
   const run = { ...options, memo: ruleEnabled(quality, 'reuse_check_results', true) ? new Map() : undefined };
   run.treeState = treeState(root);
   primeCacheMemo(run.memo, run.treeState);
-  if (options.ciRound) run.memo?.set(FRESH, true);
+  // Spec 007 C3 (RF-C3-8): a receipt under require_signature never rests on a cached result.
+  if (options.ciRound || options.freshCache) run.memo?.set(FRESH, true);
   return run;
 }
 

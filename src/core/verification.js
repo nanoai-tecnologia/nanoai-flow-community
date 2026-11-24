@@ -1,8 +1,10 @@
-import { latestReceipt } from './receipt-store.js';
+import { latestReceipt, recordText } from './receipt-store.js';
 import { treeState } from './tree-state.js';
 import { lastCheck } from './flow-state.js';
 import { listCommands } from './commands.js';
-import { treeKey } from './check-cache.js';
+import { treeKey, entryIntact } from './check-cache.js';
+import { verifyReceiptChain, isChained } from './receipt-chain.js';
+import { signingConfig, verifySignature } from './receipt-sign.js';
 
 // Verification proof gate. The Stop hook runs the check with
 // --skip-project-commands (no LLM, no arbitrary command in a hook), so the fast
@@ -20,6 +22,9 @@ import { treeKey } from './check-cache.js';
 export const STALE_PROOF = 'a árvore mudou depois do último check completo';
 export const STALE_CHECK = 'a árvore mudou depois do último check';
 export const CACHED_MISMATCH = 'resultado em cache não corresponde à chave completa da árvore e da toolchain atuais';
+export const CACHE_CHANGED = 'a entrada de cache em que o receipt se apoiou mudou ou sumiu depois do receipt';
+export const BROKEN_CHAIN = 'cadeia de receipts quebrada';
+export const CHAIN_HUMAN_STEP = 'Passo humano: inspecione com `nanoctl receipt verify`; se o histórico foi adulterado, arquive .nano/receipts e .nano/state/receipt-chain.json fora do projeto e gere um receipt novo com o check completo';
 
 function receiptProblem(receipt) {
   if (!receipt) return 'nenhum receipt de verificação completa encontrado';
@@ -48,14 +53,37 @@ async function cacheProblem(root, receipt, state) {
     if (entry.scope !== 'tree') return `receipt reaproveitou ${entry.command} do cache de testes afetados (escopo ${entry.scope}); rode o check completo`;
     const line = commands[entry.command]?.command;
     if (!line || entry.key !== await treeKey(root, entry.command, line, state.stateId)) return `${CACHED_MISMATCH} (${entry.command}); rode o check completo`;
+    // Spec 007 C3 (RF-C3-8): the entry the receipt pinned must still be the same.
+    if (entry.digest && !(await entryIntact(root, entry.key, entry.digest))) return `${CACHE_CHANGED} (${entry.command}); rode o check completo`;
   }
   return null;
+}
+
+function chainReason(broken) {
+  const where = `${broken.store === 'dir' ? 'pastas de receipt' : 'receipts.jsonl'}, registro ${broken.position}${broken.receiptId ? ` (${broken.receiptId})` : ''}`;
+  return `${BROKEN_CHAIN} em ${where}: ${broken.reason}. ${CHAIN_HUMAN_STEP}`;
+}
+
+async function signatureProblem(root, receipt) {
+  const config = await signingConfig(root);
+  if (!config.requireSignature) return null;
+  if (receipt.cached?.length) return 'require_signature: resultado em cache não prova (a entrada não é assinada); rode o check completo, que no modo estrito não usa cache';
+  const result = await verifySignature(root, receipt.receiptId, await recordText(root, receipt.receiptId), config);
+  return result.valid ? null : `require_signature: assinatura do último receipt inválida (${result.reason}); gere o receipt com receipt.sign: ssh e a chave de um signatário de .nano/policies/allowed_signers`;
+}
+
+// Spec 007 C3 (RF-C3-5, RF-C3-6): the receipt sits on an intact hash chain and,
+// in strict mode, carries a valid signature.
+async function integrityProblem(root, receipt) {
+  if (!isChained(receipt)) return 'receipt sem cadeia de hash (anterior ao receipt 1.3); rode o check completo e gere um receipt novo';
+  const chain = await verifyReceiptChain(root);
+  return chain.ok ? signatureProblem(root, receipt) : chainReason(chain.broken);
 }
 
 // `options.state`: the tree state this check already measured (memo).
 export async function verificationProof(root, options = {}) {
   const receipt = await latestReceipt(root);
-  const problem = receiptProblem(receipt);
+  const problem = receiptProblem(receipt) ?? await integrityProblem(root, receipt);
   if (problem) return { proven: false, reason: problem };
   const state = await (options.state ?? treeState(root));
   const stale = stateProblem(receipt, state) ?? await cacheProblem(root, receipt, state);
