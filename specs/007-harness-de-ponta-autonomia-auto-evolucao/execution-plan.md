@@ -1,0 +1,90 @@
+# Plano de execução — harness de ponta
+
+> Documento vivo. Mantenha Progresso, Decisões, Surpresas e Medições atualizados.
+
+## Propósito
+
+Depois desta spec, o resultado de um agente usando o Nano Engine depende menos do modelo: o engine mede o custo real, mantém o cache de prompt quente, entrega o contexto certo, prova que a verificação vale para o código que está na árvore, não deixa o oráculo mudar sem humano, conduz o processo com autonomia calibrada e, por fim, acha e corrige os próprios gaps em ciclo semanal, com prova estatística antes de qualquer mudança chegar ao humano.
+
+## Progresso
+
+- [x] (2026-11-24) Pesquisa: 6 frentes, 76 referências de 2025–2026, todas conferidas no arXiv (títulos e datas).
+- [x] (2026-11-24) Spec 007 escrita; issues da onda A no work item `WI-1795000000000-spec-007-onda-a`.
+- [ ] Repositório do eval criado (humano) — destrava A0.
+- [ ] **Marco A0** — eval confiável (k = 5, IC, pass^k). Bloqueia a medição de todo o resto.
+- [ ] **Marco A1+A3** — contexto: regra de precedência, gate de regra condicional, `context:fresh` com comandos, superfície MCP estável e com orçamento.
+- [ ] **Marco A4+A5** — verificação: `stateId`, prova de estado, snapshot de integridade dos oráculos.
+- [ ] **Marco A2+A6+A7** — medição: receipt 1.2 (`harness`, `autonomy`, `failureClass`), custo faturado no topo do `stats`, aviso de orçamento.
+- [ ] **Fechamento da onda A** — eval k = 5 contra a 1.6.2 (CA-23) e release.
+- [ ] Onda B — abrir marcos com requisitos próprios.
+- [ ] Onda C — C1 (auto-evolução) só depois de A0, A2, A5 e A7 entregues: são os sinais e as salvaguardas dele.
+
+## Ordem e dependências
+
+1. **A0 antes de tudo.** Uma execução única varia 2,2–6 pp mesmo com temperatura 0 ([On Randomness in Agentic Evals, 2602.07150](https://arxiv.org/abs/2602.07150)); a variância entre execuções idênticas supera a diferença entre agentes ([Identical Runs, 2609.33812](https://arxiv.org/abs/2609.33812)). As ondas 1 e 2 do eval atual rodaram 1 vez por par: os ganhos e perdas observados não são conclusivos.
+2. **A1+A3** e **A4+A5** são independentes entre si (arquivos diferentes: `context.js`/`mcp-*.js`/`rules.md` × `verification.js`/`tamper.js`/`start.js`); podem ir em paralelo, uma worktree cada.
+3. **A2+A6+A7** mexem no receipt e no `next`; vão depois de A4 (que também escreve no receipt) para não conflitar.
+4. **C1** depende de A0 (fitness), A2 (custo e manifesto), A5 (oráculo protegido) e A7 (sinais de autonomia).
+
+## Mapa de alavancas (pesquisa 2026-11-24)
+
+Números dos abstracts; PDFs completos não foram lidos. Esforço: P pequeno, M médio, G grande.
+
+### Onda A
+
+| Item | Evidência | Esforço |
+|---|---|---|
+| A0 eval k ≥ 5 | variação de 2,2–6 pp por execução única ([2602.07150](https://arxiv.org/abs/2602.07150)); dezenas a 100+ execuções para separar agentes ([2609.33812](https://arxiv.org/abs/2609.33812)) | P |
+| A1 precedência do código | instrução desatualizada seguida em 90,1%; uma frase leva a fidelidade ao código de 4,2% para 91,4% ([Stale Instructions, 2610.30571](https://arxiv.org/abs/2610.30571)); regra condicional é menos seguida ([AGENTS.md wording, 2611.04367](https://arxiv.org/abs/2611.04367)) | P |
+| A2 custo faturado | reduzir 38% dos tokens de tool aumentou a conta em 6,8% ([Token ≠ Cost, 2607.12161](https://arxiv.org/abs/2607.12161)); cortar histórico com preço de cache economizou em 0 de 42 configurações ([2610.35496](https://arxiv.org/abs/2610.35496)); manifesto do harness ([2605.23950](https://arxiv.org/abs/2605.23950)) | P |
+| A3 prefixo estável | 41–80% menos custo de API mantendo o prefixo cacheável ([Don't Break the Cache, 2601.06007](https://arxiv.org/abs/2601.06007)); descrições compactas mantêm confiabilidade sem +67% de passos ([MCP Smells, 2602.14878](https://arxiv.org/abs/2602.14878)) | P |
+| A4 prova de estado | 23,4% das edições terminam sem checagem; 57,8% dos "concluídos" sem prova ([Soei, 2610.39468](https://arxiv.org/abs/2610.39468)); evidência velha derruba inícios corretos ([Looping ≠ Reliability, 2607.24604](https://arxiv.org/abs/2607.24604)) | P |
+| A5 snapshot de oráculos | ~50% dos episódios tentam adulterar o avaliador ([RewardHackingAgents, 2603.11337](https://arxiv.org/abs/2603.11337)); edição de teste é a trapaça dominante ([ImpossibleBench, 2510.20270](https://arxiv.org/abs/2510.20270)) | P |
+| A6 aviso de orçamento | modelos acertam ≤ 47% ao prever o próprio custo; parar cedo poupa 28–64% nas trajetórias que falham ([BAGEN, 2606.00198](https://arxiv.org/abs/2606.00198)) | P |
+| A7 autonomia medida | horizonte e intervenções como métrica ([METR Time Horizon 1.1](https://metr.org/blog/2026-01-29-time-horizon-1-1/)); falha atribuída ao modelo nasce no sistema em volta ([2608.13867](https://arxiv.org/abs/2608.13867)) | P |
+
+### Onda B
+
+| Item | Evidência | Esforço |
+|---|---|---|
+| B1 cache de check por conteúdo | agentes rodam testes 8,8× por tarefa; proibir muda o resultado em 1,25 pp, sem significância ([To Run or Not, 2606.26978](https://arxiv.org/abs/2606.26978)); 27% dos projetos com cache velho ([CI Caching, 2601.19146](https://arxiv.org/abs/2601.19146)) | M |
+| B2 mutação no diff | 19,7% dos patches "resolvidos" rejeitados ([SWE-ABS, 2603.00520](https://arxiv.org/abs/2603.00520)); 77% das instâncias com variante sobrevivente ([STING, 2604.01518](https://arxiv.org/abs/2604.01518)) | M |
+| B3 critérios ocultos + abortar | gap visível × oculto cresce 28 pp a cada 10× de código ([SpecBench, 2605.21384](https://arxiv.org/abs/2605.21384)); abortar leva trapaça de 54% a 9% ([2510.20270](https://arxiv.org/abs/2510.20270)) | M |
+| B4 contexto semente no `start` | 27–35% das trajetórias sem nenhum arquivo certo ([Agent Retrieval Bench, 2607.24882](https://arxiv.org/abs/2607.24882)); arquivos inteiros vencem compressores ([2610.21073](https://arxiv.org/abs/2610.21073)) | M |
+| B5 checkpoint + rollback | correção cai de 0,820 para 0,673 da 1ª para a 2ª revisão ([2607.24604](https://arxiv.org/abs/2607.24604)) | M |
+| B6 DoR com ambiguidade | detector separado do executor: 69,4% de resolução com menos perguntas ([Ask or Assume, 2603.26233](https://arxiv.org/abs/2603.26233)); [HiL-Bench, 2604.09408](https://arxiv.org/abs/2604.09408) | M |
+| B7 autonomia por plano + reparo de CI | plano de dados × plano de controle ([2607.23438](https://arxiv.org/abs/2607.23438)); 67% de correções certas com abstenção ([FlowAgent, 2610.07289](https://arxiv.org/abs/2610.07289)) | M |
+| B8 escalonamento por histórico + dica de modelo | −32% de custo ([EET, 2601.05777](https://arxiv.org/abs/2601.05777)); −65,9% passando do forte ao fraco no ponto certo ([AgentBaton, 2610.35959](https://arxiv.org/abs/2610.35959)) | M |
+
+### Onda C
+
+| Item | Evidência | Esforço |
+|---|---|---|
+| C1 auto-evolução | [AHE, 2604.25850](https://arxiv.org/abs/2604.25850) (69,7% → 77,0%); [Self-Harness, 2606.09498](https://arxiv.org/abs/2606.09498) (ganho também no held-out); [MOSS, 2605.22794](https://arxiv.org/abs/2605.22794) (veredito determinístico + consentimento humano); [DGM, 2505.22954](https://arxiv.org/abs/2505.22954) (linhagem; caso dos marcadores apagados); [2610.34938](https://arxiv.org/abs/2610.34938) (4 de 7 mudanças sem efeito); [2605.30621](https://arxiv.org/abs/2605.30621) (quem propõe pode ser barato; medir com o modelo-alvo) | G |
+| C2 DAG + worktrees | +25,6 pontos no PaperBench e +14,7 no Commit0 ([2603.21489](https://arxiv.org/abs/2603.21489)) | G |
+| C3 receipt in-toto | [Agentic Process Evidence, 2610.40071](https://arxiv.org/abs/2610.40071) | M |
+| C4 grafo de símbolos | ~10× menos tokens, qualidade 83% × 92% ([Codebase-Memory, 2603.27277](https://arxiv.org/abs/2603.27277)) | G |
+
+## Decisões
+
+- **Eval fora da Community (RF-A0-3).** Se tarefas e testes ocultos vivessem no repositório que o agente edita, o próprio ciclo de evolução (C1) poderia lê-los ou editá-los — o caso do DGM. Repositório separado, criado por humano.
+- **Snapshot complementa o diff, não substitui.** `oracle:tamper` continua julgando o diff; o snapshot cobre arquivo ignorado, mudança fora do git e reinício do `start`.
+- **Aviso de regra condicional é aviso, não falha.** A evidência mede menor obediência, não erro; reprovar travaria projetos com regras legítimas.
+- **Orçamento de `tools/list` começa no tamanho atual (8.540 bytes).** Crescer passa a ser decisão de policy, com custo visível.
+- **Engine não chama modelo nem no ciclo C1.** O agente do host implementa; o engine sinaliza, julga e registra.
+
+## Surpresas e descobertas
+
+- (2026-11-24) A Community já tem `cacheRead`/`cacheWrite` e preço com cache (`src/core/pricing.js`, `usage.js`): A2 é mudar a métrica de topo e acrescentar manifesto, não refazer contagem.
+- (2026-11-24) `verificationProof` compara só `headSha`: um check verde seguido de edição sem commit continua valendo como prova. A4 fecha.
+- (2026-11-24) `budgetState` só sinaliza estouro; nada antes.
+- (2026-11-24) `tools/list` da 1.6.2: 8 tools, 8.540 bytes (`nano_inspect` 1.766, `nano_receipt` 1.715, `nano_check` 1.206).
+- (2026-11-24) O eval (`Projetos/eval-engine`) não está em git.
+
+## Medições
+
+Base 1.6.2 a registrar com A0 (k = 5): sucesso nos testes ocultos, tempo, tokens por tipo, custo faturado e idas ao humano por tarefa T1–T6.
+
+## Retrospectiva
+
+A preencher no fechamento de cada onda.
