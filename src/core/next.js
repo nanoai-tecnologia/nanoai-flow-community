@@ -1,9 +1,15 @@
 // Structured next step (spec 005, RF-02..RF-06, RF-21..RF-24). A pure
 // transition table: given the result of a flow tool and a context gathered by
 // the caller (tier, verification proof, failure history, budget, permissions),
-// it returns 0..3 steps `{ tool, args, cli, why, fix? }`. The Nano Engine plans
+// it returns 0..3 steps `{ tool, args, cli, why, fix?, model_hint }`. The Nano Engine plans
 // the flow deterministically; the model only executes `next[0]`.
 // `tool: null` is a human action; an empty list means nothing left to do.
+
+import { actionAutonomy, humanReason } from './planes.js';
+import { normalizeModelHints, hintFor } from './model-hint.js';
+import { earlyStop, repairStep, failurePhase } from './next-failure.js';
+
+export { budgetState, WARN_PCT_DEFAULT } from './budget-state.js';
 
 export const TIERS = ['trivial', 'standard', 'complex'];
 const MAX_STEPS = 3;
@@ -29,6 +35,12 @@ const PERMISSION = {
   nano_install_hooks: 'can_write', nano_init: 'can_write'
 };
 
+// Action class (spec 007, RF-B7-1) of each tool when the builder does not tag one.
+const ACTION = {
+  nano_start: 'update_board', nano_run_check: 'rerun_checks', nano_accept: 'rerun_checks',
+  nano_generate_receipt: 'record_evidence', nano_rank_candidates: 'patch_code'
+};
+
 function clip(text, max = WHY_MAX) {
   const value = String(text ?? '').replace(/\s+/g, ' ').trim();
   return value.length > max ? `${value.slice(0, max - 1)}…` : value;
@@ -49,8 +61,27 @@ function permitted(step, permissions) {
   return human(`${step.tool} vetada por .nano/permissions.yml (${key}: false); peça a um humano`);
 }
 
+// Builders may tag a step with its phase (model hint, RF-B8-4) and action
+// class (plane, RF-B7-4); finish() turns the tags into the public fields.
+export const tag = (step, phase, action) => ({ ...step, ...(phase ? { phase } : {}), ...(action ? { action } : {}) });
+
+// RF-B7-4: a class that needs a human (control plane, or a data class set to
+// human) turns the step into a human one, with the reason.
+function planed(step, autonomy) {
+  if (!step.tool) return step;
+  const reason = humanReason(step.action ?? ACTION[step.tool], autonomy);
+  return reason ? tag(human(`${reason}: ${step.why}`, step.fix), step.phase) : step;
+}
+
+function published(step, hints) {
+  const { phase, action, ...rest } = step;
+  return { ...rest, model_hint: hintFor(step, hints) };
+}
+
 export function finish(steps, ctx) {
-  return steps.slice(0, MAX_STEPS).map((step) => permitted(step, ctx.permissions));
+  const autonomy = actionAutonomy(ctx.permissions);
+  const hints = normalizeModelHints(ctx.ceremony?.model_hints);
+  return steps.slice(0, MAX_STEPS).map((step) => published(planed(permitted(step, ctx.permissions), autonomy), hints));
 }
 
 // Budget, CI-round cap: when exceeded, stop and ask a human, whatever the tool.
@@ -62,37 +93,10 @@ export function guard(ctx = {}) {
   return null;
 }
 
-// Spec 007, RF-A6-1: share of the tier budget that triggers the progress step.
-export const WARN_PCT_DEFAULT = 70;
-const thousands = (value) => String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-
-// Dimensions (tokens, turns) at or above warn_pct, with their numbers.
-function budgetWarning(used, budget, tier) {
-  const warnPct = Number(budget.warn_pct) > 0 ? Number(budget.warn_pct) : WARN_PCT_DEFAULT;
-  const dims = [['tokens', used.tokens, budget.tokens], ['turnos', used.turns, budget.turns]]
-    .filter(([, value, limit]) => Number.isFinite(limit) && limit > 0 && (value / limit) * 100 >= warnPct);
-  if (!dims.length) return null;
-  const pct = Math.floor(Math.max(...dims.map(([, value, limit]) => (value / limit) * 100)));
-  return { pct, detail: dims.map(([name, value, limit]) => `${name} ${thousands(value)}/${thousands(limit)}`).join(', '), ...(tier ? { tier } : {}) };
-}
-
-export function budgetState(usage, budget, tier) {
-  if (!usage || !budget) return null;
-  const used = { tokens: (usage.tokens?.input ?? 0) + (usage.tokens?.output ?? 0), turns: usage.turns ?? 0 };
-  const overTurns = Number.isFinite(budget.turns) && used.turns > budget.turns;
-  const overTokens = Number.isFinite(budget.tokens) && used.tokens > budget.tokens;
-  if (!overTurns && !overTokens) {
-    const warning = budgetWarning(used, budget, tier);
-    return warning ? { exceeded: false, warning } : { exceeded: false };
-  }
-  const detail = overTurns ? `turnos ${usage.turns}/${budget.turns}` : `tokens ${used.tokens}/${budget.tokens}`;
-  return { exceeded: true, fix: [`.nano/policies/ceremony.yml budget: ${detail}; humano decide subir a faixa ou encerrar.`] };
-}
-
 // RF-A6-2: above warn_pct, a human step comes first, with the numbers.
 function progressStep(warning) {
   const tier = warning.tier ? ` ${warning.tier}` : '';
-  return human(`${warning.pct}% do orçamento da faixa${tier} (${warning.detail}); reporte progresso e decida continuar`, ['.nano/policies/ceremony.yml budget.warn_pct ajusta o limiar.']);
+  return tag(human(`${warning.pct}% do orçamento da faixa${tier} (${warning.detail}); reporte progresso e decida continuar`, ['.nano/policies/ceremony.yml budget.warn_pct ajusta o limiar.']), 'board');
 }
 
 function withGuard(ctx, build) {
@@ -110,10 +114,10 @@ export function nextForStart(report, ctx = {}) {
       const blocker = (report.gaps ?? []).find((gap) => gap.severity === 'blocker');
       return [human(`issue não pronta: ${blocker?.message ?? 'resolva os bloqueios do DoR'}`)];
     }
-    const check = call('nano_run_check', { issue }, 'issue pronta; validar antes de aceitar');
+    const check = tag(call('nano_run_check', { issue }, 'issue pronta; validar antes de aceitar'), ctx.tier === 'complex' ? 'plan' : 'implement', 'patch_code');
     const n = ctx.bestOfN ?? 1;
     if (n <= 1) return [check];
-    const rank = { ...call('nano_rank_candidates', { candidates: [] }, `gere ${n} candidatos em worktrees e filtre pelo rank; adote o primeiro que passa`), n };
+    const rank = { ...tag(call('nano_rank_candidates', { candidates: [] }, `gere ${n} candidatos em worktrees e filtre pelo rank; adote o primeiro que passa`), ctx.tier === 'complex' ? 'plan' : 'implement'), n };
     return [rank, check];
   });
 }
@@ -123,6 +127,9 @@ function escalation(ctx) {
   if (!failures?.gate || failures.count < (failures.escalateAfter ?? 3)) return null;
   return `${failures.gate} falhou ${failures.count}x seguidas: escalar para modelo de nível superior ou pedir plano curto a um modelo conselheiro`;
 }
+
+// Step descriptor of next-failure.js → step (null stays null).
+const built = (desc) => desc && tag(desc.tool ? call(desc.tool, desc.args, desc.why, desc.fix) : human(desc.why, desc.fix), desc.phase, desc.action);
 
 function onlyProofMissing(failed, result) {
   return !result.projectCommandsRun && failed.length === 1 && failed[0].name === 'verification:proof';
@@ -136,12 +143,15 @@ function failedCheckNext(result, ctx) {
   }
   const first = failed[0] ?? { name: 'check' };
   // Infra only (RF-A7-1): repeat the check; no escalation hint.
+  // In a CI round, infra is not the agent's to repair (RF-B7-8): abstain.
   if (failed.length && failed.every((item) => item.failureClass === 'infra')) {
-    return [call('nano_run_check', { issue }, `${first.message ?? `[infra] ${first.name}`}; repita o check`, first.fix)];
+    if (ctx.ciRound && ctx.repair) return [built(repairStep(ctx, first))];
+    return [tag(call('nano_run_check', { issue }, `${first.message ?? `[infra] ${first.name}`}; repita o check`, first.fix), 'rerun')];
   }
   const hint = escalation(ctx);
-  if (hint) return [human(hint, first.fix)];
-  return [call('nano_run_check', { issue }, `corrija ${first.name} e repita o check`, first.fix)];
+  const decided = built(earlyStop(ctx, first)) ?? (hint ? tag(human(hint, first.fix), 'repeated_failure') : null) ?? built(repairStep(ctx, first));
+  if (decided) return [decided];
+  return [tag(call('nano_run_check', { issue }, `corrija ${first.name} e repita o check`, first.fix), failurePhase(ctx, first), 'patch_code')];
 }
 
 function exitStep(ctx, why) {
@@ -168,7 +178,7 @@ export function nextForAccept(report, ctx = {}) {
     const gaps = report.gaps ?? [];
     const issue = ctx.issue;
     const tier = gaps.find((gap) => gap.kind === 'tier-underdeclared');
-    if (tier) return [call('nano_start', { issue, tier: tier.evidence?.minimum }, `diff excede a faixa ${tier.evidence?.declared}; reentre na faixa mínima`, gapFix(tier))];
+    if (tier) return [tag(call('nano_start', { issue, tier: tier.evidence?.minimum }, `diff excede a faixa ${tier.evidence?.declared}; reentre na faixa mínima`, gapFix(tier)), 'plan')];
     const tamper = gaps.find((gap) => gap.kind === 'oracle:tamper');
     if (tamper) return [human('oracle:tamper: reverta o afrouxamento do oráculo ou peça override humano', gapFix(tamper))];
     const snapshot = gaps.find((gap) => gap.kind === 'oracle:snapshot');
@@ -185,6 +195,6 @@ export function nextForReceipt(summary, ctx = {}) {
   return withGuard(ctx, () => {
     if (summary.status === 'passed') return [];
     const failed = (summary.checks ?? []).find((item) => item.status === 'failed');
-    return [call('nano_run_check', { issue: ctx.issue }, `receipt vermelho em ${failed?.name ?? 'check'}; corrija e repita o check`, failed?.fix)];
+    return [tag(call('nano_run_check', { issue: ctx.issue }, `receipt vermelho em ${failed?.name ?? 'check'}; corrija e repita o check`, failed?.fix), 'diagnosis', 'patch_code')];
   });
 }
