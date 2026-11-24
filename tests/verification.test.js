@@ -9,7 +9,12 @@ import path from 'node:path';
 import { runGates } from '../src/core/gates.js';
 import { generateReceipt } from '../src/core/receipt.js';
 import { latestReceipt } from '../src/core/receipt-store.js';
+import { treeState } from '../src/core/tree-state.js';
 import { readFile } from 'node:fs/promises';
+
+// Spec 007 (RF-A4-2): a proof names the tree state its check saw. Receipts
+// written by hand here carry the stateId a real check of this tree records.
+const currentStateId = async (root) => (await treeState(root)).stateId;
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-verify-'));
 
@@ -59,7 +64,7 @@ test('policy ligada com receipt completo verde do HEAD atual: gate passa', async
   const root = await dir();
   await writeValidProject(root, { requireProof: true });
   const head = initGit(root);
-  await writeReceipt(root, '2026-01-01T00-00-00-000Z', { status: 'passed', projectCommandsRun: true, headSha: head });
+  await writeReceipt(root, '2026-01-01T00-00-00-000Z', { status: 'passed', projectCommandsRun: true, headSha: head, stateId: await currentStateId(root) });
   const result = await runGates(root, { skipProjectCommands: true });
   const gate = result.checks.find((c) => c.name === 'verification:proof');
   assert.equal(gate.status, 'passed');
@@ -118,7 +123,7 @@ test('CA-17: runGates com require_verification_proof reprova receipt só de afet
   await writeValidProject(root, { requireProof: true });
   initGit(root);
   const usageInfo = { usage: null, usageReason: 'sem adapter', usageWarnings: [] };
-  const green = { status: 'passed', projectCommandsRun: true, checks: [], capabilities: {} };
+  const green = { status: 'passed', projectCommandsRun: true, checks: [], capabilities: {}, stateId: await currentStateId(root) };
   await generateReceipt(root, { check: { ...green, affected: { mode: 'affected', tests: ['tests/a.test.js'], fallbackReason: null } }, usageInfo });
   const refused = (await runGates(root, { skipProjectCommands: true })).checks.find((c) => c.name === 'verification:proof');
   assert.equal(refused.status, 'failed');

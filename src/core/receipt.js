@@ -8,7 +8,9 @@ import { collectUsage, consumeUsageFile } from './usage.js';
 // Receipt 1.1 (spec 005, RF-07..RF-12): additive over 1.0 — `issue`, `tier`,
 // `usage`, `usageReason`, `usageWarnings`. `projectCommandsRun` and `headSha`
 // stay: the verification gate reads them.
-export const RECEIPT_SCHEMA_VERSION = '1.1';
+// Receipt 1.2 (spec 007, RNF-05): additive over 1.1 — `stateId`, the tree
+// state the recorded check verified (RF-A4-1); null when the check gave none.
+export const RECEIPT_SCHEMA_VERSION = '1.2';
 
 let lastStamp = '';
 let sameStamp = 0;
@@ -61,7 +63,7 @@ function buildSummary(root, check, options, receiptId, head, usageInfo, layout) 
     schemaVersion: RECEIPT_SCHEMA_VERSION, receiptId,
     ...(options.issue ? { issue: String(options.issue) } : {}), ...(options.tier ? { tier: options.tier } : {}), project: { name: path.basename(path.resolve(root)) },
     status: check.status, exitCode: check.status === 'passed' ? 0 : 1, createdAt: new Date().toISOString(),
-    projectCommandsRun: check.projectCommandsRun === true, headSha: head,
+    projectCommandsRun: check.projectCommandsRun === true, headSha: head, stateId: check.stateId ?? null,
     ...(check.affected ? { affected: check.affected } : {}),
     ...(options.role ? { role: options.role } : {}),
     capabilities: capabilitySummary(check.capabilities),

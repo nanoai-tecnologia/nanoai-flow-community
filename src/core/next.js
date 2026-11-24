@@ -141,6 +141,10 @@ export function nextForAccept(report, ctx = {}) {
     if (tier) return [call('nano_start', { issue, tier: tier.evidence?.minimum }, `diff excede a faixa ${tier.evidence?.declared}; reentre na faixa mínima`, gapFix(tier))];
     const tamper = gaps.find((gap) => gap.kind === 'oracle:tamper');
     if (tamper) return [human('oracle:tamper: reverta o afrouxamento do oráculo ou peça override humano', gapFix(tamper))];
+    const snapshot = gaps.find((gap) => gap.kind === 'oracle:snapshot');
+    if (snapshot) return [human('oracle:snapshot: oráculo mudou depois do start; reverta ou peça override humano', gapFix(snapshot))];
+    const stale = gaps.find((gap) => gap.kind === 'verification:state');
+    if (stale) return [call('nano_run_check', { issue }, 'a árvore mudou depois do último check; rode o check e repita o aceite', gapFix(stale))];
     if (report.status === 'passed' || report.status === 'skipped') return [call('nano_generate_receipt', { issue }, 'aceite aprovado; gerar o receipt')];
     const blocker = gaps.find((gap) => ['blocker', 'high'].includes(gap.severity)) ?? gaps[0];
     return [call('nano_accept', { issue }, `corrija ${blocker?.kind ?? 'o aceite'} e repita o aceite`, gapFix(blocker))];

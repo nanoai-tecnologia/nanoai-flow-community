@@ -32,6 +32,9 @@ const WORKTREE_ISOLATION = Object.freeze({
   external: 'not-isolated'
 });
 
+// Streams decode as UTF-8 text: a multi-byte character split across two
+// chunks stays intact instead of turning into replacement characters, so a
+// path or diff reads the same on every run (the tree state hashes it).
 function gitAttempt(root, args) {
   return new Promise((resolve) => {
     let child;
@@ -42,8 +45,8 @@ function gitAttempt(root, args) {
     let stdout = '';
     let stderr = '';
     let settled = false;
-    child.stdout.on('data', (chunk) => { stdout += chunk; });
-    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
+    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
     child.on('error', (error) => {
       settled = true;
       resolve({ code: -1, stdout, stderr: `${stderr}git não disponível: ${error.message}`, errorCode: error.code, ok: false });

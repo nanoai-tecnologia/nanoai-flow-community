@@ -107,7 +107,7 @@ test('CA-07: adapter file → usage do receipt igual ao .nano/usage.json normali
   await put(root, '.nano/usage.json', JSON.stringify(USAGE));
   const { result } = await receiptSummary(root);
   const usage = result.summary.usage;
-  assert.equal(result.summary.schemaVersion, '1.1');
+  assert.equal(result.summary.schemaVersion, '1.2'); // receipt 1.2 (spec 007) is additive over 1.1
   assert.deepEqual({ models: usage.models, turns: usage.turns, toolCalls: usage.toolCalls, tokens: usage.tokens }, USAGE);
   assert.equal(usage.source, 'file');
   assert.equal(result.summary.issue, 'ISSUE-1');
