@@ -2,15 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir, mkdir, writeFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { tail, truncateOutputs, renderDecisions } from '../src/core/receipt-format.js';
+import { tail, truncateOutputs, renderDecisions, receiptLine } from '../src/core/receipt-format.js';
 import { generateReceipt } from '../src/core/receipt.js';
+import { treeState } from '../src/core/tree-state.js';
 
 // generateReceipt records the check it is handed, so these tests hand it one:
 // running the real check would tie the receipt format to every gate.
 const GREEN = { status: 'passed', projectCommandsRun: false, capabilities: {}, checks: [] };
-import { migrateReceipts, readReceipts, latestReceipt } from '../src/core/receipt-store.js';
+import { migrateReceipts, readReceipts, latestReceipt, appendReceiptLine } from '../src/core/receipt-store.js';
 import { verificationProof } from '../src/core/verification.js';
-import { flowProject, put } from './flow-fixture.js';
+import { flowProject, put, commitAll } from './flow-fixture.js';
 
 const many = (n) => Array.from({ length: n }, (_, i) => `linha ${i + 1}`).join('\n');
 const check = (stdout) => ({ status: 'failed', projectCommandsRun: true, capabilities: {}, checks: [{ name: 'commands:check', status: 'failed', message: 'falharam: test', result: { ok: false, stdout, stderr: 'erro' } }] });
@@ -117,9 +118,18 @@ test('CA-24: receipt migrate é idempotente e não apaga pastas', async () => {
 
 test('RF-29a: prova de verificação não some nem aparece ao trocar o layout', async () => {
   const root = await flowProject();
-  await generateReceipt(root, { check: { status: 'passed', projectCommandsRun: true, capabilities: {}, checks: [] } });
+  // Spec 007 (RF-A4-1): a real check records the tree state it saw.
+  const green = async () => ({ status: 'passed', projectCommandsRun: true, capabilities: {}, checks: [], stateId: (await treeState(root)).stateId });
+  await generateReceipt(root, { check: await green() });
   assert.equal((await verificationProof(root)).proven, true);
+  // Spec 007 (RF-A4-2): switching the layout edits a tracked file, so it is a
+  // new tree. It is committed and its green check lands in receipts.jsonl, as
+  // an engine still on the jsonl default wrote it, before reading with `dir`.
   await put(root, '.nano/project.yml', 'name: x\nreceipts:\n  layout: dir\n');
+  const head = commitAll(root, 'layout dir');
+  const previous = await latestReceipt(root);
+  await appendReceiptLine(root, receiptLine({ ...previous, receiptId: `${previous.receiptId}-b`, headSha: head, stateId: (await green()).stateId }));
+  await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal((await verificationProof(root)).proven, true, 'jsonl continua sendo lido com layout dir');
   await generateReceipt(root, { check: { status: 'failed', projectCommandsRun: true, capabilities: {}, checks: [] } });
   assert.equal((await latestReceipt(root)).status, 'failed');

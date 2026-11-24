@@ -13,7 +13,8 @@ import { loadTraceInput } from './trace-input.js';
 import { readCeremony, tierPolicy } from './ceremony.js';
 import { declaredTier, validTier, effectiveTier } from './tier.js';
 import { releasedFindings } from './tamper.js';
-import { issueState, recordCheck, updateIssueState } from './flow-state.js';
+import { issueState, recordCheck, recordCheckState, updateIssueState } from './flow-state.js';
+import { recordSnapshot } from './integrity.js';
 import { withFixes, fixFor } from './fixes.js';
 import { nextForStart, nextForCheck, nextForAccept, nextForReceipt, budgetState } from './next.js';
 import { nextForDoctor } from './next-doctor.js';
@@ -106,8 +107,10 @@ export async function startFlow(root, args = {}) {
   const issue = issueOf(args);
   const chosen = await startTier(root, args, issue);
   const report = await start(root, { issueId: issue, inputPath: args.inputPath, write: args.write !== false, tier: chosen.tier });
+  // Spec 007 RF-A5-1: oracles are fingerprinted once the issue is ready, whatever `write` says.
+  const integrity = report.ready ? await recordSnapshot(root, report.issue.id) : undefined;
   const next = nextForStart(report, await flowContext(root, issue, { inputPath: args.inputPath }));
-  const body = { ...report, tier: chosen.tier, ...(chosen.refused ? { tierRefused: chosen.refused } : {}) };
+  const body = { ...report, tier: chosen.tier, ...(chosen.refused ? { tierRefused: chosen.refused } : {}), ...(integrity ? { integrity } : {}) };
   return detail === 'full' ? { ...body, next } : { ...conciseStart(body), next };
 }
 
@@ -128,6 +131,7 @@ export async function receiptFlow(root, args = {}) {
   const usageInfo = await usageForFlow(root, args, { issue, tier, state });
   const receiptArgs = { ...args, issue, tier, tiers: tiersFor(issue, tier), usageInfo };
   const check = args.check ?? await receiptCheck(root, receiptArgs);
+  await recordCheckState(root, issue, check);
   const { check: stored, ...result } = await generateReceipt(root, { ...receiptArgs, check });
   const checks = (result.summary.checks ?? []).map((check) => (check.status === 'failed' ? { ...check, fix: fixFor(check) } : check));
   const ctx = await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath });

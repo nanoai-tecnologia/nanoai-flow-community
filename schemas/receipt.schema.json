@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:nano-flow:schema:receipt:1.1",
+  "$id": "urn:nano-flow:schema:receipt:1.2",
   "title": "Nano Flow Portable Receipt",
   "type": "object",
   "required": ["schemaVersion", "receiptId", "project", "status", "exitCode", "createdAt", "checks", "capabilities", "evidence"],
@@ -17,6 +17,11 @@
     "evidence": { "type": "array", "items": { "type": "string" } },
     "projectCommandsRun": { "type": "boolean" },
     "headSha": { "type": ["string", "null"] },
+    "stateId": {
+      "description": "Spec 007 (receipt 1.2): sha256 of HEAD plus every local change to a non-ignored file, as seen by the recorded check. The verification proof only holds while the current tree has the same stateId.",
+      "type": ["string", "null"],
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
     "issue": { "type": "string" },
     "tier": { "enum": ["trivial", "standard", "complex"] },
     "usage": {

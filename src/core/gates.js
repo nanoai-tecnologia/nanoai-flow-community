@@ -13,6 +13,8 @@ import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
 import { verificationProof } from './verification.js';
 import { tamperGate } from './tamper.js';
+import { snapshotChecks } from './integrity.js';
+import { treeState } from './tree-state.js';
 
 // The gates of `check` (static, policy, governance, execution), without the
 // capability reports (doctor, trace, accept, oracle) and the --affected
@@ -126,7 +128,7 @@ async function verificationProofGate(root, quality, checks, options = {}) {
     checks.push({ name: 'verification:proof', status: 'passed', message: 'prova gerada nesta execução (comandos do projeto)' });
     return;
   }
-  const proof = await verificationProof(root);
+  const proof = await verificationProof(root, { state: options.treeState });
   checks.push({ name: 'verification:proof', status: proof.proven ? 'passed' : 'failed', message: proof.proven ? undefined : proof.reason });
 }
 
@@ -164,6 +166,7 @@ async function appendExecutionGates(root, quality, options, checks) {
   await scopeGate(root, options, checks);
   await verificationProofGate(root, quality, checks, options);
   checks.push(await tamperGate(root, { issue: options.issue, base: options.base, memo: options.memo }));
+  checks.push(...await snapshotChecks(root, options.issue));
   if (!options.skipProjectCommands && projectReady) await runProjectCommand(root, options, checks);
   await coverageGate(root, quality, options, checks);
   await catalogGate(root, options, 'audit', 'security:dependencies', checks);
@@ -200,10 +203,11 @@ export async function runGates(root, options = {}, capabilities = NO_CAPABILITIE
   const quality = await readQuality(root);
   const security = await readSecurity(root);
   const architecture = await readArchitecture(root);
-  const run = 'memo' in options ? options : { ...options, memo: ruleEnabled(quality, 'reuse_check_results', true) ? new Map() : undefined };
+  const base = 'memo' in options ? options : { ...options, memo: ruleEnabled(quality, 'reuse_check_results', true) ? new Map() : undefined };
+  const run = { ...base, treeState: base.treeState ?? treeState(root) };
   const checks = await initialChecks(root, quality, security, architecture, capabilities);
   await appendExecutionGates(root, quality, run, checks);
-  return checkResult(capabilities, checks, options);
+  return { ...checkResult(capabilities, checks, options), stateId: (await run.treeState).stateId };
 }
 
 // Accepts today's static/policy violations. Capability reports are left out on
