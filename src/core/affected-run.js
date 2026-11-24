@@ -50,13 +50,13 @@ export async function prepareAffected(root, run, quality) {
   let plan = await affectedPlan(root, { base: run.base, fullOn: rule.full_on, ignore: rule.ignore });
   const test = (await listCommands(root)).test;
   if (plan.mode === 'affected' && typeof test?.affected_command !== 'string') plan = { mode: 'full', tests: [], fallbackReason: 'catálogo sem affected_command no comando test' };
-  progress(plan.mode === 'affected' ? `modo: afetados (${plan.tests.length} de ${plan.totalTests} testes)` : `modo: completo (motivo: ${plan.fallbackReason})`);
+  progress(plan.mode === 'affected' ? `modo: afetados (${plan.tests.length} de ${plan.totalTests} testes${plan.symbol ? `; ${plan.symbol.narrowed.length} arquivo(s) por símbolo` : ''})` : `modo: completo (motivo: ${plan.fallbackReason})`);
   if (plan.mode === 'affected') {
     run.memo ??= new Map();
     const pending = subsetRun(root, test, plan, run.memo);
     for (const name of ['test', 'coverage']) run.memo.set(name, pending);
   }
-  return { mode: plan.mode, tests: plan.tests, fallbackReason: plan.fallbackReason ?? null };
+  return { mode: plan.mode, tests: plan.tests, fallbackReason: plan.fallbackReason ?? null, ...(plan.symbol ? { symbol: plan.symbol } : {}) };
 }
 
 /**

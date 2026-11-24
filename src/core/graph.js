@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { listFiles, readText } from './fs.js';
 import { extractImports, extractExports, supportsImports } from './analyzers/imports.js';
+import { extractSymbols } from './analyzers/symbols.js';
 
 // Import graph (spec 006 front 3), persisted in `.nano/cache/graph.json`
 // (outside git). Incremental: a node whose size and mtime did not change is
@@ -11,6 +12,10 @@ import { extractImports, extractExports, supportsImports } from './analyzers/imp
 // a new file can turn a dangling import into an edge.
 
 const VERSION = 1;
+// Spec 007 C4: nodes also carry `sym` (symbols, named imports, references).
+// The format stays additive (`version` 1); a graph written before C4 has no
+// `symbols` mark and is read again in full once.
+const SYMBOLS = 1;
 export const graphFile = (root) => path.join(root, '.nano', 'cache', 'graph.json');
 const posix = (value) => value.split(path.sep).join('/');
 const JS_EXTENSIONS = ['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx'];
@@ -23,7 +28,7 @@ export function isTestFile(rel) {
 async function readGraph(root) {
   try {
     const parsed = JSON.parse(await readText(graphFile(root)));
-    return parsed?.version === VERSION && parsed.nodes && typeof parsed.nodes === 'object' ? parsed : null;
+    return parsed?.version === VERSION && parsed.symbols === SYMBOLS && parsed.nodes && typeof parsed.nodes === 'object' ? parsed : null;
   } catch {
     return null;
   }
@@ -33,7 +38,9 @@ async function parseNode(root, rel, stat, previous) {
   const text = await readText(path.join(root, rel));
   const hash = createHash('sha1').update(text).digest('hex');
   if (previous?.hash === hash) return { ...previous, size: stat.size, mtimeMs: stat.mtimeMs };
-  return { hash, size: stat.size, mtimeMs: stat.mtimeMs, imports: extractImports(rel, text), exports: extractExports(rel, text) };
+  const node = { hash, size: stat.size, mtimeMs: stat.mtimeMs, imports: extractImports(rel, text), exports: extractExports(rel, text) };
+  const sym = extractSymbols(rel, text);
+  return sym ? { ...node, sym } : node;
 }
 
 async function refreshNodes(root, previous) {
@@ -116,13 +123,20 @@ function resolveSpec(rel, spec, context) {
   return relativeCandidates(path.posix.dirname(rel), spec);
 }
 
-function resolveEdges(nodes, module) {
+/** `(rel, spec) => files` over the known nodes: the resolver behind every edge. */
+export function specResolver(nodes, module = null) {
   const names = Object.keys(nodes);
   const known = new Set(names);
   const context = { names, module, index: suffixIndex(names) };
+  return (rel, spec) => resolveSpec(rel, spec, context).filter((name) => known.has(name)).slice(0, spec.startsWith('go:') ? undefined : 1);
+}
+
+function resolveEdges(nodes, module) {
+  const names = Object.keys(nodes);
+  const resolve = specResolver(nodes, module);
   const deps = {};
   for (const rel of names) {
-    const targets = nodes[rel].imports.flatMap((spec) => resolveSpec(rel, spec, context).filter((name) => known.has(name)).slice(0, spec.startsWith('go:') ? undefined : 1));
+    const targets = nodes[rel].imports.flatMap((spec) => resolve(rel, spec));
     deps[rel] = [...new Set(targets)].filter((name) => name !== rel).sort();
   }
   const dependents = Object.fromEntries(names.map((rel) => [rel, []]));
@@ -137,7 +151,7 @@ export async function loadGraph(root) {
   const changed = reread > 0 || !previous || Object.keys(previous.nodes).length !== Object.keys(nodes).length;
   if (changed) {
     await fs.mkdir(path.dirname(graphFile(root)), { recursive: true }).catch(() => {});
-    await fs.writeFile(graphFile(root), JSON.stringify({ version: VERSION, nodes })).catch(() => {});
+    await fs.writeFile(graphFile(root), JSON.stringify({ version: VERSION, symbols: SYMBOLS, nodes })).catch(() => {});
   }
   return { nodes, reread, ...resolveEdges(nodes, await goModule(root)) };
 }
