@@ -6,6 +6,8 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-11-24
+
 ### Added
 - **Spec 007 A1 — regras que o agente segue.** Regra nova em `rules.md`: código e testes existentes prevalecem sobre instrução desatualizada; divergiu, siga o código e reporte. Gate `context:conditional-rules` (aviso) aponta regra emitida cuja ação depende de condição escrita ("se", "quando", "caso", "if", "when") sem forma prescritiva; allowlist em `quality.yml` (`context_budget.conditional_allow`). `context:fresh` reprova comando citado nas regras que não está no catálogo.
 - **Spec 007 A3 — prefixo estável da superfície MCP.** Gate `context:mcp-budget` reprova `tools/list` acima de `context_budget.mcp_bytes` (padrão 8.540 bytes). Descrições das tools no formato propósito + quando usar: `tools/list` cai de 8.620 para 8.454 bytes e é byte-idêntico entre chamadas, processos e edições. Respostas das tools serializam chaves em ordem estável, com `at`, `ms`, `durationMs`, `queuedMs` e `timeoutExtendedS` no fim.
