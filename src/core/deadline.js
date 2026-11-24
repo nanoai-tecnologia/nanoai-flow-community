@@ -1,40 +1,43 @@
 import os from 'node:os';
-import { busyBetween } from './cpu-reading.js';
 import { reserveFor } from './capacity-formula.js';
 import { resolveSlotsDir, slotStatus } from './slots.js';
 
 // Load-aware command deadline. A fixed `timeout_seconds` fails a healthy suite
 // when the machine is saturated by other sessions: the same run that takes
 // 5 min alone takes 20 min next to four other suites. The deadline therefore
-// stretches — only while the machine is loaded, and never past a hard cap.
+// stretches — only for load that comes from OUTSIDE the command, and never
+// past a hard cap.
 //
 // When the deadline is reached the window that just ended is judged:
-// - CPU busy ≥ `timeout_busy_pct` (default 85) over the whole window, or
-// - free memory below the reserve (the machine is paging), or
-// - another heavy command holding a slot of the cross-session semaphore.
-// Any of them → one more window (25% of the base timeout). None → the command
-// times out as before. A hung command does not load the machine, so it still
-// dies at the base timeout; a slow one on a busy machine gets up to
-// `timeout_stretch_max` × the base (default 3; 1 turns stretching off).
+// - another session's heavy command holds a slot of the semaphore, or
+// - free memory was below the reserve when the command started AND still is
+//   (pressure the command did not cause: its own use cannot lower the reading
+//   taken before it ran).
+// Either → one more window (25% of the base timeout). Neither → the command
+// times out as before, so a hung command still dies at the base timeout.
+// CPU is NOT a signal: the command's own load saturates it (a suite running
+// one process per core), and telling own from outside CPU would mean a
+// per-window WMI/ps snapshot that still misses short-lived children.
+// Cap: `timeout_stretch_max` × the base (default 3; 1 turns stretching off).
 
 const MB = 1024 * 1024;
-export const STRETCH_DEFAULTS = { stretchMax: 3, busyPct: 85, windowFraction: 0.25 };
+export const STRETCH_DEFAULTS = { stretchMax: 3, windowFraction: 0.25 };
 
 const positive = (value, fallback) => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback);
 
 export function stretchPolicy(config = {}) {
-  return {
-    stretchMax: Math.max(1, positive(config.timeout_stretch_max, STRETCH_DEFAULTS.stretchMax)),
-    busyPct: Math.min(100, positive(config.timeout_busy_pct, STRETCH_DEFAULTS.busyPct))
-  };
+  return { stretchMax: Math.max(1, positive(config.timeout_stretch_max, STRETCH_DEFAULTS.stretchMax)) };
 }
 
-/** Pure: why the window counts as loaded (empty list → not loaded). */
-export function loadReasons(sample, policy) {
+const below = (value, limit) => typeof value === 'number' && typeof limit === 'number' && value < limit;
+
+/** Pure: why the window counts as loaded from outside (empty list → it does not). */
+export function loadReasons(sample) {
   const reasons = [];
-  if (typeof sample.busyPct === 'number' && sample.busyPct >= policy.busyPct) reasons.push(`CPU ${sample.busyPct}%`);
-  if (typeof sample.freeMb === 'number' && typeof sample.reserveMb === 'number' && sample.freeMb < sample.reserveMb) reasons.push(`memória livre ${sample.freeMb} MB < reserva ${sample.reserveMb} MB`);
   if (sample.othersHeavy > 0) reasons.push(`${sample.othersHeavy} comando(s) pesado(s) de outras sessões`);
+  if (below(sample.freeAtStartMb, sample.reserveMb) && below(sample.freeMb, sample.reserveMb)) {
+    reasons.push(`memória livre ${sample.freeMb} MB < reserva ${sample.reserveMb} MB desde o início`);
+  }
   return reasons;
 }
 
@@ -61,27 +64,20 @@ export function planDeadline(baseSeconds, policy) {
   };
 }
 
-function cpuTotals(read = os.cpus) {
-  return read().reduce((acc, cpu) => ({
-    idle: acc.idle + cpu.times.idle,
-    total: acc.total + Object.values(cpu.times).reduce((sum, value) => sum + value, 0)
-  }), { idle: 0, total: 0 });
-}
+const freeMb = () => Math.round(os.freemem() / MB);
 
 /**
- * Live probe of the machine for one window. `ownSlots` are the slot ids of this
- * run and of its ancestors, so they never count as "another heavy command".
+ * Live probe of the machine for one window, created right before the command
+ * runs (that is the "start" reading). `ownSlots` are the slot ids of this run
+ * and of its ancestors, so they never count as another session's command.
  * Every reading degrades to "unknown" instead of failing.
  */
 export function machineProbe(config = {}, ownSlots = []) {
-  let previous = cpuTotals();
+  const freeAtStartMb = freeMb();
+  const reserveMb = reserveFor(Math.round(os.totalmem() / MB));
   return async () => {
-    const current = cpuTotals();
-    const busyPct = busyBetween(previous, current);
-    previous = current;
-    const totalMb = Math.round(os.totalmem() / MB);
     const slots = await slotStatus(resolveSlotsDir(config.slots_dir), ownSlots).catch(() => ({ busy: 0 }));
-    return { busyPct, freeMb: Math.round(os.freemem() / MB), reserveMb: reserveFor(totalMb), othersHeavy: slots.busy };
+    return { freeAtStartMb, freeMb: freeMb(), reserveMb, othersHeavy: slots.busy };
   };
 }
 
@@ -94,7 +90,7 @@ export function loadAwareDeadline(baseSeconds, config = {}, probe = machineProbe
     async next(elapsedMs) {
       if (policy.stretchMax <= 1) return 0;
       const sample = await probe().catch(() => ({}));
-      return plan.extend(elapsedMs, loadReasons(sample, policy));
+      return plan.extend(elapsedMs, loadReasons(sample));
     }
   };
 }
