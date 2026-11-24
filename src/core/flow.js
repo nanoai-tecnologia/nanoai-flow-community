@@ -159,17 +159,23 @@ export async function acceptFlow(root, args = {}) {
   return { ...report, ...(await planned(root, issue, ctx, nextForAccept(report, ctx))) };
 }
 
-export async function receiptFlow(root, args = {}) {
+// Read-only receipt verbs (stats, migrate, verify); null for a receipt write.
+// Spec 007 C3 (RF-C3-8): under require_signature the receipt's check runs without the cache.
+function receiptQuery(root, args) {
   if (args.stats) return receiptStats(root, args);
   if (args.migrate) return migrateReceipts(root);
-  if (args.verify) return verifyReceipts(root);
+  return args.verify ? verifyReceipts(root) : null;
+}
+const freshCacheFor = async (root) => (await signingConfig(root)).requireSignature || undefined;
+
+export async function receiptFlow(root, args = {}) {
+  const query = receiptQuery(root, args);
+  if (query) return query;
   const issue = issueOf(args);
   const state = await issueState(root, issue);
   const tier = issue ? await issueTier(root, issue, { state, inputPath: args.inputPath }) : undefined;
   const usageInfo = await usageForFlow(root, args, { issue, tier, state });
-  // Spec 007 C3 (RF-C3-8): under require_signature the receipt's check runs without the cache.
-  const freshCache = (await signingConfig(root)).requireSignature || undefined;
-  const receiptArgs = { ...args, issue, tier, tiers: tiersFor(issue, tier), usageInfo, freshCache };
+  const receiptArgs = { ...args, issue, tier, tiers: tiersFor(issue, tier), usageInfo, freshCache: await freshCacheFor(root) };
   const check = args.check ?? await receiptCheck(root, receiptArgs);
   await recordCheckState(root, issue, check);
   await recordCheckpoint(root, issue, check);

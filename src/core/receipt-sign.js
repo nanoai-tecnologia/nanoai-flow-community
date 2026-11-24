@@ -56,7 +56,8 @@ export function sshKeygen(args, input = '') {
   });
 }
 
-const sigFile = (root, receiptId) => path.join(root, SIG_DIR, `${receiptId}.sig`);
+// A receiptId read from a receipt line names a file only inside SIG_DIR.
+const sigFile = (root, receiptId) => path.join(root, SIG_DIR, `${path.basename(String(receiptId))}.sig`);
 const relSig = (receiptId) => `${SIG_DIR.split(path.sep).join('/')}/${receiptId}.sig`;
 
 /** Signer for the receipt writes, or null when `receipt.sign` is off. */
