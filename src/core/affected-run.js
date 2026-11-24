@@ -1,8 +1,15 @@
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { promises as fs } from 'node:fs';
 import { listCommands } from './commands.js';
 import { runCommandSpec, runCommand } from './runner.js';
 import { readQuality } from './policy.js';
 import { affectedPlan } from './affected.js';
 import { progress } from './progress.js';
+import { withResultCache, flushResultCache, primeCacheMemo } from './check-cache.js';
+import { treeState } from './tree-state.js';
+import { walk } from './graph.js';
+import { gitRun } from './git.js';
 
 // Wires `check --affected` into the check without a second code path: the
 // affected run is stored in the per-invocation memo (spec 004) under `test`
@@ -11,10 +18,30 @@ import { progress } from './progress.js';
 // `test` command declares `affected_command` with a `{tests}` placeholder.
 
 const quote = (file) => (/\s/.test(file) ? `"${file}"` : file);
+const sha = (value) => createHash('sha256').update(value).digest('hex');
 
-function subsetRun(root, test, tests) {
-  if (!tests.length) return Promise.resolve({ command: test.affected_command, ok: true, code: 0, stdout: 'nenhum teste alcança o diff', stderr: '' });
-  return runCommandSpec(root, 'test', { ...test, command: test.affected_command.replace('{tests}', tests.map(quote).join(' ')) });
+async function fileHash(root, rel) {
+  try { return sha(await fs.readFile(path.join(root, rel))); } catch { return 'missing'; }
+}
+
+// Spec 007, RF-B1-2: what the selected tests can reach. A file unchanged
+// against the base is named by the base commit; of the changed ones, a graph
+// file outside the tests' import closure cannot change their outcome, so only
+// the closure and the files the graph does not know (documents, data) count.
+export async function graphContent(root, plan) {
+  const base = await gitRun(root, ['rev-parse', '--verify', `${plan.base}^{commit}`]);
+  const closure = walk(plan.tests, plan.graph.deps);
+  const files = plan.changedAll.filter((file) => closure.has(file) || !plan.graph.nodes[file]);
+  const hashes = await Promise.all(files.map((file) => fileHash(root, file)));
+  return sha(JSON.stringify([base.ok ? base.stdout.trim() : plan.base, plan.tests, files, hashes]));
+}
+
+async function subsetRun(root, test, plan, memo) {
+  const { tests } = plan;
+  if (!tests.length) return { command: test.affected_command, ok: true, code: 0, stdout: 'nenhum teste alcança o diff', stderr: '' };
+  const command = { ...test, command: test.affected_command.replace('{tests}', tests.map(quote).join(' ')) };
+  const ctx = { memo, scope: 'graph', content: await graphContent(root, plan) };
+  return withResultCache(root, 'test', command, ctx, () => runCommandSpec(root, 'test', command));
 }
 
 /** Plans the affected run and primes `run.memo`. Returns the receipt's `affected`. */
@@ -26,7 +53,7 @@ export async function prepareAffected(root, run, quality) {
   progress(plan.mode === 'affected' ? `modo: afetados (${plan.tests.length} de ${plan.totalTests} testes)` : `modo: completo (motivo: ${plan.fallbackReason})`);
   if (plan.mode === 'affected') {
     run.memo ??= new Map();
-    const pending = subsetRun(root, test, plan.tests);
+    const pending = subsetRun(root, test, plan, run.memo);
     for (const name of ['test', 'coverage']) run.memo.set(name, pending);
   }
   return { mode: plan.mode, tests: plan.tests, fallbackReason: plan.fallbackReason ?? null };
@@ -43,7 +70,9 @@ export async function prepareAffected(root, run, quality) {
 export async function runCatalogCommand(root, name, options = {}) {
   if (!options.affected) return runCommand(root, name);
   const run = { base: options.base, memo: new Map() };
+  primeCacheMemo(run.memo, treeState(root));
   const affected = await prepareAffected(root, run, await readQuality(root));
   const { reused, ...result } = await runCommand(root, name, { memo: run.memo });
+  await flushResultCache(root, run.memo);
   return { ...result, affected };
 }

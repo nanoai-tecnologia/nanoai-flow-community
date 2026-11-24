@@ -14,6 +14,9 @@ import { failedCommands } from './failure-class.js';
 // state the recorded check verified (RF-A4-1); null when the check gave none;
 // `harness` (RF-A2-2, always), `autonomy` (RF-A7-2, with an issue) and
 // `commands`, the failed commands with their `failureClass` (RF-A7-1).
+// Spec 007 wave B, still additive on 1.2: `cached`, the command results the
+// check reused from the result cache (RF-B1-4), and `checkpoint`, the last
+// verified checkpoint of the issue (RF-B5-3).
 export const RECEIPT_SCHEMA_VERSION = '1.2';
 
 let lastStamp = '';
@@ -58,10 +61,14 @@ function decisionFields(decisions) {
   return list.length ? { decisions: list } : {};
 }
 
-// Spec 007 fields of the summary: harness manifest, autonomy and failed commands.
+// Spec 007 fields of the summary: harness manifest, autonomy, failed commands,
+// cached results and the checkpoint.
 function measureFields(check, options) {
   const commands = failedCommands(check);
-  return { harness: options.harness, ...(options.autonomy ? { autonomy: options.autonomy } : {}), ...(commands.length ? { commands } : {}) };
+  return {
+    harness: options.harness, ...(options.autonomy ? { autonomy: options.autonomy } : {}), ...(commands.length ? { commands } : {}),
+    ...(check.cached?.length ? { cached: check.cached } : {}), ...(options.checkpoint ? { checkpoint: options.checkpoint } : {})
+  };
 }
 
 const checkEntry = (item) => ({ name: item.name, status: item.status, message: item.message, ...(item.failureClass ? { failureClass: item.failureClass } : {}) });

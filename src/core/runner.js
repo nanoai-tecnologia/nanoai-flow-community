@@ -6,6 +6,7 @@ import { runShell } from './shell.js';
 import { readProject } from './config.js';
 import { resourcesConfig } from './capacity.js';
 import { loadAwareDeadline, machineProbe, stretchPolicy } from './deadline.js';
+import { withResultCache } from './check-cache.js';
 
 export { sanitizedCommandEnvironment, runShell, killTree, descendantsOf } from './shell.js';
 
@@ -30,7 +31,8 @@ async function executeCommand(root, name, options) {
   if (!command) throw new Error(`Unknown command: ${name}`);
   if (command.composed_of) return runComposed(root, name, options);
   assertRunnable(command);
-  return runCatalogued(root, name, command);
+  // Spec 007, B1: a green result for the same content answers from the cache.
+  return withResultCache(root, name, command, { memo: options.memo }, () => runCatalogued(root, name, command));
 }
 
 // Every real execution lands in `.nano/cache/runs.jsonl` (duration, exit code,

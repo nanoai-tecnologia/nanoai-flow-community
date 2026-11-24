@@ -28,6 +28,10 @@ function levels(reached) {
   return byLevel.map((items) => items.sort());
 }
 
+// Tests shown by `impact`, alphabetical. When the list has to be cut, the ones
+// kept are the most specific to the targets (graph rank), not the first names
+// in the alphabet: a direct test of a hub file must not fall off the list just
+// because other tests were added before it in name order.
 async function impact(root, graph, request) {
   const depth = Number.isInteger(request.depth) && request.depth > 0 ? request.depth : 5;
   const targets = request.target === 'diff' ? (await changedFiles(root, request.base)) ?? [] : [normalizeTarget(root, request.target)];
