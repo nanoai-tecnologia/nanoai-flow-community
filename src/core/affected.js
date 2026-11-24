@@ -45,12 +45,15 @@ const nonDocument = (file) => !matchesAny(file, IGNORED) || file.startsWith('.na
 
 /**
  * Plan of an affected run. `{ mode: 'affected', tests, changed, totalTests }`
- * or `{ mode: 'full', fallbackReason }`.
+ * or `{ mode: 'full', fallbackReason }`. The affected plan also carries what
+ * the result cache keys on (spec 007, RF-B1-2): `base`, every changed file
+ * (`changedAll`, documents included) and the `graph`.
  */
 export async function affectedPlan(root, options = {}) {
   let graph;
   try { graph = await loadGraph(root); } catch (error) { return full(`grafo inválido: ${error.message}`); }
-  const changed = await changedFiles(root, options.base);
+  const base = options.base ?? await defaultBase(root);
+  const changed = await changedFiles(root, base);
   if (!changed) return full('sem git: não há diff para calcular os testes afetados');
   const forced = changed.filter((file) => matchesAny(file, [...CONFIG, ...(options.fullOn ?? [])]));
   if (forced.length) return full(`mudança em config/lockfile/catálogo/policy: ${forced.slice(0, 3).join(', ')}`);
@@ -58,5 +61,5 @@ export async function affectedPlan(root, options = {}) {
   const outside = relevant.filter((file) => !graph.nodes[file]);
   if (outside.length) return full(`arquivo fora do grafo: ${outside.slice(0, 3).join(', ')}`);
   const totalTests = Object.keys(graph.nodes).filter(isTestFile).length;
-  return { mode: 'affected', tests: testsReaching(graph, relevant), changed: relevant.length, totalTests };
+  return { mode: 'affected', tests: testsReaching(graph, relevant), changed: relevant.length, totalTests, base, changedAll: changed, graph };
 }
