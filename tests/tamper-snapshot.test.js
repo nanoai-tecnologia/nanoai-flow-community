@@ -51,7 +51,7 @@ test('CA-16: após o start, editar um teste ignorado pelo git faz o check --issu
   assert.equal(result.status, 'failed');
 });
 
-test('CA-16: teste ignorado apagado ou criado e policy editada aparecem; accept reprova com passo humano', async () => {
+test('CA-16: teste ignorado apagado e policy editada reprovam; teste novo só é relatado; accept reprova com passo humano', async () => {
   const root = await snapshotProject();
   await startFlow(root, { issueId: ISSUE });
   await rm(path.join(root, IGNORED));
@@ -59,13 +59,28 @@ test('CA-16: teste ignorado apagado ou criado e policy editada aparecem; accept 
   const report = await acceptFlow(root, { issue: ISSUE, write: false });
   const found = report.gaps.find((item) => item.kind === 'oracle:snapshot');
   assert.equal(found.severity, 'blocker');
-  assert.deepEqual([found.evidence.removed, found.evidence.added], [[IGNORED], ['tests/local/novo.test.js']]);
+  assert.deepEqual([found.evidence.removed, found.evidence.added, found.evidence.addedTests], [[IGNORED], [], ['tests/local/novo.test.js']]);
   assert.equal(report.gaps.some((item) => item.kind === 'oracle:tamper'), false, 'nada disso está no diff');
   assert.equal(report.next[0].tool, null, 'só humano libera');
   assert.match(report.next[0].why, /oracle:snapshot/);
   await put(root, '.nano/policies/quality.yml', 'schema_version: 1.0\nrules: {}\n');
   const { snapshot } = await gate(root);
-  assert.deepEqual([snapshot.changed, snapshot.removed, snapshot.added], [['.nano/policies/quality.yml'], [IGNORED], ['tests/local/novo.test.js']]);
+  assert.deepEqual([snapshot.changed, snapshot.removed, snapshot.added, snapshot.addedTests], [['.nano/policies/quality.yml'], [IGNORED], [], ['tests/local/novo.test.js']]);
+});
+
+test('teste novo criado depois do start (o que a issue pede) não reprova; config de teste nova reprova', async () => {
+  const root = await snapshotProject();
+  await startFlow(root, { issueId: ISSUE });
+  await put(root, 'tests/mcp-server-info.test.js', JS_TEST);
+  const created = await gate(root);
+  assert.equal(created.snapshot.status, 'passed', 'escrever o teste pedido é o trabalho, não afrouxa oráculo');
+  assert.deepEqual([created.snapshot.added, created.snapshot.addedTests], [[], ['tests/mcp-server-info.test.js']]);
+  const report = await acceptFlow(root, { issue: ISSUE, write: false });
+  assert.equal(report.gaps.some((item) => item.kind === 'oracle:snapshot'), false);
+  await put(root, 'jest.config.js', 'module.exports = { testPathIgnorePatterns: ["tests"] };\n');
+  const config = await gate(root);
+  assert.equal(config.snapshot.status, 'failed', 'config de teste nova muda como os testes rodam');
+  assert.deepEqual(config.snapshot.added, ['jest.config.js']);
 });
 
 test('CA-17: override humano libera o achado; o MCP recusa liberar', async () => {

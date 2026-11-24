@@ -108,3 +108,16 @@ test('faixa trivial não recebe aviso de critério nem de quadro no accept --iss
   assert.equal(kinds.includes('criteria-pending'), false, JSON.stringify(kinds));
   assert.equal(kinds.includes('board-on-start'), false, JSON.stringify(kinds));
 });
+
+test('nano_check { action: "command" } corta a saída nas últimas linhas, com a contagem do resto', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'nano-command-tail-'));
+  await mkdir(path.join(root, '.nano'), { recursive: true });
+  await writeFile(path.join(root, '.nano', 'project.yml'), 'project:\n  name: tail\n');
+  await writeFile(path.join(root, '.nano', 'commands.yml'), `commands:\n  verbose:\n    command: node -e "for (let i = 0; i < 500; i += 1) console.log('linha ' + i)"\n    safe: true\n`);
+  const result = await callTool(root, 'nano_check', { action: 'command', name: 'verbose' });
+  assert.equal(result.ok, true);
+  const lines = result.stdout.trim().split('\n');
+  assert.ok(lines.length <= 40, `${lines.length} linhas`);
+  assert.equal(lines.at(-1), 'linha 499', 'o fim, onde fica o diagnóstico, é mantido');
+  assert.equal(result.omittedLines.stdout, 460);
+});

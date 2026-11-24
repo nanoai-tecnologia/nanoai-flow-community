@@ -111,16 +111,27 @@ async function releases(root, issue, since) {
 
 const count = (lists) => Object.values(lists).reduce((sum, list) => sum + list.length, 0);
 
+// A test file that did not exist at start cannot weaken an oracle that was
+// there: writing the test the issue asks for is the job (TDD). New tests are
+// reported apart and never fail the gate. New configs, scripts, contract files
+// and anything in the hidden checks directory still do — they change how the
+// existing tests run or what they mean.
+async function splitNewTests(root, diff) {
+  const hidden = await hiddenDir(root);
+  const newTest = (rel) => isTestFile(rel) && !CONFIG.test(path.posix.basename(rel)) && !isHiddenPath(rel, hidden);
+  return { diff: { ...diff, added: diff.added.filter((rel) => !newTest(rel)) }, addedTests: diff.added.filter(newTest) };
+}
+
 /** Oracle differences of the issue since its start, released ones apart. Null without a snapshot. */
 export async function oracleDrift(root, issue) {
   const stored = (await readIntegrity(root)).issues[issue];
   if (!stored?.files) return null;
   const current = await snapshotOracles(root);
-  const diff = compareSnapshots(stored.files, current);
+  const { diff, addedTests } = await splitNewTests(root, compareSnapshots(stored.files, current));
   const released = await releases(root, issue, stored.createdAt);
   const free = (rel) => released.has(SNAPSHOT) || released.has(`${SNAPSHOT}:${rel}`);
   const open = Object.fromEntries(Object.entries(diff).map(([key, list]) => [key, list.filter((rel) => !free(rel))]));
-  return { open, released: count(diff) - count(open), current, createdAt: stored.createdAt };
+  return { open, addedTests, released: count(diff) - count(open), current, createdAt: stored.createdAt };
 }
 
 /** At start: first snapshot of the issue, or a rewrite once a human released every difference. */
@@ -149,7 +160,7 @@ export async function snapshotChecks(root, issue) {
   const drift = await oracleDrift(root, issue);
   if (!drift) return [{ name: SNAPSHOT, status: 'passed', issue, message: 'sem snapshot do start para esta issue: nada a comparar' }];
   const pending = count(drift.open);
-  const gate = { name: SNAPSHOT, status: pending ? 'failed' : 'passed', issue, ...drift.open, released: drift.released };
+  const gate = { name: SNAPSHOT, status: pending ? 'failed' : 'passed', issue, ...drift.open, addedTests: drift.addedTests, released: drift.released };
   return [pending ? { ...gate, message: `${pending} arquivo(s) de oráculo mudaram depois do start`, fix: snapshotFix(issue, drift.open) } : gate];
 }
 
@@ -158,5 +169,5 @@ export async function snapshotGap(root, issue) {
   const [gate] = await snapshotChecks(root, issue);
   if (gate?.status !== 'failed') return null;
   const files = [...gate.changed, ...gate.removed, ...gate.added];
-  return { message: `Oráculo mudou depois do start: ${files.join(', ')}.`, evidence: { changed: gate.changed, removed: gate.removed, added: gate.added }, fix: gate.fix };
+  return { message: `Oráculo mudou depois do start: ${files.join(', ')}.`, evidence: { changed: gate.changed, removed: gate.removed, added: gate.added, addedTests: gate.addedTests }, fix: gate.fix };
 }
