@@ -5,7 +5,8 @@
 //   of the issue to the first human step, between human steps, and from the
 //   last one to `now` (the receipt);
 // - gateFailures: failed gates per name, infra failures left out (RF-A7-1);
-// - checks: checks run on the issue.
+// - checks: checks run on the issue;
+// - questions / abort: see below (spec 007, RF-B6-4, RF-B3-6).
 
 const seconds = (ms) => Math.round(ms / 1000);
 
@@ -25,13 +26,31 @@ function gateFailures(events) {
   return counts;
 }
 
+// Spec 007 B6/B3: questions the start asked (distinct ids over the issue) and
+// the last abort. Present only when they happened, so older receipts compare.
+function questions(events) {
+  const batches = events.filter((event) => event.type === 'start' && event.questions).map((event) => event.questions);
+  if (!batches.length) return null;
+  const distinct = (key) => new Set(batches.flatMap((batch) => batch[key] ?? [])).size;
+  return { blocking: distinct('blocking'), advisory: distinct('advisory') };
+}
+
+function lastAbort(events) {
+  const abort = events.filter((event) => event.type === 'abort').at(-1);
+  return abort ? { reason: abort.reason, criteria: abort.criteria ?? [], at: abort.at } : null;
+}
+
 export function autonomyOf(entry = {}, now = new Date().toISOString()) {
   const events = Array.isArray(entry.events) ? entry.events : [];
+  const asked = questions(events);
+  const abort = lastAbort(events);
   return {
     humanSteps: events.filter((event) => event.type === 'human').length,
     unattendedMaxS: events.length ? unattendedMaxS(events, now) : 0,
     gateFailures: gateFailures(events),
     checks: entry.checks ?? 0,
-    ...(entry.eventsDropped ? { partial: true } : {})
+    ...(entry.eventsDropped ? { partial: true } : {}),
+    ...(asked ? { questions: asked } : {}),
+    ...(abort ? { abort } : {})
   };
 }

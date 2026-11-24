@@ -1,6 +1,9 @@
 import { loadTraceInput, TRACE_SCHEMA_VERSION } from './trace-input.js';
 import { writeJsonReport, writeMarkdownReport, statusFromGaps } from './report.js';
 import { startTestMap } from './graph-query.js';
+import { loadGraph } from './graph.js';
+import { ambiguityQuestions, ambiguityGap } from './ambiguity.js';
+import { seedContext } from './seed-context.js';
 
 // Definition-of-Ready gate: closes the symmetry of the trace → start → accept
 // cycle. trace covers planning, accept covers the exit; without start the
@@ -59,11 +62,17 @@ function renderProtocol(issue, workflow, gaps, ready, doing) {
     const blockers = gaps.filter((item) => item.severity === 'blocker').map((item) => `- ${item.message}`);
     return [`Issue ${issue.id} não está pronta para começar. Resolva antes de codar:`, ...blockers].join('\n');
   }
-  const criteria = issue.acceptanceCriteria.map((item) => `- [ ] ${item.id}: ${item.text}`);
+  // A hidden criterion is verified at accept; its text stays out of the protocol (RF-B3-2).
+  const criteria = issue.acceptanceCriteria.map((item) => `- [ ] ${item.id}: ${item.hidden ? '(critério oculto: verificado no nano_accept)' : item.text}`);
   const steps = doing
     ? [`Issue ${issue.id} já está em andamento. Continue e cumpra os critérios:`]
     : [`Issue ${issue.id} pronta. Antes de codar, execute no board:`, `1. mova ${issue.column ?? 'a issue'} → ${doingColumn(workflow)}`, `2. assine a issue (assignee = você)`, '3. cumpra os critérios de aceite:'];
   return [...steps, ...criteria, '', `Ao terminar, valide a saída com nano_accept (gate DoD).`].join('\n');
+}
+
+function questionLines(questions = []) {
+  if (!questions.length) return [];
+  return ['', '## Perguntas', '', ...questions.map((item) => `- ${item.blocking ? '**bloqueante** ' : ''}\`${item.id}\` ${item.question}`)];
 }
 
 function renderMarkdown(report) {
@@ -80,12 +89,28 @@ function renderMarkdown(report) {
     '```',
     report.protocol,
     '```',
-    ...(rows.length ? ['', '## Apontamentos', '', '| Severidade | Tipo | Mensagem |', '| --- | --- | --- |', ...rows] : [])
+    ...(rows.length ? ['', '## Apontamentos', '', '| Severidade | Tipo | Mensagem |', '| --- | --- | --- |', ...rows] : []),
+    ...questionLines(report.questions)
   ].join('\n');
 }
 
 function skipped(reason) {
   return { schemaVersion: TRACE_SCHEMA_VERSION, capability: 'start', configured: false, status: 'skipped', ready: false, summary: { reason }, gaps: [], protocol: '', files: [] };
+}
+
+// DoR gaps plus the ambiguity batch (spec 007, RF-B6-1, RF-B6-2).
+async function readiness(root, issue, workflow, tier) {
+  const { gaps, doing } = evaluate(issue, workflow, tier);
+  const asked = await ambiguityQuestions(root, issue, { tier });
+  const ambiguous = ambiguityGap(issue.id, asked.questions);
+  if (ambiguous) gaps.push(ambiguous);
+  return { gaps, doing, asked, ready: !gaps.some((item) => item.severity === 'blocker') };
+}
+
+// One graph load serves the code→test map and the seed context (spec 007 B4).
+async function withContext(root, issue, report) {
+  const graph = await loadGraph(root).catch(() => undefined);
+  return Object.assign(report, await startTestMap(root, issue, report.ready, report.protocol, { graph }), { seed: await seedContext(root, issue, { graph }) });
 }
 
 export async function start(root, options = {}) {
@@ -94,15 +119,14 @@ export async function start(root, options = {}) {
   const issueId = String(options.issueId ?? '').trim();
   const issue = input.issues.find((item) => item.id === issueId);
   if (!issue) throw new Error(`Issue não encontrada no trace-input: ${issueId || '(vazio)'}`);
-  const { gaps, doing } = evaluate(issue, input.workflow, options.tier);
-  const ready = !gaps.some((item) => item.severity === 'blocker');
-  const report = {
+  const { gaps, doing, asked, ready } = await readiness(root, issue, input.workflow, options.tier);
+  const report = await withContext(root, issue, {
     schemaVersion: TRACE_SCHEMA_VERSION, capability: 'start', configured: true,
     status: statusFromGaps(gaps), ready,
     issue: { id: issue.id, title: issue.title, state: issue.state, column: issue.column },
-    protocol: renderProtocol(issue, input.workflow, gaps, ready, doing), gaps, files: []
-  };
-  Object.assign(report, await startTestMap(root, issue, ready, report.protocol));
+    protocol: renderProtocol(issue, input.workflow, gaps, ready, doing), gaps, files: [],
+    questions: asked.questions, ...(asked.answered.length ? { answered: asked.answered } : {})
+  });
   if (options.write !== false) {
     report.files = [await writeJsonReport(root, 'START.json', report), await writeMarkdownReport(root, 'START.md', renderMarkdown(report))];
   }

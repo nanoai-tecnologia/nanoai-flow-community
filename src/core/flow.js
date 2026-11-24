@@ -15,16 +15,19 @@ import { declaredTier, validTier, effectiveTier } from './tier.js';
 import { releasedFindings } from './tamper.js';
 import { issueState, recordCheck, recordCheckState, updateIssueState, recordHumanSteps, withEvents } from './flow-state.js';
 import { autonomyOf } from './autonomy.js';
+import { recordFailures } from './failure-log.js';
+import { failureContext } from './failure-context.js';
 import { recordSnapshot } from './integrity.js';
 import { recordCheckpoint, rollbackStep, withRollback } from './checkpoint.js';
 import { withFixes, fixFor } from './fixes.js';
-import { nextForStart, nextForCheck, nextForAccept, nextForReceipt, budgetState } from './next.js';
+import { nextForStart, nextForCheck, nextForAccept, nextForReceipt, budgetState, finish } from './next.js';
 import { nextForDoctor } from './next-doctor.js';
 import { detailOf, conciseCheck, conciseDoctor, conciseOverview, conciseStart } from './concise.js';
 import { collectUsage } from './usage.js';
 import { receiptStats } from './receipt-stats.js';
 import { migrateReceipts } from './receipt-store.js';
 import { resolveProjectPathSafe } from './path-sandbox.js';
+import { recordQuestions, abortIssue, nextForAbort } from './issue-events.js';
 
 // Flow layer (spec 005): wraps the core flow capabilities with `next`, `fix`,
 // `detail` and the tier of the issue, shared by the MCP tools and the CLI
@@ -95,14 +98,19 @@ export async function usageForFlow(root, args, { issue, tier, state }) {
 export async function checkFlow(root, args = {}) {
   const detail = detailOf(args.detail);
   const issue = issueOf(args);
-  const tier = await issueTier(root, issue, { inputPath: args.inputPath });
+  const before = await issueState(root, issue);
+  const tier = await issueTier(root, issue, { inputPath: args.inputPath, state: before });
   const raw = await runCheck(root, { ...args, issue, tiers: tiersFor(issue, tier) });
   const result = { ...raw, checks: withFixes(raw.checks) };
   const state = await recordCheck(root, issue, result, { ciRound: Boolean(args.ciRound) });
   // Spec 007, B5: a green check is the new checkpoint; a worse one offers the way back.
   await recordCheckpoint(root, issue, result);
+  await recordFailures(root, issue, result, state);
   const usageInfo = await usageForFlow(root, args, { issue, tier, state });
-  const ctx = await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath });
+  const base = await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath });
+  // Spec 007, B7/B8: repair verdict and failure history of a red check.
+  const failure = await failureContext(root, { issue, result, previous: before.lastCheck, base: args.base, escalateAfter: base.ceremony.escalate_after });
+  const ctx = { ...base, ...failure, ciRound: Boolean(args.ciRound) };
   const tail = await planned(root, issue, ctx, withRollback(nextForCheck(result, ctx), rollbackStep(issue, state.checkpoint, result)));
   return detail === 'full' ? { ...result, usageReason: usageInfo.usageReason, ...tail } : { ...conciseCheck(result), ...tail };
 }
@@ -124,13 +132,22 @@ export async function startFlow(root, args = {}) {
   const report = await start(root, { issueId: issue, inputPath: args.inputPath, write: args.write !== false, tier: chosen.tier });
   // Spec 007 RF-A5-1: oracles are fingerprinted once the issue is ready, whatever `write` says.
   const integrity = report.ready ? await recordSnapshot(root, report.issue.id) : undefined;
+  await recordQuestions(root, issue, report.questions);
   const ctx = await flowContext(root, issue, { inputPath: args.inputPath });
   const tail = await planned(root, issue, ctx, nextForStart(report, ctx));
   const body = { ...report, tier: chosen.tier, ...(chosen.refused ? { tierRefused: chosen.refused } : {}), ...(integrity ? { integrity } : {}) };
   return detail === 'full' ? { ...body, ...tail } : { ...conciseStart(body), ...tail };
 }
 
+// Spec 007 RF-B3-5: the abort verb rides on nano_accept (`action: "abort"`).
+async function abortFlow(root, args) {
+  const report = await abortIssue(root, { ...args, issue: issueOf(args) });
+  const ctx = await flowContext(root, report.issue, { inputPath: args.inputPath });
+  return { ...report, ...(await planned(root, report.issue, ctx, finish(nextForAbort(report), ctx))) };
+}
+
 export async function acceptFlow(root, args = {}) {
+  if (args.abort) return abortFlow(root, args);
   const issue = issueOf(args);
   const tier = await issueTier(root, issue, { inputPath: args.inputPath });
   const options = { inputPath: args.inputPath, write: args.write !== false, runTests: args.runTests !== false, issue, measureIssue: issue, base: args.base, tiers: tiersFor(issue, tier) };

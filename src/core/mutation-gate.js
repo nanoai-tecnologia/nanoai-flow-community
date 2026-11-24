@@ -1,4 +1,5 @@
-import { mutationOfTree } from './mutation-run.js';
+import { mutationOfTree, mutationSettings } from './mutation-run.js';
+import { readQuality } from './policy.js';
 
 // Accept side of the diff mutation (spec 007, B2): turns a mutation report
 // into accept gaps. Split from mutation-run.js, which runs the mutants.
@@ -31,12 +32,13 @@ export function mutationGaps(issueId, tier, report) {
 
 /**
  * Mutation step of `accept --issue` (RF-B2-7, RF-B2-8): only for the claimed
- * issue, tiers standard and complex, and only when nothing already blocks the
+ * issue, in the tiers listed in `rules.mutation.tiers` (complex by default), and only when nothing already blocks the
  * accept — a suite run per mutant is the most expensive part of an accept.
  */
 export async function mutationStep(root, issue, tier, diff, options, current) {
   if (!options.issue || issue.id !== options.measureIssue || options.runTests === false || options.mutation === false) return null;
   if (tier === 'trivial' || current.some((gap) => BLOCKING.includes(gap.severity))) return null;
+  if (!mutationSettings(options.quality ?? await readQuality(root)).tiers.includes(tier)) return null;
   const report = await mutationOfTree(root, diff, options);
   return { report, gaps: mutationGaps(issue.id, tier, report) };
 }

@@ -35,8 +35,17 @@ function normalizeCriterion(value, index) {
     id: textId(value?.id, `CA-${index + 1}`),
     text: textId(value?.text ?? value?.title ?? value?.description, `Critério ${index + 1}`),
     checked: Boolean(value?.checked ?? value?.done ?? value?.completed),
-    testCommandRef: value?.testCommandRef ?? value?.test_command_ref ?? value?.testRef ?? null
+    testCommandRef: value?.testCommandRef ?? value?.test_command_ref ?? value?.testRef ?? null,
+    // Spec 007 B3: verified by project-owned hidden files; a canary must fail.
+    ...(value?.hidden === true ? { hidden: true } : {}),
+    ...(value?.canary === true ? { canary: true } : {})
   };
+}
+
+// Spec 007 RF-B6-3: answers to the start questions, `{ id: text }` or `[{ id, answer }]`.
+function normalizeAnswers(value) {
+  const pairs = Array.isArray(value) ? value.map((item) => [item?.id, item?.answer ?? item?.text]) : Object.entries(value ?? {});
+  return Object.fromEntries(pairs.map(([id, text]) => [String(id ?? '').trim(), String(text ?? '').trim()]).filter(([id, text]) => id && text));
 }
 
 function normalizeChangeRequest(value, index) {
@@ -56,7 +65,7 @@ function normalizeIssue(value, index) {
     columnHistory: array(value?.columnHistory), changeRequests: array(value?.changeRequests).map(normalizeChangeRequest),
     acceptanceCriteria: array(value?.acceptanceCriteria).map(normalizeCriterion),
     started: Boolean(value?.started), closedAt: value?.closedAt ?? null, files: array(value?.files).map(String),
-    tier: value?.tier ?? null
+    tier: value?.tier ?? null, answers: normalizeAnswers(value?.answers)
   };
 }
 

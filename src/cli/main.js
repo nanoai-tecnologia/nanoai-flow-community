@@ -87,8 +87,14 @@ async function runReports(root, cmd, args, opts) {
   if (cmd === 'observability') return printWithExit(await call('observability', 'observability', root, { run: Boolean(args.run) }), (result) => result.status !== 'failed');
   if (cmd === 'integrations') return printWithExit(await call('integrations', 'integrations', root, { run: Boolean(args.run), event: args.event }), (result) => result.status !== 'failed');
   if (cmd === 'trace') return printWithExit(await call('trace', 'trace', root, opts), (result) => result.status !== 'failed');
-  if (cmd === 'accept') return printFlow(await call('flow', 'acceptFlow', root, { ...opts, issue: args.issue, runTests: !args['no-tests'] }), (result) => result.status !== 'failed', args);
+  if (cmd === 'accept') return printFlow(await call('flow', 'acceptFlow', root, { ...opts, ...abortArgs(args), issue: args.issue, runTests: !args['no-tests'] }), (result) => result.status !== 'failed', args);
   return undefined;
+}
+
+// Spec 007 RF-B3-5: `accept --abort "<motivo>" [--criteria CA-1,CA-2]`.
+function abortArgs(args) {
+  if (args.abort === undefined) return {};
+  return { abort: true, reason: args.abort === true ? '' : String(args.abort), criteria: args.criteria };
 }
 
 async function graphCli(root, query, args) {

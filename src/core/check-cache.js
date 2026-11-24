@@ -19,6 +19,9 @@ import { progress } from './progress.js';
 
 export const CACHE_DIR = path.join('.nano', 'cache', 'check-results');
 export const TREE_STATE = '\0treeState';
+// Set on a check's memo when a cached green must not answer: a CI round exists
+// because CI went red, and a local green for the same tree would hide it.
+export const FRESH = '\0cacheFresh';
 const DEFER = '\0cacheDefer';
 const PENDING = '\0cachePending';
 const HITS = '\0cacheHits';
@@ -164,7 +167,8 @@ export async function withResultCache(root, name, command, ctx, execute) {
   const plan = await cachePlan(root, name, command, ctx);
   if (!plan) return execute();
   const entry = await readEntry(root, plan.key);
-  if (entry && !shouldVerify(plan.key, entry.uses ?? 0, plan.verifyRate)) return hit(root, plan, entry, ctx.memo);
+  const fresh = Boolean(ctx.memo?.get(FRESH));
+  if (entry && !fresh && !shouldVerify(plan.key, entry.uses ?? 0, plan.verifyRate)) return hit(root, plan, entry, ctx.memo);
   const result = await execute();
   if (entry) return reverified(root, plan, entry, result, ctx.memo);
   if (result.ok) await keep(root, plan, result, ctx.memo);

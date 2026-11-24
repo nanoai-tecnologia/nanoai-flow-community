@@ -25,6 +25,9 @@ async function put(root, rel, text) {
   await writeFile(path.join(root, rel), text);
 }
 
+// Mutation runs on complex only by default; this opts standard in (tiers).
+const STANDARD_TOO = '  mutation:\n    tiers:\n      - standard\n      - complex\n';
+
 // Git project whose issue diff changes src/calc.js (uncommitted) and adds the test.
 async function mutationProject({ testBody = WEAK, quality = '', labels = ['feat'], catalog = CATALOG } = {}) {
   const root = await mkdtemp(path.join(tmpdir(), 'nano-mutation-'));
@@ -73,12 +76,13 @@ test('CA-B2-4: seleção em rodízio por linha respeita o máximo', () => {
   assert.equal(all.length, 4);
   assert.deepEqual(selectMutants(all, 3).map((item) => `${item.line}:${item.operator}`), ['1:comparison', '2:arithmetic', '3:arithmetic']);
   assert.deepEqual(selectMutants(all, 10).map((item) => item.line), [1, 2, 3, 1]);
-  assert.deepEqual(mutationSettings({ rules: { mutation: { max_mutants: 5, budget_seconds: 30 } } }), { enabled: true, maxMutants: 5, maxTests: 8, budgetSeconds: 30 });
-  assert.deepEqual(mutationSettings(null), { enabled: true, maxMutants: 20, maxTests: 8, budgetSeconds: 120 });
+  assert.deepEqual(mutationSettings({ rules: { mutation: { max_mutants: 5, budget_seconds: 30 } } }), { enabled: true, tiers: ['complex'], maxMutants: 5, maxTests: 8, budgetSeconds: 30 });
+  assert.deepEqual(mutationSettings(null), { enabled: true, tiers: ['complex'], maxMutants: 20, maxTests: 8, budgetSeconds: 120 });
+  assert.deepEqual(mutationSettings({ rules: { mutation: { tiers: ['standard', 'complex'] } } }).tiers, ['standard', 'complex']);
 });
 
-test('CA-B2-2: teste fraco deixa sobrevivente com arquivo:linha e operador; aviso medium na faixa standard', async () => {
-  const root = await mutationProject();
+test('CA-B2-2: teste fraco deixa sobrevivente com arquivo:linha e operador; aviso medium na faixa standard (opt-in em tiers)', async () => {
+  const root = await mutationProject({ quality: STANDARD_TOO });
   assert.deepEqual([...await changedLines(root, 'HEAD', 'src/calc.js')], [4, 5, 6]);
   const report = await acceptFlow(root, { issue: 'ISSUE-1', write: false });
   assert.equal(report.mutation.status, 'survived');

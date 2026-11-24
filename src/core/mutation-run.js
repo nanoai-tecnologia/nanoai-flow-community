@@ -25,12 +25,17 @@ const positive = (value, fallback) => (Number.isFinite(Number(value)) && Number(
 const posix = (value) => value.split('\\').join('/');
 const quote = (file) => (/\s/.test(file) ? `"${file}"` : file);
 
-/** `rules.mutation` of quality.yml: `enabled` (true), `max_mutants` (20), `max_tests` (8), `budget_seconds` (120). */
+/**
+ * `rules.mutation` of quality.yml: `enabled` (true), `tiers` ([complex]), `max_mutants` (20), `max_tests` (8),
+ * `budget_seconds` (120). Only complex by default: on this repo a mutation pass adds ~2 min to an accept and
+ * usually ends partial; standard opts in by listing it in `tiers`.
+ */
 export function mutationSettings(quality) {
   const rule = quality?.rules?.mutation;
   const raw = rule && typeof rule === 'object' ? rule : {};
   const count = (value, fallback) => Math.floor(positive(value, fallback));
-  return { enabled: raw.enabled !== false, maxMutants: count(raw.max_mutants, 20), maxTests: count(raw.max_tests, 8), budgetSeconds: positive(raw.budget_seconds, 120) };
+  const tiers = Array.isArray(raw.tiers) && raw.tiers.length ? raw.tiers.map(String) : ['complex'];
+  return { enabled: raw.enabled !== false, tiers, maxMutants: count(raw.max_mutants, 20), maxTests: count(raw.max_tests, 8), budgetSeconds: positive(raw.budget_seconds, 120) };
 }
 
 /** Line numbers (1-based) of `rel` that the diff against `base` adds or changes. */

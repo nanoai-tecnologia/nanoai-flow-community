@@ -3,9 +3,13 @@ import { runAcceptanceCommand } from './acceptance-runner.js';
 import { writeJsonReport, writeMarkdownReport, statusFromGaps } from './report.js';
 import { tierContext, tierOf, relaxForTier, tierGaps } from './accept-tier.js';
 import { mutationStep } from './mutation-gate.js';
+import { hiddenEvidence, hiddenGaps, isHiddenCriterion } from './hidden-checks.js';
+import { releasedFindings } from './tamper.js';
 
 const gap = (kind, severity, entityId, message, evidence = {}) => ({ kind, severity, entityId, message, evidence });
 const lower = (value) => String(value ?? '').toLowerCase();
+// Hidden criteria and canaries are the project's to verify, never the agent's to mark (RF-B3-2).
+const unmarked = (issue) => issue.acceptanceCriteria.filter((criterion) => !criterion.checked && !isHiddenCriterion(criterion));
 
 function isDone(issue, workflow) {
   return workflow.doneStates.includes(lower(issue.state)) || workflow.doneStates.includes(lower(issue.column));
@@ -39,7 +43,7 @@ function branchRegex(pattern) {
 async function criterionEvidence(root, issue, options) {
   const evidence = [];
   for (const criterion of issue.acceptanceCriteria) {
-    if (!criterion.checked) continue;
+    if (!criterion.checked || isHiddenCriterion(criterion)) continue;
     const result = await runAcceptanceCommand(root, criterion.testCommandRef, { execute: options.runTests !== false, memo: options.memo });
     evidence.push({ criterionId: criterion.id, text: criterion.text, ...result });
   }
@@ -70,7 +74,7 @@ function structuralGaps(issue, input) {
   const doing = isDoing(issue, input.workflow);
   const history = historyColumns(issue).map(lower);
   const started = closed || issue.started || issue.changeRequests.length > 0 || doing || history.some((column) => input.workflow.doingStates.includes(column));
-  const pending = issue.acceptanceCriteria.filter((criterion) => !criterion.checked);
+  const pending = unmarked(issue);
   const gaps = [];
   if (closed && pending.length) gaps.push(gap('closed-with-pending', 'blocker', issue.id, 'Issue fechada com critérios de aceite pendentes.', { criterionIds: pending.map((criterion) => criterion.id) }));
   return [...gaps, ...changeRequestGaps(issue, input, closed), ...workflowStateGaps(issue, input, closed, doing, started), ...skippedWorkflow(issue, input.workflow.sequence)];
@@ -86,7 +90,7 @@ function structuralGaps(issue, input) {
 // (spec 005, CA-05); the board is the agent's to update, never the engine's.
 function upcomingGaps(issue, input, current) {
   if (isDone(issue, input.workflow)) return [];
-  const pending = issue.acceptanceCriteria.filter((criterion) => !criterion.checked);
+  const pending = unmarked(issue);
   const advisories = [];
   if (pending.length) advisories.push(gap('criteria-pending', 'medium', issue.id, `Critérios ainda não marcados: ${pending.map((criterion) => criterion.id).join(', ')}. Marque os atendidos, com testCommandRef, antes de fechar a issue.`, { criterionIds: pending.map((criterion) => criterion.id) }));
   const raised = new Set(current.map((item) => item.kind));
@@ -108,6 +112,14 @@ function renderMarkdown(report) {
   return lines.join('\n');
 }
 
+// Spec 007 B3: hidden criteria and canaries run on a claimed accept only.
+async function hiddenPart(root, issue, options, gaps) {
+  if (!options.issue) return [];
+  const hidden = (await hiddenEvidence(root, issue, options)).map((result) => ({ issueId: issue.id, ...result }));
+  if (hidden.length) gaps.push(...hiddenGaps(issue.id, hidden, await releasedFindings(root, issue.id)));
+  return hidden;
+}
+
 async function evaluateIssue(root, issue, input, options, context) {
   const tier = tierOf(issue, context);
   const structural = relaxForTier(structuralGaps(issue, input), tier);
@@ -119,12 +131,13 @@ async function evaluateIssue(root, issue, input, options, context) {
   // on the accept after the fix, and a suite run costs minutes.
   const blocked = Boolean(options.issue) && gaps.some((item) => ['blocker', 'high'].includes(item.severity));
   const evidence = blocked ? [] : (await criterionEvidence(root, issue, options)).map((result) => ({ issueId: issue.id, ...result }));
+  const hidden = blocked ? [] : await hiddenPart(root, issue, options, gaps);
   for (const result of evidence) {
     if (!result.ok) gaps.push(gap('acceptance-unverified', 'blocker', issue.id, `Critério marcado sem evidência executável: ${result.criterionId}.`, { criterionId: result.criterionId, status: result.status, commandRef: result.commandRef }));
   }
   // Spec 007, B2: diff mutants, only once nothing else blocks the claimed accept.
   const mutation = await mutationStep(root, issue, tier, context.diff, options, gaps);
-  return { gaps: [...gaps, ...(mutation?.gaps ?? [])], evidence, mutation: mutation?.report };
+  return { gaps: [...gaps, ...(mutation?.gaps ?? [])], evidence: [...evidence, ...hidden], mutation: mutation?.report };
 }
 
 async function evaluateIssues(root, input, options) {

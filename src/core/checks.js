@@ -7,7 +7,7 @@ import { oracleStrength } from './oracle.js';
 import { prepareAffected } from './affected-run.js';
 import { runGates } from './gates.js';
 import { treeState } from './tree-state.js';
-import { primeCacheMemo, flushResultCache, withCacheReport } from './check-cache.js';
+import { primeCacheMemo, flushResultCache, withCacheReport, FRESH } from './check-cache.js';
 
 // `check` = capability reports (doctor, oracle, trace, accept, observability)
 // + every gate (gates.js) + the --affected priming. The gates live apart so
@@ -44,6 +44,9 @@ export async function runCheck(root, options = {}) {
   // fast check runs no command: there it overlaps with the gates.
   run.treeState = treeState(root);
   primeCacheMemo(run.memo, run.treeState);
+  // A CI round re-runs for real (a cached green would hide the red CI); the
+  // run still refreshes or drops the entry.
+  if (options.ciRound) run.memo?.set(FRESH, true);
   if (!options.skipProjectCommands) await run.treeState;
   // `--affected` (spec 006): primes the memo with the affected subset run.
   const affected = options.affected && !options.skipProjectCommands ? await prepareAffected(root, run, quality) : null;
