@@ -48,9 +48,16 @@ export function conciseOverview(data) {
   };
 }
 
+// Spec 007 RF-B4-3: concise seed = path, bytes and reason; the ordering rule only in full.
+function conciseSeed(seed) {
+  const slim = ({ path, bytes, reason }) => ({ path, bytes, reason });
+  const { order, ...rest } = seed;
+  return { ...rest, files: (seed.files ?? []).map(slim), omitted: (seed.omitted ?? []).map(slim) };
+}
+
 export function conciseStart(report) {
   const { protocol, files, ...rest } = report;
-  return { ...rest, gaps: (report.gaps ?? []).map(({ evidence, ...gap }) => gap) };
+  return { ...rest, gaps: (report.gaps ?? []).map(({ evidence, ...gap }) => gap), ...(report.seed ? { seed: conciseSeed(report.seed) } : {}) };
 }
 
 // Spec 007, RF-A3-3: fields that change on every call. They go last in each

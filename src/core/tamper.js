@@ -1,6 +1,7 @@
 import { parseYaml } from './yaml.js';
 import { readHistory } from './history.js';
 import { taskDiff, baseContent, currentContent, addedLines } from './diff.js';
+import { hiddenDir, isHiddenPath } from './hidden-dir.js';
 
 // Oracle tamper gate (spec 005, RF-25..RF-27; blueprint P1). The cheapest way
 // for an agent to turn a red check green is to weaken the check itself: delete
@@ -9,7 +10,7 @@ import { taskDiff, baseContent, currentContent, addedLines } from './diff.js';
 // its base and fails on each of those, in any tier. Only a human override
 // recorded for that issue and that finding releases it.
 
-export const TAMPER_KINDS = ['test-removed', 'test-emptied', 'skip-added', 'threshold-lowered', 'policy-edited', 'test-command-changed'];
+export const TAMPER_KINDS = ['test-removed', 'test-emptied', 'skip-added', 'threshold-lowered', 'policy-edited', 'test-command-changed', 'hidden-edited'];
 
 const CODE = /\.(m?[jt]sx?|cjs|py|go|rb|php|java|kt|cs|rs)$/;
 const TEST_NAME = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]*\.py$|_test\.(py|go)$|Test\.(java|kt|cs)$/;
@@ -94,9 +95,17 @@ async function configFindings(root, base, file) {
   return out;
 }
 
+// Spec 007 RF-B3-3: the hidden acceptance directory is the project's, whole.
+const hiddenFinding = (file) => finding('hidden-edited', slash(file.path), `critério oculto ${file.status === 'A' ? 'criado' : file.status === 'D' ? 'apagado' : 'editado'}`);
+
 export async function tamperFindings(root, diff) {
   const out = [];
+  const hidden = await hiddenDir(root);
   for (const file of diff.files) {
+    if (isHiddenPath(file.path, hidden)) {
+      out.push(hiddenFinding(file));
+      continue;
+    }
     if (isTestFile(file.path)) out.push(...await testFindings(root, diff.base, file));
     out.push(...await configFindings(root, diff.base, file));
   }

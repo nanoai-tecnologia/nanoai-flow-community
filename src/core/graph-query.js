@@ -2,6 +2,7 @@ import path from 'node:path';
 import { loadGraph, isTestFile, walk, rankedTestsReaching } from './graph.js';
 import { readProject } from './config.js';
 import { changedFiles } from './affected.js';
+import { hiddenDir, isHiddenPath } from './hidden-dir.js';
 
 // Graph queries (spec 006, RF-17, RF-20b): `deps`, `dependents`, `impact` and
 // `map`. Output is compact and bounded (50 items + count of the rest).
@@ -31,7 +32,10 @@ async function impact(root, graph, request) {
   const depth = Number.isInteger(request.depth) && request.depth > 0 ? request.depth : 5;
   const targets = request.target === 'diff' ? (await changedFiles(root, request.base)) ?? [] : [normalizeTarget(root, request.target)];
   const reached = walk(targets.filter((file) => graph.nodes[file]), graph.dependents, depth);
-  const tests = bounded([...reached.keys()].filter(isTestFile).sort());
+  // Past the bound, the closest tests stay (then listed by path): a far test
+  // must not push out one that imports the target directly.
+  const reaching = [...reached.keys()].filter(isTestFile).sort((a, b) => reached.get(a) - reached.get(b) || (a < b ? -1 : 1));
+  const tests = { items: reaching.slice(0, LIMIT).sort(), omitted: Math.max(0, reaching.length - LIMIT) };
   const tree = levels(reached).map((items) => bounded(items, 20));
   return { query: 'impact', target: request.target, depth, nodes: reached.size, tests: tests.items, omitted: tests.omitted, levels: tree, outside: targets.filter((file) => !graph.nodes[file]), stale: false };
 }
@@ -103,12 +107,14 @@ export function issueFiles(issue) {
 }
 
 /** Tests that cover `files` (spec 006 RF-20a): up to 20 plus the count of the rest. */
-export async function codeTestMap(root, files) {
+export async function codeTestMap(root, files, options = {}) {
   try {
-    const graph = await loadGraph(root);
+    const graph = options.graph ?? await loadGraph(root);
     const known = files.map((file) => file.replace(/\\/g, '/').replace(/^\.\//, '')).filter((file) => graph.nodes[file]);
     if (!known.length) return { testsReason: 'nenhum arquivo da issue está no grafo de imports; declare files na issue' };
-    const tests = rankedTestsReaching(graph, known);
+    // Spec 007 RF-B3-3: hidden acceptance checks are never named to the agent.
+    const hidden = await hiddenDir(root);
+    const tests = rankedTestsReaching(graph, known).filter((test) => !isHiddenPath(test, hidden));
     return { tests: tests.slice(0, 20), testsOmitted: Math.max(0, tests.length - 20) };
   } catch (error) {
     return { testsReason: `grafo indisponível: ${error.message}` };
@@ -120,7 +126,7 @@ export function testMapProtocol(tests) {
 }
 
 /** What `start` adds (spec 006 RF-20a): the map, and the protocol line when ready. */
-export async function startTestMap(root, issue, ready, protocol) {
-  const map = await codeTestMap(root, issueFiles(issue));
+export async function startTestMap(root, issue, ready, protocol, options = {}) {
+  const map = await codeTestMap(root, issueFiles(issue), options);
   return { ...map, protocol: ready ? `${protocol}${testMapProtocol(map.tests)}` : protocol };
 }
