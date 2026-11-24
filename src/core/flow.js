@@ -16,6 +16,7 @@ import { releasedFindings } from './tamper.js';
 import { issueState, recordCheck, recordCheckState, updateIssueState, recordHumanSteps, withEvents } from './flow-state.js';
 import { autonomyOf } from './autonomy.js';
 import { recordSnapshot } from './integrity.js';
+import { recordCheckpoint, rollbackStep, withRollback } from './checkpoint.js';
 import { withFixes, fixFor } from './fixes.js';
 import { nextForStart, nextForCheck, nextForAccept, nextForReceipt, budgetState } from './next.js';
 import { nextForDoctor } from './next-doctor.js';
@@ -98,9 +99,11 @@ export async function checkFlow(root, args = {}) {
   const raw = await runCheck(root, { ...args, issue, tiers: tiersFor(issue, tier) });
   const result = { ...raw, checks: withFixes(raw.checks) };
   const state = await recordCheck(root, issue, result, { ciRound: Boolean(args.ciRound) });
+  // Spec 007, B5: a green check is the new checkpoint; a worse one offers the way back.
+  await recordCheckpoint(root, issue, result);
   const usageInfo = await usageForFlow(root, args, { issue, tier, state });
   const ctx = await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath });
-  const tail = await planned(root, issue, ctx, nextForCheck(result, ctx));
+  const tail = await planned(root, issue, ctx, withRollback(nextForCheck(result, ctx), rollbackStep(issue, state.checkpoint, result)));
   return detail === 'full' ? { ...result, usageReason: usageInfo.usageReason, ...tail } : { ...conciseCheck(result), ...tail };
 }
 
@@ -146,9 +149,11 @@ export async function receiptFlow(root, args = {}) {
   const receiptArgs = { ...args, issue, tier, tiers: tiersFor(issue, tier), usageInfo };
   const check = args.check ?? await receiptCheck(root, receiptArgs);
   await recordCheckState(root, issue, check);
-  // RF-A7-2: autonomy only with an issue, from its event log.
-  const autonomy = issue ? autonomyOf(await issueState(root, issue)) : undefined;
-  const { check: stored, ...result } = await generateReceipt(root, { ...receiptArgs, check, autonomy });
+  await recordCheckpoint(root, issue, check);
+  // RF-A7-2: autonomy only with an issue, from its event log; RF-B5-3: its checkpoint.
+  const current = issue ? await issueState(root, issue) : null;
+  const autonomy = current ? autonomyOf(current) : undefined;
+  const { check: stored, ...result } = await generateReceipt(root, { ...receiptArgs, check, autonomy, checkpoint: current?.checkpoint });
   const checks = (result.summary.checks ?? []).map((check) => (check.status === 'failed' ? { ...check, fix: fixFor(check) } : check));
   const ctx = await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath });
   return { ...result, ...(await planned(root, issue, ctx, nextForReceipt({ ...result.summary, checks }, ctx))) };

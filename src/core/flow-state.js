@@ -90,8 +90,9 @@ export function recordCheck(root, issue, result, options = {}) {
 }
 
 // Each `tool: null` step `next` hands out for an issue is one trip to a human.
+// An `optional` step (the rollback offer, spec 007 B5) is an alternative, not a stop.
 export async function recordHumanSteps(root, issue, steps = []) {
-  const count = steps.filter((step) => step.tool === null).length;
+  const count = steps.filter((step) => step.tool === null && !step.optional).length;
   if (!issue || !count) return;
   const at = new Date().toISOString();
   await updateIssueState(root, issue, (current) => withEvents(current, Array.from({ length: count }, () => ({ at, type: 'human' }))));

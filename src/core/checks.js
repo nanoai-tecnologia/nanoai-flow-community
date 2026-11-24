@@ -7,6 +7,7 @@ import { oracleStrength } from './oracle.js';
 import { prepareAffected } from './affected-run.js';
 import { runGates } from './gates.js';
 import { treeState } from './tree-state.js';
+import { primeCacheMemo, flushResultCache, withCacheReport } from './check-cache.js';
 
 // `check` = capability reports (doctor, oracle, trace, accept, observability)
 // + every gate (gates.js) + the --affected priming. The gates live apart so
@@ -42,12 +43,15 @@ export async function runCheck(root, options = {}) {
   // command runs, so a command that writes into the tree cannot race it. The
   // fast check runs no command: there it overlaps with the gates.
   run.treeState = treeState(root);
+  primeCacheMemo(run.memo, run.treeState);
   if (!options.skipProjectCommands) await run.treeState;
   // `--affected` (spec 006): primes the memo with the affected subset run.
   const affected = options.affected && !options.skipProjectCommands ? await prepareAffected(root, run, quality) : null;
   const capabilities = await capabilityChecks(root, run);
   const result = await runGates(root, run, capabilities);
-  return { ...result, ...(affected ? { affected } : {}) };
+  // Spec 007, B1: green results are stored once the check saw an unmoved tree.
+  await flushResultCache(root, run.memo);
+  return { ...withCacheReport(result, run.memo), ...(affected ? { affected } : {}) };
 }
 
 // The check a receipt records: same as `check`, writing the capability reports.

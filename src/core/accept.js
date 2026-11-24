@@ -2,6 +2,7 @@ import { loadTraceInput, TRACE_SCHEMA_VERSION } from './trace-input.js';
 import { runAcceptanceCommand } from './acceptance-runner.js';
 import { writeJsonReport, writeMarkdownReport, statusFromGaps } from './report.js';
 import { tierContext, tierOf, relaxForTier, tierGaps } from './accept-tier.js';
+import { mutationStep } from './mutation-gate.js';
 
 const gap = (kind, severity, entityId, message, evidence = {}) => ({ kind, severity, entityId, message, evidence });
 const lower = (value) => String(value ?? '').toLowerCase();
@@ -121,7 +122,9 @@ async function evaluateIssue(root, issue, input, options, context) {
   for (const result of evidence) {
     if (!result.ok) gaps.push(gap('acceptance-unverified', 'blocker', issue.id, `Critério marcado sem evidência executável: ${result.criterionId}.`, { criterionId: result.criterionId, status: result.status, commandRef: result.commandRef }));
   }
-  return { gaps, evidence };
+  // Spec 007, B2: diff mutants, only once nothing else blocks the claimed accept.
+  const mutation = await mutationStep(root, issue, tier, context.diff, options, gaps);
+  return { gaps: [...gaps, ...(mutation?.gaps ?? [])], evidence, mutation: mutation?.report };
 }
 
 async function evaluateIssues(root, input, options) {
@@ -165,7 +168,8 @@ export async function accept(root, options = {}) {
   if (!loaded) return { schemaVersion: TRACE_SCHEMA_VERSION, capability: 'accept', configured: false, status: 'skipped', summary: { reason: 'trace-input-not-found' }, gaps: [], evidence: [] };
   const input = scopeToIssue(loaded, options.issue);
   const results = await evaluateIssues(root, input, { ...options, memo: options.memo ?? new Map() });
-  const report = buildAcceptReport(input, results.flatMap((item) => item.gaps), results.flatMap((item) => item.evidence));
+  const mutation = results.find((item) => item.mutation)?.mutation;
+  const report = { ...buildAcceptReport(input, results.flatMap((item) => item.gaps), results.flatMap((item) => item.evidence)), ...(mutation ? { mutation } : {}) };
   if (options.write !== false) await writeAcceptReport(root, report, options);
   return report;
 }

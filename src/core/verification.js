@@ -1,6 +1,8 @@
 import { latestReceipt } from './receipt-store.js';
 import { treeState } from './tree-state.js';
 import { lastCheck } from './flow-state.js';
+import { listCommands } from './commands.js';
+import { treeKey } from './check-cache.js';
 
 // Verification proof gate. The Stop hook runs the check with
 // --skip-project-commands (no LLM, no arbitrary command in a hook), so the fast
@@ -17,6 +19,7 @@ import { lastCheck } from './flow-state.js';
 
 export const STALE_PROOF = 'a árvore mudou depois do último check completo';
 export const STALE_CHECK = 'a árvore mudou depois do último check';
+export const CACHED_MISMATCH = 'resultado em cache não corresponde à chave completa da árvore e da toolchain atuais';
 
 function receiptProblem(receipt) {
   if (!receipt) return 'nenhum receipt de verificação completa encontrado';
@@ -34,13 +37,28 @@ function stateProblem(receipt, state) {
   return receipt.stateId === state.stateId ? null : `${STALE_PROOF}; rode o check completo no estado atual`;
 }
 
+// Spec 007, RF-B1-8: a cached result proves the tree only when it was keyed on
+// the whole tree (scope `tree`) and its key is the one the current tree,
+// catalog command line and toolchain give. A subset result (`graph`) or one
+// from another toolchain does not prove the full suite ran on this tree.
+async function cacheProblem(root, receipt, state) {
+  const entries = receipt.cached ?? [];
+  const commands = entries.length ? await listCommands(root) : {};
+  for (const entry of entries) {
+    if (entry.scope !== 'tree') return `receipt reaproveitou ${entry.command} do cache de testes afetados (escopo ${entry.scope}); rode o check completo`;
+    const line = commands[entry.command]?.command;
+    if (!line || entry.key !== await treeKey(root, entry.command, line, state.stateId)) return `${CACHED_MISMATCH} (${entry.command}); rode o check completo`;
+  }
+  return null;
+}
+
 // `options.state`: the tree state this check already measured (memo).
 export async function verificationProof(root, options = {}) {
   const receipt = await latestReceipt(root);
   const problem = receiptProblem(receipt);
   if (problem) return { proven: false, reason: problem };
   const state = await (options.state ?? treeState(root));
-  const stale = stateProblem(receipt, state);
+  const stale = stateProblem(receipt, state) ?? await cacheProblem(root, receipt, state);
   if (stale) return { proven: false, reason: stale };
   return { proven: true, headSha: state.head, stateId: state.stateId };
 }
