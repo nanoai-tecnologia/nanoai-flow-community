@@ -46,6 +46,20 @@ export function nodeTestArgs(help, coverage = false, concurrency = 1) {
 
 export { selectedFiles };
 
+// Names of the failing tests in node:test output (TAP `not ok N - name` or the
+// spec reporter's `✖ name (12ms)`), deduplicated, in order. Repeated at the end
+// of stderr so a long log still shows them last.
+export function failingTests(output) {
+  const names = [];
+  for (const line of String(output).split(/\r?\n/)) {
+    const tap = line.match(/^\s*not ok \d+ - (.+?)(?:\s+#.*)?$/);
+    const spec = line.match(/^\s*✖ (.+?)(?: \([\d.]+m?s\))?$/);
+    const name = (tap?.[1] ?? spec?.[1])?.trim();
+    if (name && name !== 'failing tests:' && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
 export function coverageSummary(output) {
   const match = output.match(/# all files\s+\|\s*([\d.]+)\s+\|\s*([\d.]+)\s+\|\s*([\d.]+)/);
   if (!match) return null;
@@ -101,15 +115,23 @@ function run() {
   process.stdout.write(result.stdout ?? '');
   process.stderr.write(result.stderr ?? '');
   if (result.error) throw result.error;
-  if (result.status !== 0) process.exit(result.status ?? 1);
+  if (result.status !== 0) {
+    const failing = failingTests(`${result.stdout ?? ''}\n${result.stderr ?? ''}`);
+    if (failing.length) process.stderr.write(`\nTestes que falharam (${failing.length}):\n${failing.map((name) => `  ✖ ${name}`).join('\n')}\n`);
+    process.exitCode = result.status ?? 1;
+    return;
+  }
   if (coverage) enforceLegacyCoverage(help, `${result.stdout}\n${result.stderr}`);
 }
 
+// `process.exit` right after a large `process.stdout.write` drops what is still
+// buffered when stdout is a pipe (Linux CI): the TAP output was cut around test
+// 330 and the failing test never showed. Setting exitCode lets Node flush first.
 if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   try {
     run();
   } catch (error) {
     console.error(error.message);
-    process.exit(1);
+    process.exitCode = 1;
   }
 }

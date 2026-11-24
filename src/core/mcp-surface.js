@@ -7,7 +7,7 @@
 export const SURFACE = [
   {
     name: 'nano_inspect', param: 'target',
-    description: 'Lê o estado do projeto sem mudar código; target escolhe o quê (doctor devolve next).',
+    description: 'Lê o estado do projeto sem mudar código; target escolhe o quê. Use antes de mexer.',
     actions: {
       project: 'nano_inspect_project', stacks: 'nano_detect_stacks', commands: 'nano_list_commands', specs: 'nano_list_specs',
       doctor: 'nano_doctor', overview: 'nano_overview', assess: 'nano_assess', onboarding: 'nano_onboarding',
@@ -17,30 +17,30 @@ export const SURFACE = [
   },
   {
     name: 'nano_plan', param: 'action',
-    description: 'Cria artefatos de planejamento (spec, ADR, work item, worktree, change request).',
+    description: 'Cria artefatos de planejamento (spec, ADR, work item, worktree, change request). Use antes do código.',
     actions: {
       spec: 'nano_create_spec', adr: 'nano_create_adr', work_item: 'nano_create_work_item', decompose: 'nano_decompose_work_item',
       milestone: 'nano_create_milestone', brief: 'nano_create_brief', decision: 'nano_add_decision', worktree: 'nano_create_worktree',
       change_request: 'nano_create_change_request', review: 'nano_review_change_request'
     }
   },
-  { name: 'nano_start', description: 'Gate de entrada (DoR) da issue: prontidão, faixa e next. Rode antes de codar.', actions: { start: 'nano_start' } },
+  { name: 'nano_start', description: 'Gate de entrada (DoR) da issue: prontidão, faixa e next. Use antes de codar.', actions: { start: 'nano_start' } },
   {
     name: 'nano_check', param: 'action', default: 'check',
-    description: 'Verifica: gates do projeto (padrão), um comando do catálogo ou rank de candidatas. Devolve next e fix.',
+    description: 'Gates do projeto (padrão), comando do catálogo ou rank de candidatas; devolve next e fix. Use após cada mudança.',
     actions: { check: 'nano_run_check', command: 'nano_run_command', rank: 'nano_rank_candidates' }
   },
-  { name: 'nano_accept', description: 'Gate de saída (DoD): aceite no-bypass, faixa medida pelo diff, oráculo íntegro. Devolve next.', actions: { accept: 'nano_accept' } },
+  { name: 'nano_accept', description: 'Gate de saída (DoD): aceite no-bypass, faixa medida pelo diff, oráculo íntegro. Use ao concluir a issue.', actions: { accept: 'nano_accept' } },
   {
     name: 'nano_receipt', param: 'action', default: 'generate',
-    description: 'Evidência da tarefa: receipt com usage (padrão), stats de custo por tarefa aceita ou override humano.',
+    description: 'Evidência: receipt com usage (padrão), stats de custo por tarefa aceita ou override humano. Use ao fechar a tarefa.',
     actions: { generate: 'nano_generate_receipt', stats: 'nano_generate_receipt', override: 'nano_log_override' },
     preset: { stats: { stats: true } }
   },
-  { name: 'nano_files', param: 'action', description: 'Lê, escreve ou lista arquivos dentro da raiz do projeto (sandbox).', actions: { read: 'nano_read_file', write: 'nano_write_file', list: 'nano_list_files' } },
+  { name: 'nano_files', param: 'action', description: 'Lê, escreve ou lista arquivos na raiz do projeto (sandbox). Use sem acesso nativo a arquivos.', actions: { read: 'nano_read_file', write: 'nano_write_file', list: 'nano_list_files' } },
   {
     name: 'nano_setup', param: 'action',
-    description: 'Configura o contrato .nano/ (init, hooks, CI, emit, sync). Policy é decisão humana.',
+    description: 'Configura o contrato .nano/ (init, hooks, CI, emit, sync); policy é humana. Use na instalação.',
     actions: { init: 'nano_init', scaffold: 'nano_scaffold', hooks: 'nano_install_hooks', baseline: 'nano_create_baseline', ci: 'nano_generate_ci', emit: 'nano_emit', sync: 'nano_sync' }
   }
 ];

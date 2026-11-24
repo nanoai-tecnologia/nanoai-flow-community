@@ -5,7 +5,7 @@ import { analyzableFiles } from './sources.js';
 import { runCommand } from './runner.js';
 import { listCommands } from './commands.js';
 import { secretScan, debugScan, injectionScan } from './scan.js';
-import { contractsGate, specLinkGate, agentsGate, branchGate, contextFiles, contextCacheGate, contextBudgetGate, contextFreshGate } from './governance.js';
+import { contractsGate, specLinkGate, agentsGate, branchGate, contextFiles, contextCacheGate, contextBudgetGate, contextFreshGate, contextConditionalGate, contextMcpBudgetGate } from './governance.js';
 import { readBaseline, applyBaseline, writeBaseline, violationSignatures } from './baseline.js';
 import { checkScope } from './scope.js';
 import { analyzeFileFunctions } from './analyzers/index.js';
@@ -70,7 +70,7 @@ function secretAllowlist(security) {
 
 async function contextGates(root, quality) {
   const emitted = await contextFiles(root);
-  return Promise.all([contextCacheGate, contextBudgetGate, contextFreshGate].map((gate) => gate(root, quality, emitted)));
+  return Promise.all([contextCacheGate, contextBudgetGate, contextFreshGate, contextConditionalGate, contextMcpBudgetGate].map((gate) => gate(root, quality, emitted)));
 }
 
 async function observabilityGate(root) {
