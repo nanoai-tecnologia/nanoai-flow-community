@@ -10,10 +10,11 @@ import { verificationProof } from './verification.js';
 import { readQuality, ruleEnabled } from './policy.js';
 import { readPermissions } from './config.js';
 import { loadTraceInput } from './trace-input.js';
-import { readCeremony, tierPolicy } from './ceremony.js';
+import { readCeremony, tierPolicy, tierBudget } from './ceremony.js';
 import { declaredTier, validTier, effectiveTier } from './tier.js';
 import { releasedFindings } from './tamper.js';
-import { issueState, recordCheck, recordCheckState, updateIssueState } from './flow-state.js';
+import { issueState, recordCheck, recordCheckState, updateIssueState, recordHumanSteps, withEvents } from './flow-state.js';
+import { autonomyOf } from './autonomy.js';
 import { recordSnapshot } from './integrity.js';
 import { withFixes, fixFor } from './fixes.js';
 import { nextForStart, nextForCheck, nextForAccept, nextForReceipt, budgetState } from './next.js';
@@ -61,9 +62,17 @@ export async function flowContext(root, issue, options = {}) {
     permissions: await readPermissions(root),
     failures: state.streak ? { ...state.streak, escalateAfter: ceremony.escalate_after } : null,
     ciRounds: { count: state.ciRounds ?? 0, cap: ceremony.ci_rounds },
-    budget: budgetState(options.usage, policy.budget),
+    budget: budgetState(options.usage, tierBudget(ceremony, tier), tier),
     ...(await proofContext(root))
   };
+}
+
+// `next` of a flow tool, plus its bookkeeping: each human step lands in the
+// issue's event log (RF-A7-2) and a budget warning rides along for the CLI
+// line (RF-A6-2, ui-contract).
+async function planned(root, issue, ctx, steps) {
+  await recordHumanSteps(root, issue, steps);
+  return { next: steps, ...(ctx.budget?.warning ? { budgetWarning: ctx.budget.warning } : {}) };
 }
 
 const tiersFor = (issue, tier) => (issue ? { [issue]: tier } : undefined);
@@ -90,15 +99,18 @@ export async function checkFlow(root, args = {}) {
   const result = { ...raw, checks: withFixes(raw.checks) };
   const state = await recordCheck(root, issue, result, { ciRound: Boolean(args.ciRound) });
   const usageInfo = await usageForFlow(root, args, { issue, tier, state });
-  const next = nextForCheck(result, await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath }));
-  return detail === 'full' ? { ...result, usageReason: usageInfo.usageReason, next } : { ...conciseCheck(result), next };
+  const ctx = await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath });
+  const tail = await planned(root, issue, ctx, nextForCheck(result, ctx));
+  return detail === 'full' ? { ...result, usageReason: usageInfo.usageReason, ...tail } : { ...conciseCheck(result), ...tail };
 }
 
 async function startTier(root, args, issue) {
   const ceremony = await readCeremony(root);
   const declared = declaredTier(await traceIssue(root, issue, args.inputPath), ceremony);
   const chosen = effectiveTier(declared, validTier(args.tier), await releasedFindings(root, issue));
-  await updateIssueState(root, issue, (state) => ({ ...state, tier: chosen.source === 'declared' ? undefined : chosen.tier }));
+  // The start event opens the unattended window of the issue (RF-A7-2).
+  const events = issue ? [{ at: new Date().toISOString(), type: 'start' }] : [];
+  await updateIssueState(root, issue, (state) => withEvents({ ...state, tier: chosen.source === 'declared' ? undefined : chosen.tier }, events));
   return chosen;
 }
 
@@ -109,9 +121,10 @@ export async function startFlow(root, args = {}) {
   const report = await start(root, { issueId: issue, inputPath: args.inputPath, write: args.write !== false, tier: chosen.tier });
   // Spec 007 RF-A5-1: oracles are fingerprinted once the issue is ready, whatever `write` says.
   const integrity = report.ready ? await recordSnapshot(root, report.issue.id) : undefined;
-  const next = nextForStart(report, await flowContext(root, issue, { inputPath: args.inputPath }));
+  const ctx = await flowContext(root, issue, { inputPath: args.inputPath });
+  const tail = await planned(root, issue, ctx, nextForStart(report, ctx));
   const body = { ...report, tier: chosen.tier, ...(chosen.refused ? { tierRefused: chosen.refused } : {}), ...(integrity ? { integrity } : {}) };
-  return detail === 'full' ? { ...body, next } : { ...conciseStart(body), next };
+  return detail === 'full' ? { ...body, ...tail } : { ...conciseStart(body), ...tail };
 }
 
 export async function acceptFlow(root, args = {}) {
@@ -119,7 +132,8 @@ export async function acceptFlow(root, args = {}) {
   const tier = await issueTier(root, issue, { inputPath: args.inputPath });
   const options = { inputPath: args.inputPath, write: args.write !== false, runTests: args.runTests !== false, issue, measureIssue: issue, base: args.base, tiers: tiersFor(issue, tier) };
   const report = await accept(root, options);
-  return { ...report, next: nextForAccept(report, await flowContext(root, issue, { inputPath: args.inputPath })) };
+  const ctx = await flowContext(root, issue, { inputPath: args.inputPath });
+  return { ...report, ...(await planned(root, issue, ctx, nextForAccept(report, ctx))) };
 }
 
 export async function receiptFlow(root, args = {}) {
@@ -132,10 +146,12 @@ export async function receiptFlow(root, args = {}) {
   const receiptArgs = { ...args, issue, tier, tiers: tiersFor(issue, tier), usageInfo };
   const check = args.check ?? await receiptCheck(root, receiptArgs);
   await recordCheckState(root, issue, check);
-  const { check: stored, ...result } = await generateReceipt(root, { ...receiptArgs, check });
+  // RF-A7-2: autonomy only with an issue, from its event log.
+  const autonomy = issue ? autonomyOf(await issueState(root, issue)) : undefined;
+  const { check: stored, ...result } = await generateReceipt(root, { ...receiptArgs, check, autonomy });
   const checks = (result.summary.checks ?? []).map((check) => (check.status === 'failed' ? { ...check, fix: fixFor(check) } : check));
   const ctx = await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath });
-  return { ...result, next: nextForReceipt({ ...result.summary, checks }, ctx) };
+  return { ...result, ...(await planned(root, issue, ctx, nextForReceipt({ ...result.summary, checks }, ctx))) };
 }
 
 export async function doctorFlow(root, args = {}) {

@@ -13,7 +13,7 @@ export function detailOf(value) {
 const count = (value) => (Array.isArray(value) ? value.length : 0);
 
 function failedEntry(check) {
-  const entry = { name: check.name, ...(check.message ? { message: check.message } : {}), ...(check.fix ? { fix: check.fix } : {}) };
+  const entry = { name: check.name, ...(check.message ? { message: check.message } : {}), ...(check.failureClass ? { failureClass: check.failureClass } : {}), ...(check.fix ? { fix: check.fix } : {}) };
   if (Array.isArray(check.findings) && check.findings.length) entry.findings = check.findings.length;
   if (Array.isArray(check.violations) && check.violations.length) entry.violations = check.violations.slice(0, 3);
   return entry;

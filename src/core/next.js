@@ -62,19 +62,45 @@ export function guard(ctx = {}) {
   return null;
 }
 
-export function budgetState(usage, budget) {
+// Spec 007, RF-A6-1: share of the tier budget that triggers the progress step.
+export const WARN_PCT_DEFAULT = 70;
+const thousands = (value) => String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
+// Dimensions (tokens, turns) at or above warn_pct, with their numbers.
+function budgetWarning(used, budget, tier) {
+  const warnPct = Number(budget.warn_pct) > 0 ? Number(budget.warn_pct) : WARN_PCT_DEFAULT;
+  const dims = [['tokens', used.tokens, budget.tokens], ['turnos', used.turns, budget.turns]]
+    .filter(([, value, limit]) => Number.isFinite(limit) && limit > 0 && (value / limit) * 100 >= warnPct);
+  if (!dims.length) return null;
+  const pct = Math.floor(Math.max(...dims.map(([, value, limit]) => (value / limit) * 100)));
+  return { pct, detail: dims.map(([name, value, limit]) => `${name} ${thousands(value)}/${thousands(limit)}`).join(', '), ...(tier ? { tier } : {}) };
+}
+
+export function budgetState(usage, budget, tier) {
   if (!usage || !budget) return null;
-  const tokens = (usage.tokens?.input ?? 0) + (usage.tokens?.output ?? 0);
-  const overTurns = Number.isFinite(budget.turns) && (usage.turns ?? 0) > budget.turns;
-  const overTokens = Number.isFinite(budget.tokens) && tokens > budget.tokens;
-  if (!overTurns && !overTokens) return { exceeded: false };
-  const detail = overTurns ? `turnos ${usage.turns}/${budget.turns}` : `tokens ${tokens}/${budget.tokens}`;
+  const used = { tokens: (usage.tokens?.input ?? 0) + (usage.tokens?.output ?? 0), turns: usage.turns ?? 0 };
+  const overTurns = Number.isFinite(budget.turns) && used.turns > budget.turns;
+  const overTokens = Number.isFinite(budget.tokens) && used.tokens > budget.tokens;
+  if (!overTurns && !overTokens) {
+    const warning = budgetWarning(used, budget, tier);
+    return warning ? { exceeded: false, warning } : { exceeded: false };
+  }
+  const detail = overTurns ? `turnos ${usage.turns}/${budget.turns}` : `tokens ${used.tokens}/${budget.tokens}`;
   return { exceeded: true, fix: [`.nano/policies/ceremony.yml budget: ${detail}; humano decide subir a faixa ou encerrar.`] };
+}
+
+// RF-A6-2: above warn_pct, a human step comes first, with the numbers.
+function progressStep(warning) {
+  const tier = warning.tier ? ` ${warning.tier}` : '';
+  return human(`${warning.pct}% do orçamento da faixa${tier} (${warning.detail}); reporte progresso e decida continuar`, ['.nano/policies/ceremony.yml budget.warn_pct ajusta o limiar.']);
 }
 
 function withGuard(ctx, build) {
   const stop = guard(ctx);
-  return finish(stop ? [stop] : build(), ctx);
+  if (stop) return finish([stop], ctx);
+  const steps = build();
+  const warning = ctx.budget?.warning;
+  return finish(warning && steps.length ? [progressStep(warning), ...steps] : steps, ctx);
 }
 
 export function nextForStart(report, ctx = {}) {
@@ -109,6 +135,10 @@ function failedCheckNext(result, ctx) {
     return [call('nano_run_check', { issue, skipProjectCommands: false }, 'falta a prova de verificação: rode o check completo', failed[0].fix)];
   }
   const first = failed[0] ?? { name: 'check' };
+  // Infra only (RF-A7-1): repeat the check; no escalation hint.
+  if (failed.length && failed.every((item) => item.failureClass === 'infra')) {
+    return [call('nano_run_check', { issue }, `${first.message ?? `[infra] ${first.name}`}; repita o check`, first.fix)];
+  }
   const hint = escalation(ctx);
   if (hint) return [human(hint, first.fix)];
   return [call('nano_run_check', { issue }, `corrija ${first.name} e repita o check`, first.fix)];

@@ -3,7 +3,7 @@ import { promises as fs, createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { readText, exists, ensureDir } from './fs.js';
 import { readProject } from './config.js';
-import { LAYOUTS, receiptLine } from './receipt-format.js';
+import { LAYOUTS, receiptLine, expandLine } from './receipt-format.js';
 
 // Receipt store (spec 006 frente 5, RF-27, RF-29, RF-29a). Receipts live as one
 // compact line each in .nano/receipts/receipts.jsonl (default) and/or as a
@@ -40,7 +40,7 @@ async function lineReceipts(dir) {
   const lines = createInterface({ input: createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
   for await (const line of lines) {
     if (!line.trim()) continue;
-    try { out.push(JSON.parse(line)); } catch { /* a torn line never hides the others */ }
+    try { out.push(expandLine(JSON.parse(line))); } catch { /* a torn line never hides the others */ }
   }
   return out;
 }

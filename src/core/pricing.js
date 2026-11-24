@@ -26,7 +26,7 @@ export function validatePricing(pricing) {
   return errors;
 }
 
-function modelCost(tokens, price) {
+export function modelCost(tokens, price) {
   return KEYS.reduce((sum, key) => sum + ((tokens?.[key] ?? 0) * Number(price?.[key] ?? 0)) / 1_000_000, 0);
 }
 

@@ -15,13 +15,13 @@ import { verificationProof } from './verification.js';
 import { tamperGate } from './tamper.js';
 import { snapshotChecks } from './integrity.js';
 import { treeState } from './tree-state.js';
+import { classified } from './failure-class.js';
 
 // The gates of `check` (static, policy, governance, execution), without the
-// capability reports (doctor, trace, accept, oracle) and the --affected
-// priming that checks.js adds on top. Split so a test of one gate imports only
-// what gates need: the code graph then stops tying every gate test to doctor,
-// accept and trace, and --affected selects far fewer tests (spec 006, CA-15).
-// runCheck (checks.js) is still the one entry point of the real `check`.
+// capability reports and the --affected priming that checks.js adds on top.
+// Split so a test of one gate imports only what gates need: the code graph stops
+// tying every gate test to doctor, accept and trace (spec 006, CA-15). runCheck
+// (checks.js) is still the one entry point of the real `check`.
 
 async function checkFile(root, file, maxFile, maxFn) {
   const text = await readText(file);
@@ -100,7 +100,7 @@ async function policyGates(root, quality, security, architecture, files) {
 // With a memo, reuses what the composed `check`/accept already ran in this invocation.
 async function commandGate(root, options, name, gateName) {
   const result = await runCommand(root, name, { memo: options.memo });
-  const gate = { name: gateName, status: result.ok ? 'passed' : 'failed', message: result.ok ? undefined : `comando ${name} falhou (exit ${result.code})` };
+  const gate = classified({ name: gateName, status: result.ok ? 'passed' : 'failed', message: result.ok ? undefined : `comando ${name} falhou (exit ${result.code})` }, result, name);
   return result.reused ? { ...gate, reused: true } : gate;
 }
 
@@ -186,9 +186,9 @@ async function runProjectCommand(root, options, checks) {
   try {
     const result = await runCommand(root, options.command ?? 'check', { memo: options.memo });
     const message = result.failed?.length ? `falharam: ${result.failed.join(', ')}` : undefined;
-    checks.push({ name: 'commands:check', status: result.ok ? 'passed' : 'failed', message, result });
+    checks.push(classified({ name: 'commands:check', status: result.ok ? 'passed' : 'failed', message, result }, result, options.command ?? 'check'));
   } catch (error) {
-    checks.push({ name: 'commands:check', status: 'failed', message: error.message });
+    checks.push(classified({ name: 'commands:check', status: 'failed', message: error.message }, { ok: false, error: error.message }));
   }
 }
 
