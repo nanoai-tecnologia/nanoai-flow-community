@@ -1,4 +1,3 @@
-import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
@@ -13,9 +12,10 @@ import { BOOKKEEPING } from './tree-state.js';
 //
 // It runs on a throwaway copy of the index (GIT_INDEX_FILE), so the user's
 // staging area is never touched; the copy keeps git's stat cache, so only the
-// changed files are hashed. Objects it writes are ordinary loose objects that
-// `git gc` prunes. Three git processes: computed after a green check and, on
-// accept, only when the stateId no longer matches.
+// changed files are hashed. The copy lives next to the real index, inside the
+// git dir, so a crash leaves nothing in the system temp. Objects it writes are
+// ordinary loose objects that `git gc` prunes. Four git processes: computed
+// after a green full check and, on accept, only when the stateId moved.
 
 async function indexPath(root) {
   const result = await gitRun(root, ['rev-parse', '--git-path', 'index']);
@@ -25,12 +25,12 @@ async function indexPath(root) {
 async function withTempIndex(root, work) {
   const source = await indexPath(root);
   if (!source) return null;
-  const temp = path.join(os.tmpdir(), `nano-index-${process.pid}-${randomBytes(6).toString('hex')}`);
+  const temp = path.join(path.dirname(source), `nano-index-${process.pid}-${randomBytes(6).toString('hex')}`);
   try {
     await fs.copyFile(source, temp).catch((error) => { if (error.code !== 'ENOENT') throw error; });
     return await work({ GIT_INDEX_FILE: temp });
   } finally {
-    await fs.rm(temp, { force: true });
+    await Promise.all([fs.rm(temp, { force: true }), fs.rm(`${temp}.lock`, { force: true })]);
   }
 }
 
@@ -53,29 +53,41 @@ export async function contentTree(root) {
 }
 
 // Marking a criterion is the DoD ritual itself, not a change any check judges:
-// a diff that only ticks checkboxes in these files keeps the check valid.
-const MARKING_FILES = new Set(['acceptance-criteria.md', 'trace-input.json']);
-const WORK_ITEMS = '.nano/work-items/';
+// a diff that only ticks criteria in these files keeps the check valid. Paths
+// are relative to the project root and anchored, so a fixture with the same
+// name (tests/fixtures/trace-input.json) is a file like any other.
+const MARKING_PATHS = [
+  /^(\.nano\/)?trace-input\.json$/,
+  /^\.nano\/work-items\/[^/]+\.md$/,
+  /^specs\/[^/]+\/(acceptance-criteria\.md|trace-input\.json)$/
+];
 const CHECKBOX = /^(\s*[-*+]\s+)\[[ xX]\]/gm;
-const MARK_KEYS = new Set(['checked', 'done', 'completed']);
+// The keys trace-input reads as a criterion mark (trace-input.js).
+const MARK_KEYS = ['checked', 'done', 'completed'];
 
 export function isMarkingFile(rel) {
   const posix = rel.split(path.sep).join('/');
-  const workItem = (posix.startsWith(WORK_ITEMS) || posix.includes(`/${WORK_ITEMS}`)) && posix.endsWith('.md');
-  return MARKING_FILES.has(path.posix.basename(posix)) || workItem;
+  return MARKING_PATHS.some((pattern) => pattern.test(posix));
 }
 
+function unmarkCriterion(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+  return Object.fromEntries(Object.entries(item).map(([key, value]) => [key, MARK_KEYS.includes(key) && typeof value === 'boolean' ? false : value]));
+}
+
+// Only a mark of a criterion (an item of an `acceptanceCriteria` list) is
+// cleared; the same key anywhere else is content.
 function unmarkJson(value) {
   if (Array.isArray(value)) return value.map(unmarkJson);
   if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, MARK_KEYS.has(key) && typeof item === 'boolean' ? false : unmarkJson(item)]));
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === 'acceptanceCriteria' && Array.isArray(item) ? item.map(unmarkCriterion) : unmarkJson(item)]));
 }
 
-/** Content with every criterion mark cleared; null when it cannot be read. */
+/** Content with every criterion mark cleared; null when it cannot be read.
+ * Line endings are kept: a line-ending change is a change. */
 export function unmarked(rel, text) {
-  const normalized = text.replace(/\r\n/g, '\n');
-  if (!rel.endsWith('.json')) return normalized.replace(CHECKBOX, '$1[ ]');
-  try { return JSON.stringify(unmarkJson(JSON.parse(normalized))); } catch { return null; }
+  if (!rel.endsWith('.json')) return text.replace(CHECKBOX, '$1[ ]');
+  try { return JSON.stringify(unmarkJson(JSON.parse(text))); } catch { return null; }
 }
 
 async function blob(root, tree, rel) {
@@ -90,16 +102,26 @@ async function onlyMarks(root, before, after, rel) {
   return cleared !== null && cleared === unmarked(rel, now);
 }
 
+// Tree paths are relative to the repository top; marking paths to the root.
+async function rootRelative(root, files) {
+  const result = await gitRun(root, ['rev-parse', '--show-prefix']);
+  if (!result.ok) return null;
+  const prefix = result.stdout.trim();
+  return files.every((file) => file.startsWith(prefix)) ? files.map((file) => file.slice(prefix.length)) : null;
+}
+
 /**
  * Whether two content trees differ only by criterion marks: checkboxes in
- * acceptance-criteria.md / work items, or `checked` flags in trace-input.json.
- * Any other difference, a criterion's text included, answers false.
+ * acceptance-criteria.md / work items, or `checked` flags of criteria in
+ * trace-input.json. Any other difference, a criterion's text included, answers
+ * false.
  */
 export async function onlyMarkingChanges(root, before, after) {
   const diff = await gitRun(root, ['diff-tree', '-r', '-z', '--name-only', '--no-renames', before, after]);
   if (!diff.ok) return false;
   const files = diff.stdout.split('\0').filter(Boolean);
-  if (!files.length || !files.every(isMarkingFile)) return false;
+  const local = files.length ? await rootRelative(root, files) : null;
+  if (!local || !local.every(isMarkingFile)) return false;
   for (const rel of files) if (!(await onlyMarks(root, before, after, rel))) return false;
   return true;
 }

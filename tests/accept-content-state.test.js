@@ -85,16 +85,39 @@ test('check vermelho não grava conteúdo: commit depois dele segue vencendo o a
 
 test('isMarkingFile e unmarked: só critérios, só marcações', () => {
   assert.equal(isMarkingFile('specs/007-x/acceptance-criteria.md'), true);
+  assert.equal(isMarkingFile('specs/007-x/trace-input.json'), true);
   assert.equal(isMarkingFile('.nano/trace-input.json'), true);
-  assert.equal(isMarkingFile('pkg/.nano/work-items/WI-1-x.md'), true);
+  assert.equal(isMarkingFile('trace-input.json'), true);
+  assert.equal(isMarkingFile('.nano/work-items/WI-1-x.md'), true);
+  assert.equal(isMarkingFile('pkg/.nano/work-items/WI-1-x.md'), false, 'ancorado na raiz do projeto');
+  assert.equal(isMarkingFile('tests/fixtures/trace-input.json'), false, 'fixture com o mesmo nome é arquivo comum');
+  assert.equal(isMarkingFile('tests/fixtures/specs/x/acceptance-criteria.md'), false);
   assert.equal(isMarkingFile('specs/007-x/spec.md'), false);
-  assert.equal(isMarkingFile('tests/fixtures/acceptance.md'), false);
-  assert.equal(unmarked('a/acceptance-criteria.md', '- [x] A\r\n* [X] B\n'), unmarked('a/acceptance-criteria.md', '- [ ] A\n* [ ] B\n'));
+  assert.equal(unmarked('a/acceptance-criteria.md', '- [x] A\n* [X] B\n'), unmarked('a/acceptance-criteria.md', '- [ ] A\n* [ ] B\n'));
+  assert.notEqual(unmarked('a/acceptance-criteria.md', '- [x] A\r\n'), unmarked('a/acceptance-criteria.md', '- [ ] A\n'), 'fim de linha é mudança');
   assert.notEqual(unmarked('a/acceptance-criteria.md', '- [x] A\n'), unmarked('a/acceptance-criteria.md', '- [ ] B\n'));
   const json = (checked, ref) => JSON.stringify({ issues: [{ acceptanceCriteria: [{ id: 'CA-1', checked, testCommandRef: ref }] }] });
   assert.equal(unmarked('t/trace-input.json', json(true, 'test')), unmarked('t/trace-input.json', json(false, 'test')));
   assert.notEqual(unmarked('t/trace-input.json', json(true, 'test')), unmarked('t/trace-input.json', json(false, 'lint')), 'trocar o comando não é marcação');
+  const outside = (done) => JSON.stringify({ issues: [{ id: 'I-1', done, acceptanceCriteria: [] }] });
+  assert.notEqual(unmarked('t/trace-input.json', outside(true)), unmarked('t/trace-input.json', outside(false)), '`done` fora de um critério é conteúdo');
   assert.equal(unmarked('t/trace-input.json', '{quebrado'), null);
+});
+
+test('comando do check que reescreve arquivo: conteúdo não é gravado e o accept segue exigindo check', async () => {
+  const root = await flowProject();
+  await put(root, '.nano/commands.yml', 'commands:\n  check:\n    command: node -e "require(\'fs\').writeFileSync(\'src/app.js\', \'export const answer = 44;\\\\n\')"\n    safe: true\n');
+  commitAll(root, 'check que reescreve');
+  assert.equal((await checkFlow(root, { issue: ISSUE })).status, 'passed');
+  assert.equal((await lastCheck(root)).contentTree, undefined, 'a árvore mudou durante o check');
+  commitAll(root, 'commita a reescrita');
+  assert.equal(stale(await acceptFlow(root, { issue: ISSUE, write: false })), true);
+});
+
+test('check rápido (sem comandos do projeto) não grava conteúdo', async () => {
+  const root = await flowProject();
+  assert.equal((await checkFlow(root, { issue: ISSUE, skipProjectCommands: true })).status, 'passed');
+  assert.equal((await lastCheck(root)).contentTree, undefined);
 });
 
 test('secret-scan ignora a contabilidade do engine mesmo sem .gitignore', async () => {
@@ -102,10 +125,13 @@ test('secret-scan ignora a contabilidade do engine mesmo sem .gitignore', async 
   await put(root, '.gitignore', '');
   const value = 'aB3dE5fG7hJ9' + 'kL1mN3pQ5rS7tU9vW1xY';
   await put(root, '.nano/state/flow.json', `{"digest": "${value}"}\n`);
-  await put(root, 'START.json', `{"digest": "${value}"}\n`);
+  await put(root, '.nano/cache/entry.json', `{"digest": "${value}"}\n`);
   assert.equal((await secretScan(root)).status, 'passed', 'arquivo do engine não é segredo do projeto');
   await put(root, 'src/config.json', `{"token": "${value}"}\n`);
+  await put(root, 'pkg/.nano/state/x.json', `{"token": "${value}"}\n`);
+  await put(root, 'START.json', `{"token": "${value}"}\n`);
   const scan = await secretScan(root);
   assert.equal(scan.status, 'failed');
-  assert.deepEqual(scan.findings.map((item) => item.file), [path.join('src', 'config.json')]);
+  assert.deepEqual(scan.findings.map((item) => item.file).sort(), [path.join('START.json'), path.join('pkg', '.nano', 'state', 'x.json'), path.join('src', 'config.json')].sort(),
+    'fora da raiz .nano/ do engine, e nos relatórios da raiz, o scan continua');
 });

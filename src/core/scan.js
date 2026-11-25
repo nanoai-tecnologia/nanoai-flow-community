@@ -55,19 +55,19 @@ function highEntropyHit(line) {
   return Boolean(match) && tokenShaped(match[1]) && shannonEntropy(match[1]) >= 4.2;
 }
 
-// Files the engine itself writes (receipts, flow state, cache, reports) are
-// skipped even when the project's .gitignore forgets them: their hashes and
-// digests read as high-entropy secrets, and the agent then "fixes" the finding
-// by editing the project's .gitignore (eval, spec 007). `.nano/memory` stays
-// scanned: it is versioned and people edit it.
-const ENGINE_WRITTEN = BOOKKEEPING.filter((rel) => rel !== '.nano/memory');
+// Files the engine itself writes under the project's .nano/ (receipts, flow
+// state, cache, usage, history) are skipped even when the project's .gitignore
+// forgets them: their hashes and digests read as high-entropy secrets, and the
+// agent then "fixes" the finding by editing the project's .gitignore (eval,
+// spec 007). Anchored at the root, so a secret in some other `*/.nano/state/`
+// is still found. `.nano/memory` stays scanned (versioned, edited by people),
+// and so do the root reports: a project file may share their names.
+const ENGINE_WRITTEN = BOOKKEEPING.filter((rel) => rel.startsWith('.nano/') && rel !== '.nano/memory');
 
-// `.nano/...` entries match at any depth (a nested project has its own); the
-// root reports (START.md, TRACE.json...) only at the root.
 function isGeneratedPath(rel) {
   const posix = rel.split(path.sep).join('/');
-  return ENGINE_WRITTEN.some((item) => posix === item || posix.startsWith(`${item}/`)
-    || (item.startsWith('.nano/') && (posix.includes(`/${item}/`) || posix.endsWith(`/${item}`))));
+  if (posix.includes('.nano/receipts')) return true;
+  return ENGINE_WRITTEN.some((item) => posix === item || posix.startsWith(`${item}/`));
 }
 
 const ALLOW_MARKER = 'nano:' + 'allow-secret';

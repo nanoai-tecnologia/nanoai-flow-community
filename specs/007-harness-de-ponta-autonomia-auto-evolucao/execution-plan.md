@@ -101,6 +101,7 @@ Números dos abstracts; PDFs completos não foram lidos. Esforço: P pequeno, M 
   - `verification:state` em 12 de 16 execuções, logo depois de um check verde: o agente marcava critérios ou commitava, o `stateId` (que nomeia o HEAD) mudava e o accept pedia outro check completo;
   - `security:secret-scan` reprovava `.nano/state/flow.json` (6 execuções, T1/T3, baselines sem `.nano/state/` no `.gitignore`), e o agente editava o `.gitignore` do projeto.
   Corrigido com aval humano: o check verde grava a árvore de conteúdo, o accept compara conteúdo e aceita diff só de marcação de critério, e os scans ignoram a contabilidade do engine. A matriz em curso mede a 1.8.0, sem essas correções.
+  A revisão independente pegou um furo antes do merge: o `stateId` é medido antes dos comandos, e gravar o conteúdo depois deixaria passar arquivo reescrito pelo check (`eslint --fix`, snapshot). Só grava quando a árvore não mudou durante o check, e só em check completo. Limite que já vinha do RF-A4-1 e segue: arquivo ignorado pelo git que os testes leem não entra nem no `stateId` nem no conteúdo.
 
 ## Medições
 
