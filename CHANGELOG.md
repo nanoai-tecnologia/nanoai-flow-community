@@ -6,6 +6,11 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-11-25
+
+### Fixed
+- **Mover o card não vence o accept.** Diff em `trace-input.json` (raiz, `.nano/` ou `specs/*/`) que só muda a posição do card de uma issue (`column`, `columnHistory`, `assignees`), junto ou não da marcação de critérios, mantém o check válido (aliases de provider inclusos). Nenhum comando do check lê o card; as partes do check que leem (trace e o próprio accept) rodam de novo no accept, sem comandos nem testes: se o card movido reprova no trace (`invalid-column`, `milestone-incomplete`), o accept acusa com o gap do trace na evidência. `files`, `state` e qualquer outro campo seguem exigindo check. No eval (spec 007) a 1.9.1 ainda reprovava com `verification:state` quando o agente movia o card para Review depois do check verde; era também a causa de 3 das 15 reprovações desse tipo na 1.8.0.
+
 ## [1.9.1] - 2026-11-25
 
 ### Changed

@@ -32,7 +32,7 @@ async function tamperGaps(root, issueId, options) {
 // Spec 007 RF-A4-3: an edit after the last check means no check saw this tree.
 async function stateGaps(root, issueId, options) {
   if (options.verifyState === false) return [];
-  const stale = await stateGap(root, issueId);
+  const stale = await stateGap(root, issueId, { input: options.input, inputPath: options.inputPath });
   return stale ? [gap('verification:state', 'blocker', issueId, stale.message, stale.evidence, stale.fix)] : [];
 }
 

@@ -101,8 +101,8 @@ export async function stateGap(root, issue, options = {}) {
   const state = await (options.state ?? treeState(root));
   if (!state.stateId || state.stateId === last.stateId) return null;
   const content = await sameContent(root, last);
-  if (content.same) return null;
   const run = `nanoctl check${issue ? ` --issue ${issue}` : ''}`;
+  if (content.same) return content.marked ? markedGap(root, { last, state, content, run }, options) : null;
   return {
     message: `${STALE_CHECK} (${last.at}): o aceite não vale para um estado que nenhum check viu.`,
     evidence: { lastCheck: last.stateId, current: state.stateId, ...(content.current ? { lastContent: last.contentTree, currentContent: content.current } : {}) },
@@ -110,12 +110,31 @@ export async function stateGap(root, issue, options = {}) {
   };
 }
 
+// Only marks moved (criteria, card). A green check had a green trace, and the
+// trace is the part of the check that reads them: run it again (no command, no
+// test) instead of asking for the whole check.
+async function markedGap(root, { last, state, content, run }, options) {
+  // Loaded here: the Stop hook and the gates import this module (spec 006).
+  const { trace } = await import('./trace.js');
+  const report = await trace(root, { input: options.input, inputPath: options.inputPath, optional: true, write: false });
+  if (report.status !== 'failed') return null;
+  const gaps = report.gaps.filter((item) => ['blocker', 'high'].includes(item.severity)).map(({ kind, entityId, message }) => ({ kind, entityId, message }));
+  return {
+    message: `${STALE_CHECK} (${last.at}) só nas marcações, mas o trace reprova o estado atual: ${gaps.map((item) => `${item.kind} (${item.entityId})`).join(', ')}.`,
+    evidence: { lastCheck: last.stateId, current: state.stateId, lastContent: last.contentTree, currentContent: content.current, trace: gaps },
+    fix: [`verification:state: corrija o card ou critério apontado pelo trace (nanoctl trace) ou rode o check: ${run} (MCP: nano_run_check)`]
+  };
+}
+
 // The stateId moved, but that is not yet a tree no check saw (eval, spec 007):
 // a commit of exactly the checked content keeps the content tree, and ticking
-// criteria marks is the accept ritual itself. Anything else stays stale.
+// criteria marks and moving the card are the accept ritual itself. Anything
+// else stays stale.
 async function sameContent(root, last) {
   if (!last.contentTree) return { same: false };
   const current = await contentTree(root);
   if (!current) return { same: false };
-  return { same: current === last.contentTree || await onlyMarkingChanges(root, last.contentTree, current), current };
+  if (current === last.contentTree) return { same: true, current };
+  const marked = await onlyMarkingChanges(root, last.contentTree, current);
+  return { same: marked, marked, current };
 }
