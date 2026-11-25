@@ -68,6 +68,17 @@ async function isTransientGitFailure(root, args, result) {
 }
 
 // `options.env`: extra environment for this git call (e.g. GIT_INDEX_FILE).
+// A copy of the index for a throwaway GIT_INDEX_FILE keeps the original's
+// times. Git trusts an entry's stat only for a file older than the index file
+// (racy git, second granularity): with a fresh mtime on the copy, a file
+// rewritten in the same second as the index, with the same size, looked
+// unchanged, and the content tree / checkpoint missed it (flaky on fast CI).
+export async function copyIndex(source, target) {
+  await nodeFs.copyFile(source, target);
+  const stat = await nodeFs.stat(source);
+  await nodeFs.utimes(target, stat.atime, stat.mtime);
+}
+
 export async function gitRun(root, args, options = {}) {
   let result;
   for (let attempt = 0; attempt < MAX_GIT_ATTEMPTS; attempt += 1) {

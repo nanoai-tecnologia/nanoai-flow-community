@@ -176,3 +176,19 @@ test('diff da tarefa em projeto numa subpasta do repositório: caminhos relativo
   assert.deepEqual(diff.files.map((file) => file.path.split(path.sep).join('/')).sort(), ['src/a.js', 'src/b.js']);
   assert.equal(await baseContent(root, diff.base, 'src/a.js'), 'export const a = 1;\n');
 });
+
+test('contentTree vê arquivo reescrito no mesmo segundo do índice e com o mesmo tamanho (racy git)', async () => {
+  const { utimes } = await import('node:fs/promises');
+  const { initGit } = await import('./flow-fixture.js');
+  const { contentTree } = await import('../src/core/content-tree.js');
+  const root = await flowProject({ git: false });
+  const past = new Date(Math.floor(Date.now() / 1000) * 1000 - 60_000);
+  const app = path.join(root, 'src/app.js');
+  await utimes(app, past, past);
+  initGit(root);
+  const before = await contentTree(root);
+  await put(root, 'src/app.js', 'export const answer = 43;\n');
+  await utimes(app, past, past);
+  await utimes(path.join(root, '.git', 'index'), past, past);
+  assert.notEqual(await contentTree(root), before, 'mesmo tamanho e mtime: só a regra racy do índice obriga a reler');
+});
