@@ -6,6 +6,11 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-11-25
+
+### Changed
+- CI serializado (#53): `push` só em `main`, um run por PR (commit novo cancela o anterior; `main` nunca cancela) e matriz Node com `max-parallel: 1`. Os limites dos testes de tempo não mudaram.
+
 ### Fixed
 - **Accept compara conteúdo, não o sha do commit.** O check completo verde grava também a árvore de conteúdo (`lastCheck.contentTree`, `git write-tree` num índice temporário dentro do git dir, sem tocar o staging do usuário), desde que nenhum comando do check tenha reescrito a árvore. Quando o `stateId` muda, o accept só reprova com `verification:state` se o conteúdo mudou: commitar exatamente o que o check viu não exige outro check. No eval (spec 007, 1.8.0) esse gap aparecia em 12 de 16 execuções depois de um check verde.
 - **Marcar critério não vence o accept.** Diff que só marca critérios (`[ ]`→`[x]` em `specs/*/acceptance-criteria.md` e `.nano/work-items/*.md`; `checked`/`done`/`completed` de itens de `acceptanceCriteria` em `trace-input.json` na raiz, em `.nano/` ou em `specs/*/`) mantém o check válido. Texto do critério, comando dele, fim de linha ou qualquer outro arquivo continuam exigindo check.
