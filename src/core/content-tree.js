@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
-import { gitRun, copyIndex } from './git.js';
+import { gitRun } from './git.js';
+import { copyIndex } from './git-index.js';
 import { BOOKKEEPING } from './tree-state.js';
 
 // Content identity of the working tree (spec 007, eval follow-up). The stateId
