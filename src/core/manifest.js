@@ -118,7 +118,7 @@ const TRACE_INPUT_EXAMPLE = JSON.stringify({
     requiredLabels: ['type:feature'],
     doingStates: ['doing'],
     doneStates: ['done', 'closed', 'merged'],
-    branchPattern: '^(feat|fix|chore|hotfix)/'
+    branchPattern: '^(feat|fix|chore|hotfix|release)/'
   }
 }, null, 2) + '\n';
 

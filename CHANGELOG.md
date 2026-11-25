@@ -6,6 +6,9 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Changed
+- **Gitflow.** `feat/`, `fix/` e `chore/` entram em `develop`; `release/<versão>` leva `develop` a `main`, onde a tag `v*` dispara a release; `hotfix/` parte de `main`. O CI roda em push de `main` e `develop` e em todo PR. A convenção de branch do engine (`git:branch-convention`, `branchPattern` padrão do trace-input e do `init`) aceita `release/<versão>`, e o diff da tarefa neste repositório parte de `develop` (`scm.default_branch`).
+
 ### Fixed
 Atritos causados pelo próprio engine, achados auditando todos os gaps e checks reprovados das execuções do eval (spec 007, 1.6.2 a 1.9.2):
 - **Check rápido não apaga o check completo.** Um check sem os comandos do projeto (rápido ou `--affected`) na mesma árvore mantém o conteúdo que o check completo verificou; antes, marcar critério depois dele voltava a exigir check completo.

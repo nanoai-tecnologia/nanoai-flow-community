@@ -57,7 +57,7 @@ const EXACT = {
   'contracts:valid': contractFix,
   'workitems:spec-link': findingFix('require_spec_link', 'vincule a spec (specs/NNN-slug) no work item.'),
   'agents:scope': messageFix('.nano/agents/'),
-  'git:branch-convention': (check) => [`branch ${check.branch ?? '?'}: branch_convention (architecture.yml) — use feat|fix|chore|hotfix/<slug>.`],
+  'git:branch-convention': (check) => [`branch ${check.branch ?? '?'}: branch_convention (architecture.yml) — use feat|fix|chore|hotfix|release/<slug>.`],
   'architecture:neutrality': messageFix('.nano/neutrality.yml'),
   'operations:observability': messageFix('.nano/observability.yml'),
   'capability:observability': messageFix('.nano/observability.yml'),
