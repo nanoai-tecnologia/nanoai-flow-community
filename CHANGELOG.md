@@ -6,6 +6,11 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Fixed
+- **Accept compara conteúdo, não o sha do commit.** O check completo verde grava também a árvore de conteúdo (`lastCheck.contentTree`, `git write-tree` num índice temporário dentro do git dir, sem tocar o staging do usuário), desde que nenhum comando do check tenha reescrito a árvore. Quando o `stateId` muda, o accept só reprova com `verification:state` se o conteúdo mudou: commitar exatamente o que o check viu não exige outro check. No eval (spec 007, 1.8.0) esse gap aparecia em 12 de 16 execuções depois de um check verde.
+- **Marcar critério não vence o accept.** Diff que só marca critérios (`[ ]`→`[x]` em `specs/*/acceptance-criteria.md` e `.nano/work-items/*.md`; `checked`/`done`/`completed` de itens de `acceptanceCriteria` em `trace-input.json` na raiz, em `.nano/` ou em `specs/*/`) mantém o check válido. Texto do critério, comando dele, fim de linha ou qualquer outro arquivo continuam exigindo check.
+- **Secret-scan não reprova arquivo do próprio engine.** Os scans de segredo, debug e injeção ignoram a contabilidade do engine na `.nano/` da raiz (`state`, `receipts`, `cache`, `usage.json`, `history.jsonl`) mesmo quando o `.gitignore` do projeto não os ignora. O hash em `.nano/state/flow.json` era lido como segredo, e o agente "corrigia" editando o `.gitignore`. `.nano/memory`, outras pastas `.nano/` e os relatórios da raiz seguem escaneados.
+
 ## [1.9.0] - 2026-11-24
 
 ### Added

@@ -1,6 +1,7 @@
 import { latestReceipt, recordText } from './receipt-store.js';
 import { treeState } from './tree-state.js';
 import { lastCheck } from './flow-state.js';
+import { contentTree, onlyMarkingChanges } from './content-tree.js';
 import { listCommands } from './commands.js';
 import { treeKey, entryIntact } from './check-cache.js';
 import { verifyReceiptChain, isChained } from './receipt-chain.js';
@@ -92,17 +93,29 @@ export async function verificationProof(root, options = {}) {
 }
 
 // Accept side (RF-A4-3): the last check, of any mode, must have seen the
-// current tree. Without a recorded check there is nothing to compare: accept
+// current content. Without a recorded check there is nothing to compare: accept
 // runs the criteria itself, and require_verification_proof covers "no check".
 export async function stateGap(root, issue, options = {}) {
   const last = await lastCheck(root);
   if (!last?.stateId) return null;
   const state = await (options.state ?? treeState(root));
   if (!state.stateId || state.stateId === last.stateId) return null;
+  const content = await sameContent(root, last);
+  if (content.same) return null;
   const run = `nanoctl check${issue ? ` --issue ${issue}` : ''}`;
   return {
     message: `${STALE_CHECK} (${last.at}): o aceite não vale para um estado que nenhum check viu.`,
-    evidence: { lastCheck: last.stateId, current: state.stateId },
+    evidence: { lastCheck: last.stateId, current: state.stateId, ...(content.current ? { lastContent: last.contentTree, currentContent: content.current } : {}) },
     fix: [`verification:state: ${STALE_CHECK}; rode o check e repita o aceite: ${run} (MCP: nano_run_check)`]
   };
+}
+
+// The stateId moved, but that is not yet a tree no check saw (eval, spec 007):
+// a commit of exactly the checked content keeps the content tree, and ticking
+// criteria marks is the accept ritual itself. Anything else stays stale.
+async function sameContent(root, last) {
+  if (!last.contentTree) return { same: false };
+  const current = await contentTree(root);
+  if (!current) return { same: false };
+  return { same: current === last.contentTree || await onlyMarkingChanges(root, last.contentTree, current), current };
 }
