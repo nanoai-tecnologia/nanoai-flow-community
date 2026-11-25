@@ -75,15 +75,39 @@ function unmarkCriterion(item) {
   return Object.fromEntries(Object.entries(item).map(([key, value]) => [key, MARK_KEYS.includes(key) && typeof value === 'boolean' ? false : value]));
 }
 
-// Only a mark of a criterion (an item of an `acceptanceCriteria` list) is
-// cleared; the same key anywhere else is content.
+// Moving the card is the board protocol start and accept hand the agent; no
+// check command reads it. The parts of the check that do (trace, accept) run
+// again on accept when only marks moved (verification.js). The eval still found
+// the move after a green check forcing another full check (1.9.1, and 3 of the
+// 15 stale accepts of 1.8.0). Only these keys of an issue (provider aliases
+// included, provider-input-adapters.js) are dropped: `files`, `state` and the
+// rest stay content.
+const BOARD_KEYS = [
+  'column', 'coluna', 'boardColumn', 'board_column',
+  'columnHistory', 'column_history', 'workflowHistory',
+  'assignees', 'assignedTo', 'assigned_to'
+];
+
+function unmarkIssue(issue) {
+  if (!issue || typeof issue !== 'object' || Array.isArray(issue)) return unmarkJson(issue);
+  return unmarkJson(Object.fromEntries(Object.entries(issue).filter(([key]) => !BOARD_KEYS.includes(key))));
+}
+
+// Only a mark of a criterion (an item of an `acceptanceCriteria` list) and the
+// card position of an issue (an item of `issues`) are cleared; the same key
+// anywhere else is content.
 function unmarkJson(value) {
   if (Array.isArray(value)) return value.map(unmarkJson);
   if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === 'acceptanceCriteria' && Array.isArray(item) ? item.map(unmarkCriterion) : unmarkJson(item)]));
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => {
+    if (key === 'acceptanceCriteria' && Array.isArray(item)) return [key, item.map(unmarkCriterion)];
+    if (key === 'issues' && Array.isArray(item)) return [key, item.map(unmarkIssue)];
+    return [key, unmarkJson(item)];
+  }));
 }
 
-/** Content with every criterion mark cleared; null when it cannot be read.
+/** Content with every criterion mark and card position cleared; null when it
+ * cannot be read.
  * Line endings are kept: a line-ending change is a change. */
 export function unmarked(rel, text) {
   if (!rel.endsWith('.json')) return text.replace(CHECKBOX, '$1[ ]');
@@ -112,9 +136,9 @@ async function rootRelative(root, files) {
 
 /**
  * Whether two content trees differ only by criterion marks: checkboxes in
- * acceptance-criteria.md / work items, or `checked` flags of criteria in
- * trace-input.json. Any other difference, a criterion's text included, answers
- * false.
+ * acceptance-criteria.md / work items, `checked` flags of criteria and the
+ * card position (column, history, assignees) of issues in trace-input.json.
+ * Any other difference, a criterion's text included, answers false.
  */
 export async function onlyMarkingChanges(root, before, after) {
   const diff = await gitRun(root, ['diff-tree', '-r', '-z', '--name-only', '--no-renames', before, after]);

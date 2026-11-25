@@ -135,3 +135,51 @@ test('secret-scan ignora a contabilidade do engine mesmo sem .gitignore', async 
   assert.deepEqual(scan.findings.map((item) => item.file).sort(), [path.join('START.json'), path.join('pkg', '.nano', 'state', 'x.json'), path.join('src', 'config.json')].sort(),
     'fora da raiz .nano/ do engine, e nos relatórios da raiz, o scan continua');
 });
+
+async function editIssue(root, change) {
+  const file = path.join(root, '.nano/trace-input.json');
+  const input = JSON.parse(await readFile(file, 'utf8'));
+  change(input.issues[0]);
+  await put(root, '.nano/trace-input.json', JSON.stringify(input));
+}
+
+const moveCard = (issue) => {
+  issue.column = 'Doing';
+  issue.columnHistory = ['Ready', 'Doing'];
+  issue.assignees = ['agent'];
+};
+
+test('mover o card (coluna, histórico, responsável) depois do check não vence o accept', async () => {
+  const root = await checkedProject();
+  await markCriteria(root);
+  await editIssue(root, moveCard);
+  const report = await acceptFlow(root, { issue: ISSUE, write: false });
+  assert.equal(stale(report), false);
+  commitAll(root, 'move o card');
+  assert.equal(stale(await acceptFlow(root, { issue: ISSUE, write: false })), false, 'mover e commitar também vale');
+});
+
+test('mover o card junto de outra mudança na issue vence o accept', async () => {
+  const root = await checkedProject();
+  await editIssue(root, (issue) => { moveCard(issue); issue.files = ['src/app.js']; });
+  assert.equal(stale(await acceptFlow(root, { issue: ISSUE, write: false })), true, '`files` muda o escopo do check');
+});
+
+test('card movido para onde o trace reprova: o accept roda o trace de novo e acusa', async () => {
+  const root = await checkedProject();
+  await editIssue(root, (issue) => { issue.column = 'Limbo'; });
+  const gap = (await acceptFlow(root, { issue: ISSUE, write: false })).gaps.find((item) => item.kind === 'verification:state');
+  assert.ok(gap, 'o check viu um trace verde; o card movido reprova no trace');
+  assert.deepEqual(gap.evidence.trace.map((item) => item.kind), ['invalid-column']);
+  assert.match(gap.fix[0], /trace/);
+});
+
+test('unmarked: posição do card só é limpa dentro de uma issue', () => {
+  const issue = (extra) => JSON.stringify({ issues: [{ id: 'I-1', state: 'open', ...extra, acceptanceCriteria: [] }] });
+  assert.equal(unmarked('t/trace-input.json', issue({ column: 'Doing', columnHistory: ['Ready', 'Doing'], assignees: ['a'] })), unmarked('t/trace-input.json', issue({ column: 'Ready' })));
+  assert.equal(unmarked('t/trace-input.json', issue({ boardColumn: { name: 'Doing' }, assignedTo: ['a'] })), unmarked('t/trace-input.json', issue({ coluna: 'Ready' })), 'aliases de provider');
+  assert.notEqual(unmarked('t/trace-input.json', issue({ state: 'closed' })), unmarked('t/trace-input.json', issue({})), '`state` é conteúdo');
+  assert.notEqual(unmarked('t/trace-input.json', issue({ files: ['a.js'] })), unmarked('t/trace-input.json', issue({})), '`files` é conteúdo');
+  const top = (column) => JSON.stringify({ workflow: { column }, issues: [] });
+  assert.notEqual(unmarked('t/trace-input.json', top('A')), unmarked('t/trace-input.json', top('B')), '`column` fora de uma issue é conteúdo');
+});
