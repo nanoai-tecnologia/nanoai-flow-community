@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { readText, writeText, exists } from './fs.js';
 import { isInfra } from './failure-class.js';
+import { contentTree } from './content-tree.js';
 
 // Per-issue flow state, local and not versioned (.nano/state/flow.json): how
 // many checks ran, the current streak of failures of the same gate (escalation
@@ -44,11 +45,15 @@ function streak(previous, gate) {
 
 // The tree state a check saw (spec 007, RF-A4-3): accept compares it with the
 // current one. Kept per issue entry; lastCheck reads the newest of them.
-function checkMark(result) {
+// `contentTree` (green checks only): the content identity accept falls back to
+// when the stateId moved, so a commit or a criterion mark does not cost a check.
+function checkMark(result, content) {
   if (!result.stateId) return {};
   const full = result.projectCommandsRun === true && (!result.affected || result.affected.mode === 'full');
-  return { lastCheck: { stateId: result.stateId, status: result.status, full, at: new Date().toISOString() } };
+  return { lastCheck: { stateId: result.stateId, status: result.status, full, at: new Date().toISOString(), ...(content ? { contentTree: content } : {}) } };
 }
+
+const contentOf = (root, result) => (result.stateId && result.status === 'passed' ? contentTree(root) : null);
 
 // Event log of an issue (spec 007, RF-A7-2): start, check and human-step
 // events, the source of the receipt `autonomy`. Bounded: past MAX_EVENTS the
@@ -78,14 +83,15 @@ function nextStreak(current, result, failed) {
 
 // Records one check run: attempts, failure streak of the first failed gate,
 // CI rounds when the run is flagged as a CI round, and the check event.
-export function recordCheck(root, issue, result, options = {}) {
+export async function recordCheck(root, issue, result, options = {}) {
   const failed = (result.checks ?? []).filter((check) => check.status === 'failed');
+  const content = await contentOf(root, result);
   return updateIssueState(root, issue, (current) => withEvents({
     ...current,
     checks: (current.checks ?? 0) + 1,
     streak: nextStreak(current, result, failed),
     ciRounds: (current.ciRounds ?? 0) + (options.ciRound ? 1 : 0),
-    ...checkMark(result)
+    ...checkMark(result, content)
   }, issue ? [checkEvent(failed)] : []));
 }
 
@@ -100,8 +106,9 @@ export async function recordHumanSteps(root, issue, steps = []) {
 
 // The check a receipt runs is a check too, but not an attempt of the issue:
 // only the tree state it saw is recorded.
-export function recordCheckState(root, issue, result) {
-  return updateIssueState(root, issue, (current) => ({ ...current, ...checkMark(result) }));
+export async function recordCheckState(root, issue, result) {
+  const content = await contentOf(root, result);
+  return updateIssueState(root, issue, (current) => ({ ...current, ...checkMark(result, content) }));
 }
 
 export async function lastCheck(root) {

@@ -35,7 +35,7 @@ Onda A detalhada; ondas B e C ganham requisitos ao abrir cada marco (ver `execut
 
 - **RF-A4-1** `stateId` = hash de `HEAD` + `git diff --binary HEAD` + conteúdo dos arquivos não rastreados e não ignorados. Calculado pelo `check` e gravado no receipt.
 - **RF-A4-2** `verificationProof` aceita só receipt cujo `stateId` é igual ao atual; diferente, motivo "a árvore mudou depois do último check completo".
-- **RF-A4-3** `accept` reprova quando há edição depois do último check (o `stateId` do último check difere do atual), com `fix` apontando o check a rodar.
+- **RF-A4-3** `accept` reprova quando há edição depois do último check (o `stateId` do último check difere do atual), com `fix` apontando o check a rodar. Revisão pós-eval (2026-11-25, aval humano): depois de um check verde, o `accept` compara a árvore de conteúdo (`lastCheck.contentTree`). Não reprova quando o conteúdo é o mesmo (commit do que o check viu) nem quando o diff só marca critérios (checkbox em `acceptance-criteria.md`/work item, `checked` em `trace-input.json`). O `verificationProof` (RF-A4-2) segue pelo `stateId`.
 
 ### A5 — integridade além do diff
 

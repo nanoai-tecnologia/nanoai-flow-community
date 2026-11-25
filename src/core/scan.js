@@ -2,6 +2,7 @@ import path from 'node:path';
 import { readText } from './fs.js';
 import { analyzableFiles } from './sources.js';
 import { isCodeFile } from './policy.js';
+import { BOOKKEEPING } from './tree-state.js';
 
 const SECRET_PATTERNS = [
   { rule: 'aws-access-key', regex: new RegExp('AKIA' + '[0-9A-Z]{16}') },
@@ -54,8 +55,19 @@ function highEntropyHit(line) {
   return Boolean(match) && tokenShaped(match[1]) && shannonEntropy(match[1]) >= 4.2;
 }
 
+// Files the engine itself writes (receipts, flow state, cache, reports) are
+// skipped even when the project's .gitignore forgets them: their hashes and
+// digests read as high-entropy secrets, and the agent then "fixes" the finding
+// by editing the project's .gitignore (eval, spec 007). `.nano/memory` stays
+// scanned: it is versioned and people edit it.
+const ENGINE_WRITTEN = BOOKKEEPING.filter((rel) => rel !== '.nano/memory');
+
+// `.nano/...` entries match at any depth (a nested project has its own); the
+// root reports (START.md, TRACE.json...) only at the root.
 function isGeneratedPath(rel) {
-  return rel.includes(`.nano${path.sep}receipts`);
+  const posix = rel.split(path.sep).join('/');
+  return ENGINE_WRITTEN.some((item) => posix === item || posix.startsWith(`${item}/`)
+    || (item.startsWith('.nano/') && (posix.includes(`/${item}/`) || posix.endsWith(`/${item}`))));
 }
 
 const ALLOW_MARKER = 'nano:' + 'allow-secret';

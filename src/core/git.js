@@ -35,10 +35,10 @@ const WORKTREE_ISOLATION = Object.freeze({
 // Streams decode as UTF-8 text: a multi-byte character split across two
 // chunks stays intact instead of turning into replacement characters, so a
 // path or diff reads the same on every run (the tree state hashes it).
-function gitAttempt(root, args) {
+function gitAttempt(root, args, env) {
   return new Promise((resolve) => {
     let child;
-    try { child = spawn('git', args, { cwd: root, windowsHide: true }); } catch (error) {
+    try { child = spawn('git', args, { cwd: root, windowsHide: true, ...(env ? { env: { ...process.env, ...env } } : {}) }); } catch (error) {
       resolve({ code: -1, stdout: '', stderr: `git não disponível: ${error.message}`, errorCode: error.code, ok: false });
       return;
     }
@@ -67,10 +67,11 @@ async function isTransientGitFailure(root, args, result) {
   return NOT_A_REPOSITORY.test(result.stderr) && await pathExists(path.join(root, '.git'));
 }
 
-export async function gitRun(root, args) {
+// `options.env`: extra environment for this git call (e.g. GIT_INDEX_FILE).
+export async function gitRun(root, args, options = {}) {
   let result;
   for (let attempt = 0; attempt < MAX_GIT_ATTEMPTS; attempt += 1) {
-    result = await gitAttempt(root, args);
+    result = await gitAttempt(root, args, options.env);
     if (result.ok || !(await isTransientGitFailure(root, args, result)) || attempt + 1 === MAX_GIT_ATTEMPTS) return result;
     await pause(75 * (attempt + 1));
   }

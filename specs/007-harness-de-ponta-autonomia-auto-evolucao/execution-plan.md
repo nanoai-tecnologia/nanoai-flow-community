@@ -96,6 +96,11 @@ Números dos abstracts; PDFs completos não foram lidos. Esforço: P pequeno, M 
 - (2026-11-24) Reprovar o `accept --issue` por critério pendente quebrava o CA-05 da spec 005 (o fluxo que só segue `next[0]` virava loop de `nano_accept`). A correção (#40) antecipa critérios e quadro como aviso na primeira chamada.
 - (2026-11-24) A classificação `infra` procura códigos de rede/disco no fim da saída: um teste que falha por bug real e imprime `ECONNREFUSED` sairia como `infra`. Endurecer usando os nomes de teste que falharam (agora no fim do stderr, #38) como sinal de `code`.
 - (2026-11-24) O teste `RNF-06` (transcript de 10 MB em < 500 ms) falha sob carga no runner do CI (745 ms com 6 jobs). Trocar por limite relativo afrouxa um oráculo de desempenho: decisão humana pendente.
+- (2026-11-25) Decidido: serializar o CI, sem afrouxar limite (#53). `push` só em `main`, um run por PR e matriz com `max-parallel: 1`.
+- (2026-11-25) Eval parcial (33 de 60 execuções): a 1.8.0 custou ~19% mais que a 1.6.2 (US$ 3,12 contra 2,62 por execução; 164 contra 135 turnos; `nano_check` 4,6 contra 2,2 chamadas), com qualidade igual (100%). Retrabalho criado pelo engine:
+  - `verification:state` em 12 de 16 execuções, logo depois de um check verde: o agente marcava critérios ou commitava, o `stateId` (que nomeia o HEAD) mudava e o accept pedia outro check completo;
+  - `security:secret-scan` reprovava `.nano/state/flow.json` (6 execuções, T1/T3, baselines sem `.nano/state/` no `.gitignore`), e o agente editava o `.gitignore` do projeto.
+  Corrigido com aval humano: o check verde grava a árvore de conteúdo, o accept compara conteúdo e aceita diff só de marcação de critério, e os scans ignoram a contabilidade do engine. A matriz em curso mede a 1.8.0, sem essas correções.
 
 ## Medições
 
