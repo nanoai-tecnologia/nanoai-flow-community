@@ -5,6 +5,7 @@ import { loadGraph } from './graph.js';
 import { ambiguityQuestions, ambiguityGap } from './ambiguity.js';
 import { seedContext } from './seed-context.js';
 import { evolutionGaps } from './evolution-proposals.js';
+import { inProgress } from './workflow-progress.js';
 
 // Definition-of-Ready gate: closes the symmetry of the trace → start → accept
 // cycle. trace covers planning, accept covers the exit; without start the
@@ -17,7 +18,7 @@ const lower = (value) => String(value ?? '').toLowerCase();
 const REFINING = ['refining', 'refinement', 'refinamento', 'backlog', 'triage', 'icebox'];
 
 function isDoing(issue, workflow) {
-  return workflow.doingStates.includes(lower(issue.state)) || workflow.doingStates.includes(lower(issue.column));
+  return inProgress(workflow, issue.state) || inProgress(workflow, issue.column);
 }
 
 function isDone(issue, workflow) {

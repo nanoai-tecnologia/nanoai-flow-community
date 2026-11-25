@@ -4,6 +4,9 @@ import { taskDiff } from './diff.js';
 import { tamperGate } from './tamper.js';
 import { SNAPSHOT, snapshotGap } from './integrity.js';
 import { stateGap } from './verification.js';
+import path from 'node:path';
+import { readText } from './fs.js';
+import { emittedTargets } from './emitters.js';
 
 // Tier side of the accept gate (spec 005, RF-15, RF-17, RF-27). A trivial issue
 // does not owe the board ritual (card, assignee, workflow, change request), but
@@ -41,7 +44,15 @@ async function stateGaps(root, issueId, options) {
 export async function tierContext(root, options = {}) {
   const ceremony = await readCeremony(root);
   const diff = options.measureIssue ? await taskDiff(root, options.base, options.memo) : null;
-  return { ceremony, diff, tiers: options.tiers ?? {} };
+  return { ceremony, diff, generated: diff ? await generatedFiles(root) : [], tiers: options.tiers ?? {} };
+}
+
+// Context files `emit` writes, when they still hold exactly what it would write:
+// a copy of .nano/model/rules.md, not task size (tier.js). A hand-edited one counts.
+async function generatedFiles(root) {
+  const targets = await emittedTargets(root).catch(() => []);
+  const same = await Promise.all(targets.map(async (target) => typeof target.content === 'string' && (await readText(path.join(root, target.file), null)) === target.content));
+  return targets.filter((_, index) => same[index]).map((target) => target.file);
 }
 
 export function tierOf(issue, context) {
@@ -51,6 +62,6 @@ export function tierOf(issue, context) {
 export async function tierGaps(root, issue, context, options = {}) {
   if (issue.id !== options.measureIssue) return [];
   const tier = tierOf(issue, context);
-  const underdeclared = tierGap(issue.id, tier, context.diff, context.ceremony);
+  const underdeclared = tierGap(issue.id, tier, context.diff, context.ceremony, context.generated);
   return [...(underdeclared ? [underdeclared] : []), ...(await stateGaps(root, issue.id, options)), ...(await tamperGaps(root, issue.id, options))];
 }

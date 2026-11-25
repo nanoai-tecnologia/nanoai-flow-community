@@ -97,8 +97,17 @@ export function citedPaths(text) {
 }
 
 // A path the project gitignores is a local artifact (`init` creates it, the
-// checkout does not carry it): its absence is not a stale citation.
+// checkout does not carry it): its absence is not a stale citation. Neither is
+// an artifact the engine derives on demand: the default rules cite the memory
+// index, which `memory build` writes from the receipts, so a fresh checkout of
+// a project that does not version it failed this gate before any work (eval,
+// spec 007: 6 to 8 runs per version).
+// Same path as memory.js INDEX (a test holds them together); not imported, so
+// the gates do not load the memory module.
+export const DERIVED = new Set(['.nano/memory/index.md']);
+
 async function missing(root, file, cited) {
+  if (DERIVED.has(path.posix.normalize(cited.replace(/\\/g, '/')))) return false;
   const candidates = [path.join(root, cited), path.join(root, path.dirname(file), cited)];
   for (const candidate of candidates) {
     if (await exists(candidate)) return false;

@@ -5,6 +5,7 @@ import { tierContext, tierOf, relaxForTier, tierGaps } from './accept-tier.js';
 import { mutationStep } from './mutation-gate.js';
 import { hiddenEvidence, hiddenGaps, isHiddenCriterion } from './hidden-checks.js';
 import { releasedFindings } from './tamper.js';
+import { inProgress } from './workflow-progress.js';
 
 const gap = (kind, severity, entityId, message, evidence = {}) => ({ kind, severity, entityId, message, evidence });
 const lower = (value) => String(value ?? '').toLowerCase();
@@ -16,7 +17,7 @@ function isDone(issue, workflow) {
 }
 
 function isDoing(issue, workflow) {
-  return workflow.doingStates.includes(lower(issue.state)) || workflow.doingStates.includes(lower(issue.column));
+  return inProgress(workflow, issue.state) || inProgress(workflow, issue.column);
 }
 
 function historyColumns(issue) {

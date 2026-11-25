@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
-import { gitRun } from './git.js';
+import { gitRun, copyIndex } from './git.js';
 import { BOOKKEEPING } from './tree-state.js';
 
 // Content identity of the working tree (spec 007, eval follow-up). The stateId
@@ -27,7 +27,7 @@ async function withTempIndex(root, work) {
   if (!source) return null;
   const temp = path.join(path.dirname(source), `nano-index-${process.pid}-${randomBytes(6).toString('hex')}`);
   try {
-    await fs.copyFile(source, temp).catch((error) => { if (error.code !== 'ENOENT') throw error; });
+    await copyIndex(source, temp).catch((error) => { if (error.code !== 'ENOENT') throw error; });
     return await work({ GIT_INDEX_FILE: temp });
   } finally {
     await Promise.all([fs.rm(temp, { force: true }), fs.rm(`${temp}.lock`, { force: true })]);

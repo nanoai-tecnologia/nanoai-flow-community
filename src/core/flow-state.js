@@ -46,7 +46,7 @@ function streak(previous, gate) {
 
 // The tree state a check saw (spec 007, RF-A4-3): accept compares it with the
 // current one. Kept per issue entry; lastCheck reads the newest of them.
-// `contentTree` (green full checks only): the content identity accept falls back to
+// `contentTree` (see contentOf): the content identity accept falls back to
 // when the stateId moved, so a commit or a criterion mark does not cost a check.
 function checkMark(result, content) {
   if (!result.stateId) return {};
@@ -54,12 +54,37 @@ function checkMark(result, content) {
   return { lastCheck: { stateId: result.stateId, status: result.status, full, at: new Date().toISOString(), ...(content ? { contentTree: content } : {}) } };
 }
 
-// Only a green full check vouches for content, and only for the tree it ran on:
-// stateId is measured before the commands, so a command that rewrote files
-// (`eslint --fix`, a snapshot update) leaves a tree no command tested.
-async function contentOf(root, result) {
+// Only a full check whose code checks all passed vouches for content, and only
+// for the tree it ran on: stateId is measured before the commands, so a command
+// that rewrote files (`eslint --fix`, a snapshot update) leaves a tree no command
+// tested. A `capability:accept` red only by board or tier gaps still vouches:
+// accept judges those gaps again itself, and fixing them is a mark or start, not
+// code (eval, spec 007: a missing assignee cost a whole check).
+// A later check of the same tree that did not run the commands (fast, affected)
+// keeps the content the full check vouched for: it is the same tree (eval: a
+// fast check right after the full one sent accept back to a full check).
+// Only board and tier gaps: a criterion whose test failed (acceptance-unverified)
+// or anything else in the accept report keeps the check from vouching. Same
+// kinds as accept-tier.js BOARD_GAPS plus the tier (not imported: the Stop hook
+// loads this module).
+const BOARD_ONLY = new Set([
+  'started-without-assignee', 'started-not-in-doing', 'stale-column', 'skipped-workflow',
+  'closed-without-change-request', 'change-request-off-pattern', 'closed-with-unmerged-change-request',
+  'tier-underdeclared'
+]);
+const failing = (gap) => ['blocker', 'high'].includes(gap.severity);
+
+export function codeGreen(result) {
+  if (result.status === 'passed') return true;
+  const failed = (result.checks ?? []).filter((check) => check.status === 'failed');
+  return failed.length > 0 && failed.every((check) => check.name === 'capability:accept'
+    && (check.gaps ?? []).filter(failing).length > 0 && check.gaps.filter(failing).every((gap) => BOARD_ONLY.has(gap.kind)));
+}
+
+async function contentOf(root, result, previous) {
+  if (!result.stateId || !codeGreen(result)) return null;
   const full = result.projectCommandsRun === true && (!result.affected || result.affected.mode === 'full');
-  if (!result.stateId || result.status !== 'passed' || !full) return null;
+  if (!full) return previous?.stateId === result.stateId ? previous.contentTree ?? null : null;
   if ((await treeState(root)).stateId !== result.stateId) return null;
   return contentTree(root);
 }
@@ -94,7 +119,7 @@ function nextStreak(current, result, failed) {
 // CI rounds when the run is flagged as a CI round, and the check event.
 export async function recordCheck(root, issue, result, options = {}) {
   const failed = (result.checks ?? []).filter((check) => check.status === 'failed');
-  const content = await contentOf(root, result);
+  const content = await contentOf(root, result, await lastCheck(root));
   return updateIssueState(root, issue, (current) => withEvents({
     ...current,
     checks: (current.checks ?? 0) + 1,
@@ -116,7 +141,7 @@ export async function recordHumanSteps(root, issue, steps = []) {
 // The check a receipt runs is a check too, but not an attempt of the issue:
 // only the tree state it saw is recorded.
 export async function recordCheckState(root, issue, result) {
-  const content = await contentOf(root, result);
+  const content = await contentOf(root, result, await lastCheck(root));
   return updateIssueState(root, issue, (current) => ({ ...current, ...checkMark(result, content) }));
 }
 
