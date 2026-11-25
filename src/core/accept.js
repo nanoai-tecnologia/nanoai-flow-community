@@ -37,7 +37,7 @@ function skippedWorkflow(issue, sequence) {
 }
 
 function branchRegex(pattern) {
-  try { return new RegExp(pattern); } catch { return /^(feat|fix|chore|hotfix)\//; }
+  try { return new RegExp(pattern); } catch { return /^(feat|fix|chore|hotfix|release)\//; }
 }
 
 async function criterionEvidence(root, issue, options) {
