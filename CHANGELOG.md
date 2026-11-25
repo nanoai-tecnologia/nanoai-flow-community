@@ -6,6 +6,16 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Fixed
+Atritos causados pelo próprio engine, achados auditando todos os gaps e checks reprovados das execuções do eval (spec 007, 1.6.2 a 1.9.2):
+- **Check rápido não apaga o check completo.** Um check sem os comandos do projeto (rápido ou `--affected`) na mesma árvore mantém o conteúdo que o check completo verificou; antes, marcar critério depois dele voltava a exigir check completo.
+- **Check vermelho só pelo quadro vale para o código.** Quando o único check reprovado é `capability:accept` e só por gaps de quadro ou tier (responsável, coluna, workflow, change request, `tier-underdeclared`), o conteúdo verificado é gravado: o accept julga esses gaps de novo, e corrigir o quadro é marcação ou `start`, não código. Critério com teste vermelho (`acceptance-unverified`) ou qualquer outro check reprovado continua sem gravar. Antes, atribuir o responsável custava outro check completo.
+- **Review é trabalho em andamento.** Coluna que o workflow põe entre a primeira de andamento e a primeira de concluído (Review, QA) não gera mais `started-not-in-doing`; o agente movia o card de volta para Doing para passar (10 execuções).
+- **Tier mede a tarefa, não a cerimônia.** O tamanho do diff ignora a contabilidade do engine (`.nano/cache`, `.nano/memory`…), o quadro (`trace-input.json`), os artefatos SDD que o fluxo pede (`specs/`, work items) e as cópias de contexto que o `emit` gera do `rules.md` sem edição manual. Só documento e dado saem da conta (`.md`, `.json`, `.yml`…): código ou script dentro de `specs/` ou `.nano/` conta como em qualquer lugar. Paths sensíveis seguem olhando o diff inteiro.
+- **Diff da tarefa em projeto numa subpasta do repositório** usa caminhos relativos à raiz do projeto para arquivos rastreados e não rastreados (antes misturava os dois referenciais) e só vê o projeto. Os 3 `tier-underdeclared` da 1.9.2 eram desse tipo (18 arquivos, 5 de código).
+- **`context:fresh` não cobra o índice de memória ainda não gerado.** As regras padrão citam `.nano/memory/index.md`, que o `memory build` gera; checkout novo sem ele reprovava o check antes de qualquer trabalho (6 a 8 execuções por versão).
+- **Work item sem spec é recusado na criação** quando `require_spec_link` está ligado, em vez de virar `workitems:spec-link` vermelho no check.
+
 ## [1.9.2] - 2026-11-25
 
 ### Fixed

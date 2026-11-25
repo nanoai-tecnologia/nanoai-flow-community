@@ -1,6 +1,7 @@
 import { TIERS } from './next.js';
 import { tierPolicy } from './ceremony.js';
 import { matchesAny } from './scope.js';
+import { BOOKKEEPING } from './tree-state.js';
 
 // Tier of an issue and the diff check that keeps it honest (spec 005, RF-14,
 // RF-17, RF-18). The declared tier picks the ceremony; the measured diff decides
@@ -32,17 +33,41 @@ function fits(policy, stats) {
   return policy.allow_sensitive !== false || !stats.sensitive.length;
 }
 
-export function measure(diff, ceremony) {
-  return { files: diff.files.length, lines: diff.lines, sensitive: sensitiveFiles(diff, ceremony) };
+// What the size of a task counts (eval, spec 007): its code, tests and config.
+// Engine bookkeeping, the board (trace-input.json), the SDD artifacts the flow
+// itself asks for (specs/, work items) and the context files `emit` derives
+// from .nano/model/rules.md (`generated`, unchanged copies only) are not task
+// size: counted, they pushed every eval task past standard (18 files where 5
+// were code). Sensitive paths still look at the whole diff.
+// Only documents and data leave the count: code or a script under specs/ or
+// .nano/ is task size like anywhere else, so the exemption is not a place to
+// hide a change. Paths compare lowercased (win32 reaches `Specs/` as `specs/`).
+const CEREMONY = [/^specs\//, /^\.nano\/work-items\//, /^(\.nano\/)?trace-input\.json$/];
+const ARTIFACT = /\.(md|json|jsonl|ya?ml|txt)$/;
+const posix = (rel) => rel.replace(/\\/g, '/').toLowerCase();
+const isBookkeeping = (rel) => BOOKKEEPING.some((entry) => rel === entry.toLowerCase() || rel.startsWith(`${entry.toLowerCase()}/`));
+const exempt = (rel) => ARTIFACT.test(rel) && (isBookkeeping(rel) || CEREMONY.some((pattern) => pattern.test(rel)));
+
+export function sizedFiles(diff, generated = []) {
+  const skip = new Set(generated.map(posix));
+  return diff.files.filter((file) => {
+    const rel = posix(file.path);
+    return !exempt(rel) && !skip.has(rel);
+  });
+}
+
+export function measure(diff, ceremony, generated = []) {
+  const files = sizedFiles(diff, generated);
+  return { files: files.length, lines: files.reduce((sum, file) => sum + file.added + file.deleted, 0), sensitive: sensitiveFiles(diff, ceremony) };
 }
 
 export function minimumTier(stats, ceremony) {
   return TIERS.find((tier) => fits(tierPolicy(ceremony, tier), stats)) ?? TIERS.at(-1);
 }
 
-export function tierGap(issueId, declared, diff, ceremony) {
+export function tierGap(issueId, declared, diff, ceremony, generated = []) {
   if (!diff) return null;
-  const stats = measure(diff, ceremony);
+  const stats = measure(diff, ceremony, generated);
   const minimum = minimumTier(stats, ceremony);
   if (tierRank(minimum) <= tierRank(declared)) return null;
   const sensitive = stats.sensitive.length ? `; paths sensíveis: ${stats.sensitive.slice(0, 3).join(', ')}` : '';
