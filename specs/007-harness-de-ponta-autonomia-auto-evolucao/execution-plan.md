@@ -17,6 +17,7 @@ Depois desta spec, o resultado de um agente usando o Nano Engine depende menos d
 - [x] (2026-11-24) **Marco A2+A6+A7** — medição (#39): receipt 1.2 com `harness`, `autonomy`, `commands`/`failureClass`; `billedCostPerAccepted` no topo do `stats`, grupos por `{ tier, toolsHash }`; aviso de orçamento a 70%. CA-07..CA-09, CA-19..CA-22.
 - [x] (2026-11-24) **Fora do mapa, achados do eval do engine** — saída do CI cortada (#38); `affected` ignorado na action `command` e aceite que descobria um gap por chamada (#40).
 - [ ] **Fechamento da onda A** — eval k = 5 contra a 1.6.2 (CA-23) e release.
+  - (2026-11-26) Releases 1.9.1–1.9.3 com os atritos achados no eval; matriz medida com k = 3 (ver Medições). CA-01 e CA-23 pedem k = 5: completar mais 2 repetições por versão ou aceitar k = 3 é decisão humana.
 - [x] (2026-11-24) **Onda B** — requisitos em `wave-b/` (CA-B1..CA-B8 marcados).
   - **B3+B4+B6** (#43): critérios ocultos, canários, `nano_accept { action: "abort" }`, contexto semente no `start`, DoR com perguntas em lote. `tools/list` 8.521 bytes.
   - **B7+B8** (#44): autonomia por plano com plano de controle sempre humano no código (inclui `.nano/hidden/**`), reparo de CI com abstenção, escalonamento por histórico, `model_hint`.
@@ -103,9 +104,30 @@ Números dos abstracts; PDFs completos não foram lidos. Esforço: P pequeno, M 
   Corrigido com aval humano: o check verde grava a árvore de conteúdo, o accept compara conteúdo e aceita diff só de marcação de critério, e os scans ignoram a contabilidade do engine. A matriz em curso mede a 1.8.0, sem essas correções.
   A revisão independente pegou um furo antes do merge: o `stateId` é medido antes dos comandos, e gravar o conteúdo depois deixaria passar arquivo reescrito pelo check (`eslint --fix`, snapshot). Só grava quando a árvore não mudou durante o check, e só em check completo. Limite que já vinha do RF-A4-1 e segue: arquivo ignorado pelo git que os testes leem não entra nem no `stateId` nem no conteúdo.
 
+- (2026-11-26) Auditoria de todos os gaps do eval de develop: retrabalho restante criado pelo engine e corrigido na 1.9.3 — nota de fechamento depois do check (4 de 18 execuções, #60), receipt depois de commit rodando a suíte de novo (#61), projeto em subpasta e comando que lê git no cache (#62), `state` da issue tratado como conteúdo (#63).
+- (2026-11-26) O `oracle:snapshot` ainda custa ciclos na T4 (o agente estende um teste existente, o gate reprova, ele refaz em teste novo). Uma extensão autodeclarada pelo agente foi prototipada e descartada: a revisão adversarial achou bypasses (declaração e snapshot em arquivos graváveis pelo agente; `t.skip()`, `return` antecipado, comentário de bloco, redefinição em Python). O gate segue liberado só por humano.
+
 ## Medições
 
 Base 1.6.2 a registrar com A0 (k = 5): sucesso nos testes ocultos, tempo, tokens por tipo, custo faturado e idas ao humano por tarefa T1–T6.
+
+(2026-11-26) Eval `nanoai-flow-eval`, Opus 5.5, esforço high, T1–T6, **k = 3** (a 1.6.2 tem 4 execuções em T1). Total por rodada, média e IC 95%; resultado completo em `results/matrix-develop-031f91e.md` do repositório do eval.
+
+| Por rodada | v1.6.2 | v1.8.0 | develop-75724de | develop-031f91e (≈ 1.9.3) |
+|---|---|---|---|---|
+| Testes ocultos | 100% | 100% | 100% | 100% |
+| Receipt passed | 100% | 100% | 94% | 100% |
+| Suítes rodadas | 46,0 [41,0–51,0] | 45,3 | 35,7 | **23,3 [9,2–37,5]** |
+| Tempo de parede (min) | 158,8 | 206,3 | 144,2 | 122,9 |
+| Custo faturado (US$) | 15,10 [13,09–17,12] | 17,96 | 14,99 | 14,61 [10,43–18,79] |
+| Tool calls | 474,7 | 584,0 | 450,3 | 453,7 |
+| Idas ao humano | 0 | 0 | 0 | 0 |
+
+- Contra a 1.6.2, só suítes rodadas sai do ruído (-49%, ganho); qualidade sem perda; tempo -23% e custo -3% dentro do ruído.
+- Contra a 1.8.0: custo -19%, tempo -40%, tool calls -22%.
+- `verification:state` depois de check verde: 3 de 18 execuções (7 de 18 em develop-75724de; 12 de 16 na 1.8.0). Duas são legítimas (o agente mudou `files`, labels e milestone da issue); a terceira (`state: doing` junto da coluna) foi corrigida no #63.
+- Amostra em develop-e379d91 (T1 e T4, k = 1): as duas passaram (ocultos 97/97 e 112/112, receipt verde) sem gap de atrito; T4 em 33,9 min.
+- Confusões conhecidas: as versões rodaram em dias diferentes e em sequência, não intercaladas; checks completos do desenvolvimento (#62) disputaram a máquina com o eval durante parte da rodada develop-031f91e (T4-r1 com 61,5 min, suíte de ~330 s), o que infla tempo, não tokens nem custo.
 
 ## Retrospectiva
 
