@@ -36,7 +36,7 @@ async function tamperGaps(root, issueId, options) {
 async function stateGaps(root, issueId, options) {
   if (options.verifyState === false) return [];
   const stale = await stateGap(root, issueId, { input: options.input, inputPath: options.inputPath });
-  return stale ? [gap('verification:state', 'blocker', issueId, stale.message, stale.evidence, stale.fix)] : [];
+  return stale ? [gap(stale.kind ?? 'verification:state', stale.severity ?? 'blocker', issueId, stale.message, stale.evidence, stale.fix)] : [];
 }
 
 // Context shared by every issue of one accept run: ceremony, tiers and, for the

@@ -1,7 +1,7 @@
 import { latestReceipt, recordText } from './receipt-store.js';
 import { treeState } from './tree-state.js';
 import { lastCheck } from './flow-state.js';
-import { contentTree, onlyMarkingChanges } from './content-tree.js';
+import { contentTree, ritualChanges } from './content-tree.js';
 import { listCommands } from './commands.js';
 import { treeKey, entryIntact } from './check-cache.js';
 import { verifyReceiptChain, isChained } from './receipt-chain.js';
@@ -117,24 +117,36 @@ async function markedGap(root, { last, state, content, run }, options) {
   // Loaded here: the Stop hook and the gates import this module (spec 006).
   const { trace } = await import('./trace.js');
   const report = await trace(root, { input: options.input, inputPath: options.inputPath, optional: true, write: false });
-  if (report.status !== 'failed') return null;
+  if (report.status !== 'failed') return notesNotice(last, content.notes);
   const gaps = report.gaps.filter((item) => ['blocker', 'high'].includes(item.severity)).map(({ kind, entityId, message }) => ({ kind, entityId, message }));
   return {
-    message: `${STALE_CHECK} (${last.at}) só nas marcações, mas o trace reprova o estado atual: ${gaps.map((item) => `${item.kind} (${item.entityId})`).join(', ')}.`,
+    message: `${STALE_CHECK} (${last.at}) só nas marcações e notas, mas o trace reprova o estado atual: ${gaps.map((item) => `${item.kind} (${item.entityId})`).join(', ')}.`,
     evidence: { lastCheck: last.stateId, current: state.stateId, lastContent: last.contentTree, currentContent: content.current, trace: gaps },
     fix: [`verification:state: corrija o card ou critério apontado pelo trace (nanoctl trace) ou rode o check: ${run} (MCP: nano_run_check)`]
   };
 }
 
+// Notes written after the check do not block (content-tree.js), but accept
+// says which ones no check saw: a reviewer, or CI, judges them.
+function notesNotice(last, notes = []) {
+  if (!notes.length) return null;
+  return {
+    kind: 'verification:notes',
+    severity: 'low',
+    message: `Notas editadas depois do último check (${last.at}), que nenhum check viu: ${notes.join(', ')}.`,
+    evidence: { lastCheck: last.stateId, notes }
+  };
+}
+
 // The stateId moved, but that is not yet a tree no check saw (eval, spec 007):
 // a commit of exactly the checked content keeps the content tree, and ticking
-// criteria marks and moving the card are the accept ritual itself. Anything
-// else stays stale.
+// criteria marks, moving the card and writing the closing notes are the accept
+// ritual itself. Anything else stays stale.
 async function sameContent(root, last) {
   if (!last.contentTree) return { same: false };
   const current = await contentTree(root);
   if (!current) return { same: false };
   if (current === last.contentTree) return { same: true, current };
-  const marked = await onlyMarkingChanges(root, last.contentTree, current);
-  return { same: marked, marked, current };
+  const changes = await ritualChanges(root, last.contentTree, current);
+  return { same: changes.only, marked: changes.only, notes: changes.notes, current };
 }
