@@ -4,6 +4,7 @@ import { promises as fs } from 'node:fs';
 import { readProject } from './config.js';
 import { treeState } from './tree-state.js';
 import { progress } from './progress.js';
+import { judgedFor, judgedOf, measuredJudged, standing } from './judged-tree.js';
 
 // Check result cache by content (spec 007, B1, RF-B1-1..RF-B1-7). A green
 // result of a catalogued command is stored under a key that names everything
@@ -12,7 +13,9 @@ import { progress } from './progress.js';
 // command again, across sessions and invocations. Red results are never
 // stored: a failure is always re-checked. Invalidation is by key only.
 //
-// Content identity: the whole `stateId` (scope `tree`), or, for the affected
+// Content identity: what the project commands judge (scope `tree`,
+// judged-tree.js: the repository without bookkeeping, criteria marks, board
+// and notes, HEAD left out; the `stateId` without git), or, for the affected
 // subset, what the import graph says the selected tests can reach (scope
 // `graph`, affected-run.js). A sampled share of hits runs again anyway: a
 // stale cache is common in CI (27% of projects), so the engine checks its own.
@@ -66,9 +69,9 @@ export function cacheKey({ name, commandLine, scope, content, toolchain }) {
   return `sha256:${sha(JSON.stringify([name, commandLine, scope, content, toolchain]))}`;
 }
 
-/** Key of a full-tree result for `stateId` (RF-B1-8: what the verification proof compares). */
-export async function treeKey(root, name, commandLine, stateId) {
-  return cacheKey({ name, commandLine, scope: 'tree', content: stateId, toolchain: await toolchainId(root) });
+/** Key of a full-tree result for the current tree, `stateId` (RF-B1-8: what the verification proof compares). */
+export async function treeKey(root, name, commandLine, stateId, content) {
+  return cacheKey({ name, commandLine, scope: 'tree', content: content ?? await judgedFor(root, stateId), toolchain: await toolchainId(root) });
 }
 
 /** Deterministic sample: the n-th reuse of a key is re-run when its hash falls under `rate`. */
@@ -132,11 +135,11 @@ async function cachePlan(root, name, command, ctx) {
   const settings = cacheSettings(await readProject(root).catch(() => null));
   if (!settings.enabled) return null;
   const before = (await stateOf(root, ctx.memo))?.stateId;
-  const content = ctx.content ?? before;
+  const content = ctx.content ?? await judgedOf(root, ctx.memo, before);
   if (!before || !content) return null;
   const scope = ctx.scope ?? 'tree';
   const key = cacheKey({ name, commandLine: command.command, scope, content, toolchain: await toolchainId(root) });
-  return { key, name, scope, commandLine: command.command, before, verifyRate: settings.verifyRate };
+  return { key, name, scope, commandLine: command.command, before, judged: ctx.content ? null : content, verifyRate: settings.verifyRate };
 }
 
 async function hit(root, plan, entry, memo) {
@@ -166,8 +169,9 @@ async function reverified(root, plan, entry, result, memo) {
 async function keep(root, plan, result, memo) {
   const fields = { schemaVersion: 1, key: plan.key, command: plan.name, commandLine: plan.commandLine, scope: plan.scope, uses: 0, at: new Date().toISOString(), result: storedResult(result) };
   const entry = { ...fields, digest: seal(fields) };
-  if (memo?.get(DEFER)) return push(memo, PENDING, { entry, before: plan.before });
-  if ((await treeState(root)).stateId === plan.before) await writeEntry(root, entry);
+  const item = { entry, before: plan.before, judged: plan.judged };
+  if (memo?.get(DEFER)) return push(memo, PENDING, item);
+  if ((await standing(root, [item])).length) await writeEntry(root, entry);
 }
 
 /**
@@ -197,8 +201,7 @@ export async function flushResultCache(root, memo) {
   const pending = memo?.get(PENDING) ?? [];
   if (!pending.length) return;
   memo.set(PENDING, []);
-  const now = (await treeState(root)).stateId;
-  await Promise.all(pending.filter((item) => item.before === now).map((item) => writeEntry(root, item.entry)));
+  await Promise.all((await standing(root, pending)).map((item) => writeEntry(root, item.entry)));
 }
 
 const staleCheck = (stale) => ({
@@ -210,5 +213,6 @@ const staleCheck = (stale) => ({
 export function withCacheReport(result, memo) {
   const hits = memo?.get(HITS) ?? [];
   const stale = (memo?.get(STALE) ?? []).map(staleCheck);
-  return { ...result, checks: [...result.checks, ...stale], ...(hits.length ? { cached: hits } : {}) };
+  const judged = measuredJudged(memo);
+  return { ...result, checks: [...result.checks, ...stale], ...(hits.length ? { cached: hits } : {}), ...(judged ? { judgedContent: judged } : {}) };
 }

@@ -23,7 +23,7 @@ async function indexPath(root) {
   return result.ok ? path.resolve(root, result.stdout.trim()) : null;
 }
 
-async function withTempIndex(root, work) {
+export async function withTempIndex(root, work) {
   const source = await indexPath(root);
   if (!source) return null;
   const temp = path.join(path.dirname(source), `nano-index-${process.pid}-${randomBytes(6).toString('hex')}`);
