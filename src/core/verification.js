@@ -4,6 +4,7 @@ import { lastCheck } from './flow-state.js';
 import { contentTree, ritualChanges } from './content-tree.js';
 import { listCommands } from './commands.js';
 import { treeKey, entryIntact } from './check-cache.js';
+import { judgedContent } from './judged-tree.js';
 import { verifyReceiptChain, isChained } from './receipt-chain.js';
 import { signingConfig, verifySignature } from './receipt-sign.js';
 
@@ -50,10 +51,11 @@ function stateProblem(receipt, state) {
 async function cacheProblem(root, receipt, state) {
   const entries = receipt.cached ?? [];
   const commands = entries.length ? await listCommands(root) : {};
+  const content = entries.length ? await judgedContent(root, state.stateId) : null;
   for (const entry of entries) {
     if (entry.scope !== 'tree') return `receipt reaproveitou ${entry.command} do cache de testes afetados (escopo ${entry.scope}); rode o check completo`;
     const line = commands[entry.command]?.command;
-    if (!line || entry.key !== await treeKey(root, entry.command, line, state.stateId)) return `${CACHED_MISMATCH} (${entry.command}); rode o check completo`;
+    if (!line || entry.key !== await treeKey(root, entry.command, line, state.stateId, content)) return `${CACHED_MISMATCH} (${entry.command}); rode o check completo`;
     // Spec 007 C3 (RF-C3-8): the entry the receipt pinned must still be the same.
     if (entry.digest && !(await entryIntact(root, entry.key, entry.digest))) return `${CACHE_CHANGED} (${entry.command}); rode o check completo`;
   }

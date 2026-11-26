@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { gitRun } from './git.js';
 import { cacheKey, toolchainId } from './check-cache.js';
+import { judgedFor } from './judged-tree.js';
 import { readIntegrity } from './integrity.js';
 import { expandLine } from './receipt-format.js';
 
@@ -34,14 +35,14 @@ function leaves(value, name, out = []) {
   return out;
 }
 
-// Command identity = the B1 content key: command, command line, tree state and
+// Command identity = the B1 content key: command, command line, judged content and
 // toolchain in one hash (scope tree), the same key a cached result carries.
 async function commandKeys(root, check) {
   if (!check?.stateId) return {};
   const runs = (check.checks ?? []).flatMap((item) => leaves(item.result, item.command ?? String(item.name).replace(/^commands:/, '')));
   if (!runs.length) return {};
-  const toolchain = await toolchainId(root);
-  return Object.fromEntries(runs.map((run) => [run.name, bare(cacheKey({ name: run.name, commandLine: run.command, scope: 'tree', content: check.stateId, toolchain }))]));
+  const [toolchain, content] = await Promise.all([toolchainId(root), check.judgedContent ?? judgedFor(root, check.stateId)]);
+  return Object.fromEntries(runs.map((run) => [run.name, bare(cacheKey({ name: run.name, commandLine: run.command, scope: 'tree', content, toolchain }))]));
 }
 
 async function oracleHash(root, issue) {
