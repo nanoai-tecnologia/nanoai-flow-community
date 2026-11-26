@@ -1,9 +1,11 @@
 import { latestReceipt, recordText } from './receipt-store.js';
 import { treeState } from './tree-state.js';
 import { lastCheck } from './flow-state.js';
-import { contentTree, onlyMarkingChanges } from './content-tree.js';
+import { contentTree, ritualChanges } from './content-tree.js';
 import { listCommands } from './commands.js';
 import { treeKey, entryIntact } from './check-cache.js';
+import { judgedContent } from './judged-tree.js';
+import { gitRun } from './git.js';
 import { verifyReceiptChain, isChained } from './receipt-chain.js';
 import { signingConfig, verifySignature } from './receipt-sign.js';
 
@@ -50,10 +52,11 @@ function stateProblem(receipt, state) {
 async function cacheProblem(root, receipt, state) {
   const entries = receipt.cached ?? [];
   const commands = entries.length ? await listCommands(root) : {};
+  const content = entries.length ? await judgedContent(root, state.stateId) : null;
   for (const entry of entries) {
     if (entry.scope !== 'tree') return `receipt reaproveitou ${entry.command} do cache de testes afetados (escopo ${entry.scope}); rode o check completo`;
     const line = commands[entry.command]?.command;
-    if (!line || entry.key !== await treeKey(root, entry.command, line, state.stateId)) return `${CACHED_MISMATCH} (${entry.command}); rode o check completo`;
+    if (!line || entry.key !== await treeKey(root, entry.command, line, state.stateId, content)) return `${CACHED_MISMATCH} (${entry.command}); rode o check completo`;
     // Spec 007 C3 (RF-C3-8): the entry the receipt pinned must still be the same.
     if (entry.digest && !(await entryIntact(root, entry.key, entry.digest))) return `${CACHE_CHANGED} (${entry.command}); rode o check completo`;
   }
@@ -99,7 +102,8 @@ export async function stateGap(root, issue, options = {}) {
   const last = await lastCheck(root);
   if (!last?.stateId) return null;
   const state = await (options.state ?? treeState(root));
-  if (!state.stateId || state.stateId === last.stateId) return null;
+  if (!state.stateId) return null;
+  if (state.stateId === last.stateId && !(await movedOutside(root, last))) return null;
   const content = await sameContent(root, last);
   const run = `nanoctl check${issue ? ` --issue ${issue}` : ''}`;
   if (content.same) return content.marked ? markedGap(root, { last, state, content, run }, options) : null;
@@ -110,6 +114,17 @@ export async function stateGap(root, issue, options = {}) {
   };
 }
 
+// The stateId sees the project only. In a project inside a larger repository
+// a test may import from outside it; the content tree covers the whole
+// repository, so an outside edit after the check is a tree no check saw
+// (ritualChanges then answers false: the file is not the project's).
+async function movedOutside(root, last) {
+  if (!last.contentTree) return false;
+  const prefix = await gitRun(root, ['rev-parse', '--show-prefix']);
+  if (!prefix.ok || !prefix.stdout.trim()) return false;
+  return (await contentTree(root)) !== last.contentTree;
+}
+
 // Only marks moved (criteria, card). A green check had a green trace, and the
 // trace is the part of the check that reads them: run it again (no command, no
 // test) instead of asking for the whole check.
@@ -117,24 +132,36 @@ async function markedGap(root, { last, state, content, run }, options) {
   // Loaded here: the Stop hook and the gates import this module (spec 006).
   const { trace } = await import('./trace.js');
   const report = await trace(root, { input: options.input, inputPath: options.inputPath, optional: true, write: false });
-  if (report.status !== 'failed') return null;
+  if (report.status !== 'failed') return notesNotice(last, content.notes);
   const gaps = report.gaps.filter((item) => ['blocker', 'high'].includes(item.severity)).map(({ kind, entityId, message }) => ({ kind, entityId, message }));
   return {
-    message: `${STALE_CHECK} (${last.at}) só nas marcações, mas o trace reprova o estado atual: ${gaps.map((item) => `${item.kind} (${item.entityId})`).join(', ')}.`,
+    message: `${STALE_CHECK} (${last.at}) só nas marcações e notas, mas o trace reprova o estado atual: ${gaps.map((item) => `${item.kind} (${item.entityId})`).join(', ')}.`,
     evidence: { lastCheck: last.stateId, current: state.stateId, lastContent: last.contentTree, currentContent: content.current, trace: gaps },
     fix: [`verification:state: corrija o card ou critério apontado pelo trace (nanoctl trace) ou rode o check: ${run} (MCP: nano_run_check)`]
   };
 }
 
+// Notes written after the check do not block (content-tree.js), but accept
+// says which ones no check saw: a reviewer, or CI, judges them.
+function notesNotice(last, notes = []) {
+  if (!notes.length) return null;
+  return {
+    kind: 'verification:notes',
+    severity: 'low',
+    message: `Notas editadas depois do último check (${last.at}), que nenhum check viu: ${notes.join(', ')}.`,
+    evidence: { lastCheck: last.stateId, notes }
+  };
+}
+
 // The stateId moved, but that is not yet a tree no check saw (eval, spec 007):
 // a commit of exactly the checked content keeps the content tree, and ticking
-// criteria marks and moving the card are the accept ritual itself. Anything
-// else stays stale.
+// criteria marks, moving the card and writing the closing notes are the accept
+// ritual itself. Anything else stays stale.
 async function sameContent(root, last) {
   if (!last.contentTree) return { same: false };
   const current = await contentTree(root);
   if (!current) return { same: false };
   if (current === last.contentTree) return { same: true, current };
-  const marked = await onlyMarkingChanges(root, last.contentTree, current);
-  return { same: marked, marked, current };
+  const changes = await ritualChanges(root, last.contentTree, current);
+  return { same: changes.only, marked: changes.only, notes: changes.notes, current };
 }

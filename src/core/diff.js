@@ -59,8 +59,11 @@ async function untracked(root) {
 const BOOKKEEPING = /^\.nano\/(receipts\/|state\/|history\.jsonl$)/;
 const isTaskFile = (entry) => !BOOKKEEPING.test(entry.path.split('\\').join('/'));
 
+// Paths are relative to the project root, tracked and untracked alike (`--relative`
+// and `ls-files` both answer from root): a project in a subdirectory of the
+// repository used to mix repo-top and root-relative paths.
 export async function changedFiles(root, base) {
-  const tracked = parseDiff((await gitRun(root, ['diff', '--raw', '--numstat', '--no-renames', base])).stdout ?? '');
+  const tracked = parseDiff((await gitRun(root, ['diff', '--raw', '--numstat', '--no-renames', '--relative', base])).stdout ?? '');
   return [...tracked, ...(await untracked(root))].filter(isTaskFile);
 }
 
@@ -84,7 +87,7 @@ async function computeTaskDiff(root, base) {
 
 // Content of a file at the base, or null when it did not exist there.
 export async function baseContent(root, base, rel) {
-  const result = await gitRun(root, ['show', `${base}:${rel.split(path.sep).join('/')}`]);
+  const result = await gitRun(root, ['show', `${base}:./${rel.split(path.sep).join('/')}`]);
   return result.ok ? result.stdout : null;
 }
 

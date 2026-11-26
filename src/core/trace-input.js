@@ -99,7 +99,7 @@ function normalizeWorkflow(raw = {}) {
     sequence: array(raw.sequence).map(String), requiredLabels: array(raw.requiredLabels ?? raw.required_labels).map(String),
     doneStates: array(raw.doneStates ?? raw.done_states ?? ['done', 'closed', 'merged']).map((value) => String(value).toLowerCase()),
     doingStates: array(raw.doingStates ?? raw.doing_states ?? ['doing', 'in progress', 'in_progress']).map((value) => String(value).toLowerCase()),
-    branchPattern: raw.branchPattern ?? raw.branch_pattern ?? '^(feat|fix|chore|hotfix)/'
+    branchPattern: raw.branchPattern ?? raw.branch_pattern ?? '^(feat|fix|chore|hotfix|release)/'
   };
 }
 

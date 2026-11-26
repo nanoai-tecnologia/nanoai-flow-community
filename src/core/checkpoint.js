@@ -4,6 +4,7 @@ import { promises as fs } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { gitRun } from './git.js';
+import { copyIndex } from './git-index.js';
 import { treeState, BOOKKEEPING } from './tree-state.js';
 import { updateIssueState } from './flow-state.js';
 import { human } from './next.js';
@@ -42,7 +43,7 @@ async function workingTree(root) {
   if (!indexPath.ok) return null;
   const temp = path.join(os.tmpdir(), `nano-checkpoint-${randomBytes(6).toString('hex')}.index`);
   try {
-    await fs.copyFile(path.resolve(root, indexPath.stdout.trim()), temp).catch(() => {});
+    await copyIndex(path.resolve(root, indexPath.stdout.trim()), temp).catch(() => {});
     const env = { GIT_INDEX_FILE: temp };
     // Excluding bookkeeping by pathspec fails once git ignores it ("paths are
     // ignored"): add everything, then drop bookkeeping from the copy.

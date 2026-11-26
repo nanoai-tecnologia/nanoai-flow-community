@@ -114,6 +114,9 @@ test('validBranchName segue convenção do squad', () => {
   assert.equal(validBranchName('main'), true);
   assert.equal(validBranchName('feat/1234-api-clientes'), true);
   assert.equal(validBranchName('hotfix/9-estoque'), true);
+  assert.equal(validBranchName('develop'), true);
+  assert.equal(validBranchName('release/1.9.3'), true, 'gitflow: release/<versão>');
+  assert.equal(validBranchName('release/'), false);
   assert.equal(validBranchName('minha-branch-solta'), false);
   assert.equal(validBranchName('feat/SemSlug'), false);
 });

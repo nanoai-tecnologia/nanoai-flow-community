@@ -13,6 +13,8 @@ commands:
   source: .nano/commands.yml
 scm:
   provider: local
+  # Gitflow: o diff da tarefa (tier, tamper) parte de develop.
+  default_branch: develop
 ci:
   provider: local
   config_path: .nano/ci/local-check.sh

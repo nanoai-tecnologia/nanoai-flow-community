@@ -2,6 +2,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { gitRun } from './git.js';
+import { copyIndex } from './git-index.js';
 import { BOOKKEEPING } from './tree-state.js';
 
 // Content identity of the working tree (spec 007, eval follow-up). The stateId
@@ -22,12 +23,12 @@ async function indexPath(root) {
   return result.ok ? path.resolve(root, result.stdout.trim()) : null;
 }
 
-async function withTempIndex(root, work) {
+export async function withTempIndex(root, work) {
   const source = await indexPath(root);
   if (!source) return null;
   const temp = path.join(path.dirname(source), `nano-index-${process.pid}-${randomBytes(6).toString('hex')}`);
   try {
-    await fs.copyFile(source, temp).catch((error) => { if (error.code !== 'ENOENT') throw error; });
+    await copyIndex(source, temp).catch((error) => { if (error.code !== 'ENOENT') throw error; });
     return await work({ GIT_INDEX_FILE: temp });
   } finally {
     await Promise.all([fs.rm(temp, { force: true }), fs.rm(`${temp}.lock`, { force: true })]);
@@ -35,14 +36,16 @@ async function withTempIndex(root, work) {
 }
 
 /** Tree oid of the working copy without engine bookkeeping; null without git.
- * Paths in it are relative to the repository top, which may sit above root. */
+ * Paths in it are relative to the repository top, which may sit above root:
+ * it covers the whole repository, since a project in a subfolder may import
+ * code from outside it (shared libraries of a monorepo). */
 export async function contentTree(root) {
   try {
     return await withTempIndex(root, async (env) => {
       // Then every bookkeeping path leaves the copy, tracked ones included (a
       // committed .nano/memory), so a commit of it does not change the identity.
       // Excluding them in `add` instead fails when they are also ignored.
-      const added = await gitRun(root, ['add', '-A', '--', '.'], { env });
+      const added = await gitRun(root, ['add', '-A', '--', ':/'], { env });
       const removed = added.ok && await gitRun(root, ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', ...BOOKKEEPING], { env });
       const tree = removed?.ok && await gitRun(root, ['write-tree'], { env });
       return tree?.ok && /^[0-9a-f]{40,64}$/.test(tree.stdout.trim()) ? tree.stdout.trim() : null;
@@ -80,10 +83,16 @@ function unmarkCriterion(item) {
 // again on accept when only marks moved (verification.js). The eval still found
 // the move after a green check forcing another full check (1.9.1, and 3 of the
 // 15 stale accepts of 1.8.0). Only these keys of an issue (provider aliases
-// included, provider-input-adapters.js) are dropped: `files`, `state` and the
-// rest stay content.
+// included, provider-input-adapters.js) are dropped: `files`, labels,
+// milestone and the rest stay content. The issue `state` (trace-input.js:
+// state ?? estado) is the card status: beside the column, accept and trace read
+// it (accept.js isDone/doing, trace.js milestone-incomplete), both run again on
+// accept, and start reads it live (start.js, never cached). If a verdict that
+// reads it is ever cached or checked by a gate, this exclusion must go. The
+// eval found an agent setting `state: doing` with the column after a green
+// check (1.9.3 eval, T1).
 const BOARD_KEYS = [
-  'column', 'coluna', 'boardColumn', 'board_column',
+  'column', 'coluna', 'boardColumn', 'board_column', 'state', 'estado',
   'columnHistory', 'column_history', 'workflowHistory',
   'assignees', 'assignedTo', 'assigned_to'
 ];
@@ -134,18 +143,47 @@ async function rootRelative(root, files) {
   return files.every((file) => file.startsWith(prefix)) ? files.map((file) => file.slice(prefix.length)) : null;
 }
 
+// A note is a regular file in the tree (paths from the tree top: --full-tree,
+// not the cwd of a project in a subfolder): a symlink named `.md` (its blob is the
+// target path) or a submodule is not text anyone wrote.
+async function regularFile(root, tree, rel) {
+  const result = await gitRun(root, ['ls-tree', '--full-tree', '-z', tree, '--', rel]);
+  return result.ok && /^100(644|755) blob /.test(result.stdout);
+}
+
+// The notes the flow asks for once the work is green (eval of develop, spec
+// 007: 4 of 18 runs): the execution plan, the DoD, the spec's prose and the
+// changelog. No engine check judges them, and a full check for them reran the
+// whole suite. Their edits keep the check valid; accept runs the trace again
+// and reports them (verification:notes). Only Markdown, anchored at the
+// project root, and never a criteria file: a criterion's text is what accept
+// verifies, so acceptance-criteria.md stays marks-only. A note must still
+// exist: deleting one is a change like any other.
+const NOTE_PATHS = [/^specs\/[^/]+\/(?:[^/]+\/)*[^/]+\.md$/, /^changelog\.md$/i];
+const CRITERIA = /(^|\/)acceptance-criteria\.md$/i;
+
+export function isNoteFile(rel) {
+  const posix = rel.split(path.sep).join('/');
+  return !CRITERIA.test(posix) && !isMarkingFile(posix) && NOTE_PATHS.some((pattern) => pattern.test(posix));
+}
+
 /**
- * Whether two content trees differ only by criterion marks: checkboxes in
- * acceptance-criteria.md / work items, `checked` flags of criteria and the
- * card position (column, history, assignees) of issues in trace-input.json.
- * Any other difference, a criterion's text included, answers false.
+ * How two content trees differ: `only` when every changed file is a criterion
+ * mark (checkboxes in acceptance-criteria.md / work items, `checked` flags of
+ * criteria, the card position of issues in trace-input.json) or a note
+ * (`notes`, root-relative paths). Any other difference, a criterion's text
+ * included, answers `only: false`.
  */
-export async function onlyMarkingChanges(root, before, after) {
+export async function ritualChanges(root, before, after) {
   const diff = await gitRun(root, ['diff-tree', '-r', '-z', '--name-only', '--no-renames', before, after]);
-  if (!diff.ok) return false;
+  if (!diff.ok) return { only: false, notes: [] };
   const files = diff.stdout.split('\0').filter(Boolean);
   const local = files.length ? await rootRelative(root, files) : null;
-  if (!local || !local.every(isMarkingFile)) return false;
-  for (const rel of files) if (!(await onlyMarks(root, before, after, rel))) return false;
-  return true;
+  if (!local) return { only: false, notes: [] };
+  const notes = [];
+  for (const [index, rel] of files.entries()) {
+    if (isNoteFile(local[index]) && (await regularFile(root, after, rel))) notes.push(local[index]);
+    else if (!isMarkingFile(local[index]) || !(await onlyMarks(root, before, after, rel))) return { only: false, notes: [] };
+  }
+  return { only: true, notes };
 }

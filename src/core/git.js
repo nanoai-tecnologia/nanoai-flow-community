@@ -135,9 +135,11 @@ export async function headSha(root) {
   return result.ok ? result.stdout.trim() : null;
 }
 
+// Gitflow: feat/fix/chore go to develop, release/<versão> takes develop to
+// main, hotfix/ starts from main.
 export function validBranchName(name) {
   if (/^(main|master|develop|staging|HEAD)$/.test(name)) return true;
-  return /^(feat|fix|chore|hotfix)\/[a-z0-9][a-z0-9._-]*$/.test(name);
+  return /^(feat|fix|chore|hotfix|release)\/[a-z0-9][a-z0-9._-]*$/.test(name);
 }
 
 async function registeredWorktree(root, branch) {

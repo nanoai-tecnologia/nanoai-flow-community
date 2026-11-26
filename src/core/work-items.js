@@ -3,6 +3,7 @@ import { ensureDir, writeText } from './fs.js';
 import { slug } from './text.js';
 import { specExists } from './specs.js';
 import { decomposeDag } from './dag-plan.js';
+import { readPolicy, ruleEnabled } from './policy.js';
 
 const SCOPE_BLOCK = '## Arquivos permitidos\n- (defina os globs permitidos)\n\n## Arquivos proibidos\n- (defina os globs proibidos)';
 const DOD_BLOCK = '## DoD\n- [ ] Lint passou\n- [ ] Testes passaram\n- [ ] Contratos atualizados quando aplicável\n- [ ] nano.run_check passou\n- [ ] Receipt gerado';
@@ -17,6 +18,12 @@ export async function createWorkItem(root, title, options = {}) {
   const opts = typeof options === 'string' ? { body: options } : options ?? {};
   if (!title) throw new Error('work item precisa de título');
   if (opts.spec && !(await specExists(root, opts.spec))) throw new Error(`spec não encontrada: specs/${opts.spec}`);
+  // With require_spec_link on, a work item without spec is a red check waiting
+  // to happen (workitems:spec-link): refuse it here, where the fix is one flag
+  // (eval, spec 007: the gate failed a full check in 2 runs).
+  if (!opts.spec && ruleEnabled(await readPolicy(root, 'architecture'), 'require_spec_link', false)) {
+    throw new Error('require_spec_link ativo (.nano/policies/architecture.yml): informe a spec do work item (spec: NNN-slug; CLI --spec NNN-slug)');
+  }
   const dir = path.join(root, '.nano/work-items');
   await ensureDir(dir);
   const id = `WI-${Date.now()}`;
