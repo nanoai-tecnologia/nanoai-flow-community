@@ -4,7 +4,7 @@ import { promises as fs } from 'node:fs';
 import { readProject } from './config.js';
 import { treeState } from './tree-state.js';
 import { progress } from './progress.js';
-import { judgedFor, judgedOf, measuredJudged, standing } from './judged-tree.js';
+import { judgedFor, judgedOf, measuredJudged, standing, readsGit } from './judged-tree.js';
 
 // Check result cache by content (spec 007, B1, RF-B1-1..RF-B1-7). A green
 // result of a catalogued command is stored under a key that names everything
@@ -51,7 +51,7 @@ export function cacheSettings(project) {
 // against an advisory database that lives outside it: off unless `cache: true`.
 export function cacheable(name, command) {
   if (command?.safe !== true || command.destructive || command.requires_approval || command.cache === false) return false;
-  return name !== 'audit' || command.cache === true;
+  return (name !== 'audit' && !readsGit(command)) || command.cache === true;
 }
 
 async function lockfileHash(root, file) {

@@ -36,14 +36,16 @@ export async function withTempIndex(root, work) {
 }
 
 /** Tree oid of the working copy without engine bookkeeping; null without git.
- * Paths in it are relative to the repository top, which may sit above root. */
+ * Paths in it are relative to the repository top, which may sit above root:
+ * it covers the whole repository, since a project in a subfolder may import
+ * code from outside it (shared libraries of a monorepo). */
 export async function contentTree(root) {
   try {
     return await withTempIndex(root, async (env) => {
       // Then every bookkeeping path leaves the copy, tracked ones included (a
       // committed .nano/memory), so a commit of it does not change the identity.
       // Excluding them in `add` instead fails when they are also ignored.
-      const added = await gitRun(root, ['add', '-A', '--', '.'], { env });
+      const added = await gitRun(root, ['add', '-A', '--', ':/'], { env });
       const removed = added.ok && await gitRun(root, ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', ...BOOKKEEPING], { env });
       const tree = removed?.ok && await gitRun(root, ['write-tree'], { env });
       return tree?.ok && /^[0-9a-f]{40,64}$/.test(tree.stdout.trim()) ? tree.stdout.trim() : null;
@@ -135,10 +137,11 @@ async function rootRelative(root, files) {
   return files.every((file) => file.startsWith(prefix)) ? files.map((file) => file.slice(prefix.length)) : null;
 }
 
-// A note is a regular file in the tree: a symlink named `.md` (its blob is the
+// A note is a regular file in the tree (paths from the tree top: --full-tree,
+// not the cwd of a project in a subfolder): a symlink named `.md` (its blob is the
 // target path) or a submodule is not text anyone wrote.
 async function regularFile(root, tree, rel) {
-  const result = await gitRun(root, ['ls-tree', '-z', tree, '--', rel]);
+  const result = await gitRun(root, ['ls-tree', '--full-tree', '-z', tree, '--', rel]);
   return result.ok && /^100(644|755) blob /.test(result.stdout);
 }
 
