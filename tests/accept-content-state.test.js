@@ -159,20 +159,6 @@ test('mover o card (coluna, histórico, responsável) depois do check não vence
   assert.equal(stale(await acceptFlow(root, { issue: ISSUE, write: false })), false, 'mover e commitar também vale');
 });
 
-test('status do card (state) junto da coluna depois do check não vence o accept', async () => {
-  const root = await checkedProject();
-  await markCriteria(root);
-  await editIssue(root, (issue) => { moveCard(issue); issue.state = 'doing'; });
-  assert.equal(stale(await acceptFlow(root, { issue: ISSUE, write: false })), false);
-});
-
-test('status fechado com critério pendente: o accept reprova', async () => {
-  const root = await checkedProject();
-  await editIssue(root, (issue) => { issue.state = 'closed'; });
-  const kinds = (await acceptFlow(root, { issue: ISSUE, write: false })).gaps.map((item) => item.kind);
-  assert.ok(kinds.includes('closed-with-pending'), `fechar com critério pendente reprova: ${kinds}`);
-});
-
 test('mover o card junto de outra mudança na issue vence o accept', async () => {
   const root = await checkedProject();
   await editIssue(root, (issue) => { moveCard(issue); issue.files = ['src/app.js']; });

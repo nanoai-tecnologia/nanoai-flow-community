@@ -85,10 +85,12 @@ function unmarkCriterion(item) {
 // 15 stale accepts of 1.8.0). Only these keys of an issue (provider aliases
 // included, provider-input-adapters.js) are dropped: `files`, labels,
 // milestone and the rest stay content. The issue `state` (trace-input.js:
-// state ?? estado) is the card status: only accept and trace read it, beside
-// the column (accept.js isDone/doing, trace.js milestone-incomplete). The eval
-// found an agent setting `state: doing` with the column after a green check
-// (1.9.3 eval, T1).
+// state ?? estado) is the card status: beside the column, accept and trace read
+// it (accept.js isDone/doing, trace.js milestone-incomplete), both run again on
+// accept, and start reads it live (start.js, never cached). If a verdict that
+// reads it is ever cached or checked by a gate, this exclusion must go. The
+// eval found an agent setting `state: doing` with the column after a green
+// check (1.9.3 eval, T1).
 const BOARD_KEYS = [
   'column', 'coluna', 'boardColumn', 'board_column', 'state', 'estado',
   'columnHistory', 'column_history', 'workflowHistory',
