@@ -6,6 +6,10 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+## [1.9.3] - 2026-11-26
+
+Medido no eval da spec 007 (`develop-031f91e`, k=3, 6 tarefas, 18/18 com testes ocultos e receipt verdes): por rodada, 23,3 suítes contra 46,0 na 1.6.2 (-49%, significativo) e 45,3 na 1.8.0; custo US$ 14,61 contra 15,10 (1.6.2) e 17,96 (1.8.0); tempo de parede 122,9 min contra 158,8 e 206,3.
+
 ### Changed
 - **Gitflow.** `feat/`, `fix/` e `chore/` entram em `develop`; `release/<versão>` leva `develop` a `main`, onde a tag `v*` dispara a release; `hotfix/` parte de `main`. O CI roda em push de `main` e `develop` e em todo PR. A convenção de branch do engine (`git:branch-convention`, `branchPattern` padrão do trace-input e do `init`) aceita `release/<versão>`, e o diff da tarefa neste repositório parte de `develop` (`scm.default_branch`).
 
