@@ -5,6 +5,7 @@ import { contentTree, ritualChanges } from './content-tree.js';
 import { listCommands } from './commands.js';
 import { treeKey, entryIntact } from './check-cache.js';
 import { judgedContent } from './judged-tree.js';
+import { gitRun } from './git.js';
 import { verifyReceiptChain, isChained } from './receipt-chain.js';
 import { signingConfig, verifySignature } from './receipt-sign.js';
 
@@ -101,7 +102,8 @@ export async function stateGap(root, issue, options = {}) {
   const last = await lastCheck(root);
   if (!last?.stateId) return null;
   const state = await (options.state ?? treeState(root));
-  if (!state.stateId || state.stateId === last.stateId) return null;
+  if (!state.stateId) return null;
+  if (state.stateId === last.stateId && !(await movedOutside(root, last))) return null;
   const content = await sameContent(root, last);
   const run = `nanoctl check${issue ? ` --issue ${issue}` : ''}`;
   if (content.same) return content.marked ? markedGap(root, { last, state, content, run }, options) : null;
@@ -110,6 +112,17 @@ export async function stateGap(root, issue, options = {}) {
     evidence: { lastCheck: last.stateId, current: state.stateId, ...(content.current ? { lastContent: last.contentTree, currentContent: content.current } : {}) },
     fix: [`verification:state: ${STALE_CHECK}; rode o check e repita o aceite: ${run} (MCP: nano_run_check)`]
   };
+}
+
+// The stateId sees the project only. In a project inside a larger repository
+// a test may import from outside it; the content tree covers the whole
+// repository, so an outside edit after the check is a tree no check saw
+// (ritualChanges then answers false: the file is not the project's).
+async function movedOutside(root, last) {
+  if (!last.contentTree) return false;
+  const prefix = await gitRun(root, ['rev-parse', '--show-prefix']);
+  if (!prefix.ok || !prefix.stdout.trim()) return false;
+  return (await contentTree(root)) !== last.contentTree;
 }
 
 // Only marks moved (criteria, card). A green check had a green trace, and the

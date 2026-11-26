@@ -16,9 +16,16 @@ import { BOOKKEEPING, treeState } from './tree-state.js';
 // oid before or after a commit. Without git it is null and the stateId stays
 // the key.
 //
-// Limits, on purpose: a catalogued command that reads the notes, the criteria
-// marks or git metadata (commit message, branch) must say `cache: false`; CI
-// runs without the local cache. Ignored files stay out, as in the stateId.
+// Limits, on purpose: a catalogued command that reads the notes or the
+// criteria marks must say `cache: false`; CI runs without the local cache.
+// Ignored files stay out, as in the stateId. A command line that calls git or
+// a release/commit tool (git metadata: message, branch, tags) is not cached
+// unless the catalog says `cache: true` (readsGit, check-cache.js).
+
+const GIT_READER = /\b(git|commitlint|semantic-release|release-please|standard-version|changeset|lerna)\b/;
+
+/** Whether a catalog command line reads git metadata the judged key leaves out. */
+export const readsGit = (command) => GIT_READER.test(String(command?.command ?? ''));
 
 const RITUAL_BATCH = 100;
 const REGULAR = /^100(644|755) /;
