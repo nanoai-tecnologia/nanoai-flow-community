@@ -135,18 +135,46 @@ async function rootRelative(root, files) {
   return files.every((file) => file.startsWith(prefix)) ? files.map((file) => file.slice(prefix.length)) : null;
 }
 
+// A note is a regular file in the tree: a symlink named `.md` (its blob is the
+// target path) or a submodule is not text anyone wrote.
+async function regularFile(root, tree, rel) {
+  const result = await gitRun(root, ['ls-tree', '-z', tree, '--', rel]);
+  return result.ok && /^100(644|755) blob /.test(result.stdout);
+}
+
+// The notes the flow asks for once the work is green (eval of develop, spec
+// 007: 4 of 18 runs): the execution plan, the DoD, the spec's prose and the
+// changelog. No engine check judges them, and a full check for them reran the
+// whole suite. Their edits keep the check valid; accept runs the trace again
+// and reports them (verification:notes). Only Markdown, anchored at the
+// project root, and never a criteria file: a criterion's text is what accept
+// verifies, so acceptance-criteria.md stays marks-only. A note must still
+// exist: deleting one is a change like any other.
+const NOTE_PATHS = [/^specs\/[^/]+\/(?:[^/]+\/)*[^/]+\.md$/, /^changelog\.md$/i];
+const CRITERIA = /(^|\/)acceptance-criteria\.md$/i;
+
+export function isNoteFile(rel) {
+  const posix = rel.split(path.sep).join('/');
+  return !CRITERIA.test(posix) && !isMarkingFile(posix) && NOTE_PATHS.some((pattern) => pattern.test(posix));
+}
+
 /**
- * Whether two content trees differ only by criterion marks: checkboxes in
- * acceptance-criteria.md / work items, `checked` flags of criteria and the
- * card position (column, history, assignees) of issues in trace-input.json.
- * Any other difference, a criterion's text included, answers false.
+ * How two content trees differ: `only` when every changed file is a criterion
+ * mark (checkboxes in acceptance-criteria.md / work items, `checked` flags of
+ * criteria, the card position of issues in trace-input.json) or a note
+ * (`notes`, root-relative paths). Any other difference, a criterion's text
+ * included, answers `only: false`.
  */
-export async function onlyMarkingChanges(root, before, after) {
+export async function ritualChanges(root, before, after) {
   const diff = await gitRun(root, ['diff-tree', '-r', '-z', '--name-only', '--no-renames', before, after]);
-  if (!diff.ok) return false;
+  if (!diff.ok) return { only: false, notes: [] };
   const files = diff.stdout.split('\0').filter(Boolean);
   const local = files.length ? await rootRelative(root, files) : null;
-  if (!local || !local.every(isMarkingFile)) return false;
-  for (const rel of files) if (!(await onlyMarks(root, before, after, rel))) return false;
-  return true;
+  if (!local) return { only: false, notes: [] };
+  const notes = [];
+  for (const [index, rel] of files.entries()) {
+    if (isNoteFile(local[index]) && (await regularFile(root, after, rel))) notes.push(local[index]);
+    else if (!isMarkingFile(local[index]) || !(await onlyMarks(root, before, after, rel))) return { only: false, notes: [] };
+  }
+  return { only: true, notes };
 }
