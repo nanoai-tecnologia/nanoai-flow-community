@@ -134,8 +134,7 @@ export async function startFlow(root, args = {}) {
   const issue = issueOf(args);
   const chosen = await startTier(root, args, issue);
   const report = await start(root, { issueId: issue, inputPath: args.inputPath, write: args.write !== false, tier: chosen.tier });
-  // Spec 007 RF-A5-1: oracles are fingerprinted once the issue is ready, whatever `write` says;
-  // the issue's `files` at this moment set which existing tests it may update.
+  // RF-A5-1/A5-4: oracles fingerprinted once ready (whatever `write` says); `files` now = test scope.
   const integrity = report.ready ? await recordSnapshot(root, report.issue.id, await issueFiles(root, report.issue.id, args.inputPath)) : undefined;
   await recordQuestions(root, issue, report.questions);
   const ctx = await flowContext(root, issue, { inputPath: args.inputPath });
