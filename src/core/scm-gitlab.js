@@ -1,10 +1,14 @@
 import { changeState } from './provider-input-adapters.js';
 
-// GitLab REST v4: gitlab.com or self-managed (NANO_GITLAB_URL, scm.base_url,
-// or the remote host). The project is its numeric id or its full path.
+// GitLab REST v4: gitlab.com or self-managed at the user's NANO_GITLAB_URL.
+// The project is its numeric id or its full path. Issues and milestones:
+// first page; milestone issue counts are not in the list response.
 
 const STATUS = { success: 'passed', skipped: 'passed', manual: 'passed', failed: 'failed', canceled: 'failed' };
 const PIPELINE = { success: 'success', skipped: 'success', failed: 'failure', canceled: 'cancelled' };
+const PER_PAGE = 100;
+const PROJECT = /^(\d+|[\w.-]+(\/[\w.-]+)+)$/;
+const validProject = (value) => (PROJECT.test(String(value ?? '')) && !String(value).includes('..') ? String(value) : null);
 const project = (repo) => `/projects/${encodeURIComponent(repo)}`;
 
 const mergeRequest = (raw) => ({ id: String(raw.iid), title: raw.title, url: raw.web_url, state: changeState(raw), sourceBranch: raw.source_branch, targetBranch: raw.target_branch, headSha: raw.sha });
@@ -15,10 +19,16 @@ const notes = (discussion) => discussion.notes.filter((note) => !note.system).ma
   id: String(note.id), thread: String(discussion.id), author: note.author?.username, body: note.body,
   path: note.position?.new_path ?? null, line: note.position?.new_line ?? null, resolved: note.resolvable ? Boolean(note.resolved) : null
 }));
+const issue = (raw) => ({ provider: 'gitlab', number: raw.iid, title: raw.title, url: raw.web_url, state: 'OPEN', labels: raw.labels ?? [], milestone: raw.milestone?.title ?? null, assignees: (raw.assignees ?? []).map((user) => user.username) });
+const milestone = (raw) => ({ provider: 'gitlab', number: raw.iid, title: raw.title, state: 'OPEN', dueOn: raw.due_date ?? null, openIssues: null, closedIssues: null });
+
+async function firstPage(client, path, map) {
+  const raw = await client.get(`${path}&per_page=${PER_PAGE}`);
+  return { items: raw.map(map), truncated: raw.length === PER_PAGE };
+}
 
 export const gitlab = {
-  repo: (get, remote) => get('NANO_GITLAB_PROJECT_ID') ?? remote?.path,
-  baseUrl: (get, remote) => `${(get('NANO_GITLAB_URL') ?? (remote ? `https://${remote.host}` : 'https://gitlab.com')).replace(/\/$/, '')}/api/v4`,
+  repo: (get, remote) => validProject(get('NANO_GITLAB_PROJECT_ID') ?? remote?.path),
   async list(client, repo, branch) {
     const query = branch ? `state=all&source_branch=${encodeURIComponent(branch)}` : 'state=opened';
     return (await client.get(`${project(repo)}/merge_requests?${query}&per_page=50`)).map(mergeRequest);
@@ -26,10 +36,12 @@ export const gitlab = {
   create: async (client, repo, input) => mergeRequest(await client.post(`${project(repo)}/merge_requests`, { title: input.title, source_branch: input.from, target_branch: input.to, description: input.body ?? '' })),
   async ci(client, repo, { sha }) {
     const [pipeline] = await client.get(`${project(repo)}/pipelines?sha=${sha}&per_page=1`);
-    return pipeline ? (await client.get(`${project(repo)}/pipelines/${pipeline.id}/jobs?per_page=100`)).map(job) : [];
+    return { jobs: pipeline ? (await client.get(`${project(repo)}/pipelines/${pipeline.id}/jobs?per_page=100`)).map(job) : [] };
   },
   log: (client, repo, item) => client.text(`${project(repo)}/jobs/${item.id}/trace`),
   runs: async (client, repo, branch) => (await client.get(`${project(repo)}/pipelines?ref=${encodeURIComponent(branch)}&per_page=20`)).map(run),
   decisions: async (client, repo, cr) => ((await client.get(`${project(repo)}/merge_requests/${cr.id}/approvals`)).approved_by ?? []).map(approval),
-  reviews: async (client, repo, id) => (await client.get(`${project(repo)}/merge_requests/${id}/discussions?per_page=100`)).flatMap(notes)
+  reviews: async (client, repo, id) => (await client.get(`${project(repo)}/merge_requests/${id}/discussions?per_page=100`)).flatMap(notes),
+  issues: (client, repo) => firstPage(client, `${project(repo)}/issues?state=opened`, issue),
+  milestones: (client, repo) => firstPage(client, `${project(repo)}/milestones?state=active`, milestone)
 };

@@ -30,12 +30,20 @@ export function parseDotenv(text) {
   return values;
 }
 
-/** Environment layers in precedence order: process.env, then the project's .env. */
+/**
+ * Credential layers in precedence order: process.env, then the project's .env.
+ * The .env may supply a credential, never a destination (URLs and repos are
+ * read from process.env only, scm.js).
+ */
 export async function projectEnv(root, env = process.env) {
   const dotenv = parseDotenv(await readText(path.join(root, '.env'), ''));
-  const layers = [{ source: 'env', values: env }, { source: '.env', values: dotenv }];
-  return { layers, get: (name) => env[name] || dotenv[name] || undefined };
+  return { layers: [{ source: 'env', values: env }, { source: '.env', values: dotenv }] };
 }
+
+const CREDENTIAL_NAMES = [...new Set(Object.values(SOURCES).flatMap((spec) => [...spec.tokens, ...(spec.pat ?? []), ...(spec.basic ?? [])]))];
+
+/** Every credential value in reach (env and .env), for redaction. */
+export const knownSecrets = (env) => env.layers.flatMap(({ values }) => CREDENTIAL_NAMES.map((name) => values[name]).filter(Boolean));
 
 function spawnText(bin, args) {
   return new Promise((resolve) => {

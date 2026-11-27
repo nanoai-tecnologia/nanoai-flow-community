@@ -1,7 +1,10 @@
 import { createChangeRequest as createLocalCr } from './work-items.js';
 import { readProject } from './config.js';
-import { pickProvider, ownRemote, originRemote } from './scm-resolve.js';
-import { projectEnv, discoverCredential, credentialHint } from './scm-credentials.js';
+import { updateIssueState, withEvents } from './flow-state.js';
+import { pickProvider, originRemote } from './scm-resolve.js';
+import { userTrust, trustedHost, apiBase, assertTrusted, URL_ENV } from './scm-trust.js';
+import { projectEnv, discoverCredential, credentialHint, knownSecrets } from './scm-credentials.js';
+import { traceIssues, issueIds } from './scm-issues.js';
 import { httpClient } from './scm-http.js';
 import { github } from './scm-github.js';
 import { gitlab } from './scm-gitlab.js';
@@ -11,9 +14,10 @@ import { azure } from './scm-azure.js';
 // Remote SCM in the Community, gated by credentials (human decision
 // 2026-11-27, umbrella ADR 0012): each provider turns on when a credential is
 // found and otherwise falls back to the local record, saying what would
-// enable it. Every adapter implements list/create, ci (head-commit jobs),
-// runs (branch history), decisions and reviews (+ log when the provider
-// exposes job logs).
+// enable it. The credential only goes to hosts the user allowed (scm-trust.js).
+// Every adapter implements list/create, ci (head-commit jobs), runs (branch
+// history), decisions, reviews, issues and milestones (+ log when the
+// provider exposes job logs).
 export const ADAPTERS = { github, gitlab, bitbucket, azure };
 
 export function providerCapabilities(provider, enabled = false) {
@@ -26,29 +30,47 @@ export function providerCapabilities(provider, enabled = false) {
 
 const view = (provider, source, extra) => ({ provider, source, enabled: false, capabilities: providerCapabilities(provider), ...extra });
 
-/**
- * Resolved SCM: `{ provider, source, enabled, hint?, credential?, capabilities }`
- * plus `adapter`, `client` and `repo` when enabled. `deps` (tests): env, remote, cli, fetch.
- */
-export async function scmContext(root, flag, deps = {}) {
-  const config = (await readProject(root))?.scm ?? {};
-  const remote = 'remote' in deps ? deps.remote : await originRemote(root);
-  const { provider, source } = pickProvider(flag, config, remote);
-  if (provider === 'local') return view(provider, source);
-  const adapter = ADAPTERS[provider];
-  if (!adapter) return view(provider, source, { hint: credentialHint(provider) });
-  const own = ownRemote(provider, remote, config.hosts);
-  const env = await projectEnv(root, deps.env);
-  const repo = config.repo ?? adapter.repo(env.get, own);
-  if (!repo) return view(provider, source, { hint: `repositório ${provider} não identificado: configure o remote origin ou scm.repo em .nano/project.yml` });
-  const credential = await discoverCredential(provider, env, { host: own?.host, cli: deps.cli });
-  if (!credential) return view(provider, source, { hint: `${provider} sem credencial: ${credentialHint(provider)}` });
-  const client = httpClient({ provider, baseUrl: config.base_url ?? adapter.baseUrl(env.get, own, repo), credential, fetchImpl: deps.fetch });
-  return { provider, source, enabled: true, credential: credential.source, capabilities: providerCapabilities(provider, true), adapter, client, repo };
+function repoHint(provider, remote, trusted) {
+  if (remote && !trusted) return `${provider}: host ${remote.host} fora da allowlist do usuário; defina ${URL_ENV[provider]} no ambiente ou em ~/.nano/scm.json`;
+  return `repositório ${provider} não identificado: configure o remote origin ou as variáveis NANO_* do repositório no ambiente`;
 }
 
-/** What may be printed: no client, no adapter, never the secret. */
-export const publicView = ({ adapter, client, ...rest }) => rest;
+async function connect(root, provider, own, repo, { deps, trust }) {
+  const env = await projectEnv(root, deps.env);
+  const credential = await discoverCredential(provider, env, { host: own?.host, cli: deps.cli });
+  if (!credential) return { hint: `${provider} sem credencial: ${credentialHint(provider)}` };
+  const secrets = [credential.secret, ...knownSecrets(env)];
+  const allow = (url) => assertTrusted(provider, url, trust);
+  try {
+    const client = httpClient({ provider, baseUrl: apiBase(provider, trust, own, repo), credential, allow, secrets, fetchImpl: deps.fetch });
+    return { credential: credential.source, client, secrets };
+  } catch (error) {
+    return { hint: error.message };
+  }
+}
+
+/**
+ * Resolved SCM: `{ provider, source, enabled, hint?, credential?, capabilities, repo? }`
+ * plus `adapter`, `client` and `secrets` when enabled. `deps` (tests): env, home, trust, remote, cli, fetch.
+ */
+export async function scmContext(root, flag, deps = {}, { detect = true } = {}) {
+  const trust = deps.trust ?? await userTrust(deps.env, deps.home);
+  const remote = 'remote' in deps ? deps.remote : await originRemote(root);
+  const { provider, source } = pickProvider(flag, (await readProject(root))?.scm ?? {}, remote, { detect, trust });
+  const adapter = ADAPTERS[provider];
+  if (!adapter) return view(provider, source, provider === 'local' ? {} : { hint: credentialHint(provider) });
+  const trusted = Boolean(remote && trustedHost(provider, remote.host, trust));
+  const own = trusted ? remote : null;
+  // Destinations come from process.env only, never from the project's .env.
+  const repo = adapter.repo((name) => (deps.env ?? process.env)[name] || undefined, own);
+  if (!repo) return view(provider, source, { hint: repoHint(provider, remote, trusted) });
+  const link = await connect(root, provider, own, repo, { deps, trust });
+  if (!link.client) return view(provider, source, { hint: link.hint });
+  return { provider, source, enabled: true, credential: link.credential, capabilities: providerCapabilities(provider, true), repo, adapter, client: link.client, secrets: link.secrets };
+}
+
+/** What may be printed: no client, no adapter, never a secret. */
+export const publicView = ({ adapter, client, secrets, ...rest }) => rest;
 
 export function validateChangeRequestInput(input) {
   const missing = ['title', 'from', 'to'].filter((key) => !input?.[key]);
@@ -60,12 +82,32 @@ async function localFallback(root, ctx, input) {
   return ctx.hint ? { ...local, notice: `${ctx.hint}; registrado localmente.` } : local;
 }
 
-// Idempotent: an open change request for the same source branch is reused.
+// Opening a PR is a publication: it lands in each linked issue's event log,
+// which the receipt reads (autonomy.published).
+async function recordPublication(root, input, result) {
+  const cr = result.changeRequest;
+  const linked = input.issue ? [String(input.issue)] : issueIds(cr, await traceIssues(root));
+  const event = { at: new Date().toISOString(), type: 'publish', action: 'open_pr', provider: result.provider, number: cr.id, url: cr.url ?? null, reused: result.reused };
+  for (const issue of linked.length ? linked : [undefined]) await updateIssueState(root, issue, (state) => withEvents(state, [event]));
+}
+
+async function openOrReuse(ctx, input) {
+  const existing = (await ctx.adapter.list(ctx.client, ctx.repo, input.from)).find((item) => item.state === 'open');
+  if (existing && existing.targetBranch !== input.to) throw new Error(`change request #${existing.id} de ${input.from} já aberto para ${existing.targetBranch}, não ${input.to}; feche ou ajuste o destino`);
+  return { provider: ctx.provider, status: 'open', reused: Boolean(existing), changeRequest: existing ?? await ctx.adapter.create(ctx.client, ctx.repo, input) };
+}
+
+/**
+ * Remote only with an explicit provider or the user's opt-in
+ * (remoteChangeRequests in ~/.nano/scm.json); otherwise the local record.
+ * Idempotent: an open change request of the same branch and target is reused.
+ */
 export async function createChangeRequest(root, provider, input, deps = {}) {
   validateChangeRequestInput(input);
-  const ctx = await scmContext(root, provider, deps);
+  const trust = deps.trust ?? await userTrust(deps.env, deps.home);
+  const ctx = await scmContext(root, provider, { ...deps, trust }, { detect: trust.remoteChangeRequests });
   if (!ctx.enabled) return localFallback(root, ctx, input);
-  const existing = (await ctx.adapter.list(ctx.client, ctx.repo, input.from)).find((item) => item.state === 'open');
-  const changeRequest = existing ?? await ctx.adapter.create(ctx.client, ctx.repo, input);
-  return { provider: ctx.provider, status: 'open', reused: Boolean(existing), changeRequest };
+  const result = await openOrReuse(ctx, input);
+  await recordPublication(root, input, result);
+  return result;
 }

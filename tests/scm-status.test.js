@@ -30,11 +30,14 @@ test('scm status: provedores, CRs ligados a issues, decisão de review e histór
     'GET /pulls/8/reviews': [{ user: { login: 'bia' }, state: 'APPROVED', submitted_at: '4' }],
     'GET /actions/runs': { workflow_runs: [ghRun('completed', 'success', 'b'), ghRun('completed', 'failure', 'a'), ghRun('queued', null, 'c')] }
   });
-  const cli = async (provider) => (provider === 'gitlab' ? 'segredo-cli' : null);
-  const report = await scmStatus(await traceRoot(), {}, deps('https://github.com/acme/app', { GH_TOKEN: 'segredo-env' }, fetch, { cli }));
+  const spawned = [];
+  const cli = async (provider) => { spawned.push(provider); return 'segredo-cli'; };
+  const env = { GH_TOKEN: 'segredo-env', GITLAB_TOKEN: 'segredo-gitlab' };
+  const report = await scmStatus(await traceRoot(), {}, deps('https://github.com/acme/app', env, fetch, { cli }));
+  assert.deepEqual(spawned, [], 'nenhum CLI para os outros provedores');
   assert.doesNotMatch(JSON.stringify(report), /segredo/);
   assert.deepEqual(report.providers.map((item) => [item.id, item.isProject, item.isReady, item.via]), [
-    ['github', true, true, 'env'], ['gitlab', false, true, 'glab'], ['bitbucket', false, false, null], ['azure', false, false, null]
+    ['github', true, true, 'env'], ['gitlab', false, true, 'env'], ['bitbucket', false, false, null], ['azure', false, false, null]
   ]);
   assert.match(report.providers[2].hint, /NANO_BITBUCKET_TOKEN/);
   assert.ok(report.providers[0].fetchedAt);

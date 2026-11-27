@@ -8,15 +8,22 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ### Added
 - **SCM remoto na Community, habilitado por credencial** (decisão humana de 2026-11-27, ADR 0012 do umbrella, que substitui a ADR 0008 §4 nessa parte). GitHub (com GHES), GitLab (com self-managed), Bitbucket Cloud (Bearer ou app password) e Azure DevOps (novo).
-  - **Provedor:** `--provider` > `scm.provider` em `.nano/project.yml` > host do remote `origin`; hosts próprios em `scm.hosts`. O `local` gravado pelo `init` não bloqueia a detecção.
+  - **Provedor:** `--provider` > `scm.provider` em `.nano/project.yml` > host do remote `origin`.
   - **Credencial:** `process.env`, depois o `.env` do projeto (só leitura), depois o login do CLI (`gh auth token`, `glab config get token`, `az account get-access-token`). Sem credencial, o provedor fica desligado, o change request vai para o registro local e a saída diz qual variável ou login habilita. Nenhum segredo é impresso.
   - **Leitura:** `nanoctl scm status --json` (contrato único dos 4 provedores: `providers[]`, `changeRequests[]` com `issueIds` pelo trace-input e pela branch, `reviewDecision` e `reviews[]`, `ci` com o histórico de execuções por branch), `change-request status`, `ci status [--logs]` e `review comments`. No MCP: `nano_inspect { target: "scm" }`, sem parâmetro novo no `tools/list`.
   - **Reparo de CI:** em `check --ci-round`, cada job remoto que falhou na head entra como gate com o fim do log, e o fluxo de reparo da spec 007 (B7) o lê como uma falha local.
-  - `change-request create` é idempotente: reusa o PR/MR aberto da branch.
+  - `change-request create` é idempotente: reusa o PR/MR aberto da branch com o mesmo destino (destino diferente é erro). Sem `--provider` ou sem o opt-in do usuário (`remoteChangeRequests` em `~/.nano/scm.json` ou `NANO_SCM_REMOTE_CHANGE_REQUESTS=1`), fica local: abrir PR é publicação. A publicação entra no receipt (`autonomy.published`).
+  - `scm status --json` traz também `issues[]` e `milestones[]` abertos (primeira página, `truncated` quando há mais; Bitbucket sem tracker e quadro sem permissão devolvem `boardHint`). Só leitura.
+- **Segurança do SCM remoto: o destino do token nunca vem de arquivo que o agente escreve.**
+  - Hosts públicos fixos; GHES, GitLab self-managed, Bitbucket próprio e Azure DevOps Server só pela allowlist do usuário (`NANO_*_URL` no ambiente ou `~/.nano/scm.json`). `.nano/project.yml`, o `.env` do projeto e o remote git escolhem entre hosts liberados, nunca acrescentam um. Repositório só do remote (host liberado) ou do ambiente, com formato validado.
+  - Toda requisição autenticada confere host e https (localhost só com `NANO_SCM_ALLOW_LOCALHOST=1`); redirect é erro, e o download assinado de log segue sem credencial.
+  - Corpo de erro e log de CI passam por redação (tokens conhecidos e formatos `ghp_`, `github_pat_`, `glpat-`, Bearer/Basic); o log de CI é marcado `untrusted`.
+  - `scm.provider: local` desliga o remoto no projeto; o `init` passa a gravar `auto`. `scm status` não abre o CLI dos outros provedores.
+  - CI sem veredito (erro de leitura, nenhum job, lista truncada, pendente) reprova a rodada de CI como infra; nunca fica verde. Check-runs e reviews do GitHub paginados; Azure casa o build do PR (`refs/pull/N/merge`).
 
 ### Changed
 - `providerCapabilities` diz a verdade: `pipelines`, `reviews` e `status` só com o provedor habilitado; `pipelineLogs` falso no Bitbucket.
-- Templates de CI instalam `@nanoai-tecnologia/nano-flow` e rodam o check completo do projeto (antes: `npm install -g . || true` e `--skip-project-commands`). Novo `azure-pipelines`.
+- Templates de CI instalam `@nanoai-tecnologia/nano-flow@<versão do engine>` (fixada) e rodam o check completo do projeto (antes: `npm install -g . || true` e `--skip-project-commands`). Novo `azure-pipelines`.
 - Orçamento de rede (`tests/network-egress.test.js`): sai `remote-adapters.js`, entram `scm-http.js` (único ponto de rede do SCM, travado no host do SCM do projeto) e `scm-credentials.js`; `gh`, `glab` e `az` passam a contar como saída via processo.
 
 ### Fixed

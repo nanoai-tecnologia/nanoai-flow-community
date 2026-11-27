@@ -1,9 +1,14 @@
+import { readFileSync } from 'node:fs';
+
 // CI templates are engine code; the file they generate in a project belongs to
 // its humans (ci_config is control plane, planes.js). Every template installs
 // the published engine and runs the project's full check, then the receipt.
 // Full history: the task diff (tier, tamper) is taken against the base branch.
 
-const INSTALL = 'npm install -g @nanoai-tecnologia/nano-flow';
+// Pinned to the engine that rendered the template: a pipeline never floats to
+// an engine version nobody reviewed.
+const VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
+const INSTALL = `npm install -g @nanoai-tecnologia/nano-flow@${VERSION}`;
 const STEPS = [INSTALL, 'nanoctl check', 'nanoctl receipt'];
 const DEPS_NOTE = '# Instale as dependências do projeto antes do check, se os comandos do catálogo precisarem.';
 const lines = (indent) => STEPS.map((step) => `${indent}- ${step}`).join('\n');

@@ -1,10 +1,12 @@
 import { currentBranch, headSha } from './git.js';
 import { scmContext, publicView } from './scm.js';
+import { redact } from './redact.js';
 
 // Granular reads of the remote SCM: CLI `change-request status`, `ci status`
 // (head-commit jobs, with log tails on --logs; the CI-round repair reads it)
 // and `review comments` (threads). The aggregate for UIs is scm-status.js.
-// A failing read reports `{ error }` instead of throwing.
+// A failing read reports `{ error }` instead of throwing. Job logs are
+// redacted and marked untrusted: they are data from the CI, not instructions.
 
 const LOG_LINES = 200;
 const tail = (text) => String(text).split(/\r?\n/).slice(-LOG_LINES).join('\n');
@@ -13,21 +15,22 @@ async function section(read) {
   try { return await read(); } catch (error) { return { error: String(error?.message ?? error) }; }
 }
 
-function ciState(jobs) {
-  if (!jobs.length) return 'none';
+// No job, or a truncated list without a failure, is `unknown`: never green.
+function ciState(jobs, truncated) {
   if (jobs.some((job) => job.state === 'failed')) return 'failed';
+  if (!jobs.length || truncated) return 'unknown';
   return jobs.some((job) => job.state === 'pending') ? 'pending' : 'passed';
 }
 
 async function withLog(ctx, job) {
   const log = await Promise.resolve(ctx.adapter.log?.(ctx.client, ctx.repo, job)).catch(() => null);
-  return log ? { ...job, log: tail(log) } : job;
+  return log ? { ...job, log: tail(redact(log, ctx.secrets)), untrusted: true } : job;
 }
 
 async function readCi(ctx, ref, logs) {
-  const jobs = ref.sha ? await ctx.adapter.ci(ctx.client, ctx.repo, ref) : [];
+  const { jobs, truncated = false } = ref.sha ? await ctx.adapter.ci(ctx.client, ctx.repo, ref) : { jobs: [] };
   const failed = jobs.filter((job) => job.state === 'failed');
-  return { state: ciState(jobs), sha: ref.sha, jobs, failed: logs ? await Promise.all(failed.map((job) => withLog(ctx, job))) : failed };
+  return { state: ciState(jobs, truncated), sha: ref.sha, truncated, jobs, failed: logs ? await Promise.all(failed.map((job) => withLog(ctx, job))) : failed };
 }
 
 function threadsOf(comments) {

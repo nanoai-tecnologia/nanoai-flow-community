@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { withRemoteCi } from '../src/core/ci-remote.js';
 import { repairPlan } from '../src/core/ci-repair.js';
 import { renderCi } from '../src/core/ci.js';
+import { ciStatus } from '../src/core/scm-read.js';
 import { fakeFetch, tmpRoot, deps } from './scm-fakes.js';
 
 const green = { status: 'passed', exitCode: 0, checks: [{ name: 'static', status: 'passed' }] };
@@ -40,8 +41,42 @@ test('templates de CI instalam o engine publicado e rodam o check completo', () 
   for (const [provider, file] of Object.entries(expected)) {
     const { path, content } = renderCi(provider);
     assert.equal(path, file);
-    assert.match(content, /npm install -g @nanoai-tecnologia\/nano-flow\n/);
+    assert.match(content, /npm install -g @nanoai-tecnologia\/nano-flow@\d+\.\d+\.\d+\n/);
     assert.match(content, /nanoctl check\n/);
     assert.doesNotMatch(content, /\|\| true|skip-project-commands|\.\/bin\/nanoctl/, provider);
   }
+});
+
+test('rodada de CI sem veredito remoto (erro ou nenhum job) nunca fica verde', async () => {
+  const broken = await withRemoteCi(await tmpRoot(), green, { ciRound: true }, deps('https://github.com/acme/app', { GH_TOKEN: 't' }, fakeFetch().fetch));
+  assert.equal(broken.status, 'failed');
+  assert.deepEqual([broken.checks.at(-1).name, broken.checks.at(-1).failureClass], ['ci:remote', 'infra']);
+  const empty = fakeFetch({ 'GET /check-runs': { check_runs: [] } });
+  const silent = await withRemoteCi(await tmpRoot(), green, { ciRound: true }, deps('https://github.com/acme/app', { GH_TOKEN: 't' }, empty.fetch));
+  assert.deepEqual([silent.status, silent.remoteCi.state], ['failed', 'unknown']);
+});
+
+test('check-runs do GitHub são paginados; lista truncada não é verde', async () => {
+  const run = (id) => ({ id, name: `j${id}`, status: 'completed', conclusion: 'success' });
+  const two = fakeFetch({ 'GET &page=1': { check_runs: Array.from({ length: 100 }, (_, i) => run(i)) }, 'GET &page=2': { check_runs: [run(100)] } });
+  const full = await ciStatus(await tmpRoot(), {}, deps('https://github.com/acme/app', { GH_TOKEN: 't' }, two.fetch));
+  assert.deepEqual([full.ci.jobs.length, full.ci.truncated, full.ci.state], [101, false, 'passed']);
+  const endless = fakeFetch({ 'GET /check-runs': { check_runs: Array.from({ length: 100 }, (_, i) => run(i)) } });
+  const cut = await ciStatus(await tmpRoot(), {}, deps('https://github.com/acme/app', { GH_TOKEN: 't' }, endless.fetch));
+  assert.deepEqual([cut.ci.truncated, cut.ci.state], [true, 'unknown']);
+});
+
+test('azure: build do PR (refs/pull/N/merge) conta; sem build é unknown', async () => {
+  const pr = { pullRequestId: 4, status: 'active', sourceRefName: 'refs/heads/feat/x', targetRefName: 'refs/heads/develop' };
+  const { fetch, calls } = fakeFetch({
+    'GET /pullrequests?': { value: [pr] },
+    'GET refs%2Fpull%2F4%2Fmerge': { value: [{ id: 7, sourceVersion: 'merge-sha', triggerInfo: { 'pr.sourceSha': 'abc123' } }] },
+    'GET refs%2Fheads': { value: [] },
+    'GET /builds/7/timeline': { records: [{ id: 'j', type: 'Job', name: 'Build', state: 'completed', result: 'succeeded' }] }
+  });
+  const d = deps('https://org@dev.azure.com/org/P/_git/repo', { NANO_AZURE_DEVOPS_PAT: 'pat' }, fetch);
+  assert.equal((await ciStatus(await tmpRoot(), {}, d)).ci.state, 'passed');
+  assert.ok(calls.some((call) => call.url.includes('refs%2Fpull%2F4%2Fmerge')));
+  const none = fakeFetch({ 'GET /pullrequests?': { value: [] }, 'GET /build/builds?': { value: [] } });
+  assert.equal((await ciStatus(await tmpRoot(), {}, { ...d, fetch: none.fetch })).ci.state, 'unknown');
 });

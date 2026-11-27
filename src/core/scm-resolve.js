@@ -1,13 +1,12 @@
 import { gitRun } from './git.js';
+import { providerForHost } from './scm-trust.js';
 
 // Which SCM the project uses: explicit flag > `scm.provider` in
-// .nano/project.yml > host of the `origin` remote. Self-hosted hosts are
-// declared in `scm.hosts` (host: provider).
+// .nano/project.yml (`local` opts the project out) > host of the `origin`
+// remote. Detection only picks a provider; where the credential may go is
+// decided by the user's allowlist (scm-trust.js).
 
 const ALIASES = { 'azure-devops': 'azure', azuredevops: 'azure' };
-const PUBLIC_HOSTS = [[/^github\.com$/, 'github'], [/^gitlab\./, 'gitlab'], [/^bitbucket\.org$/, 'bitbucket'], [/(^|\.)dev\.azure\.com$|\.visualstudio\.com$/, 'azure']];
-// `local` is what init writes by default, so it does not block detection.
-const UNSET = new Set(['', 'auto', 'local']);
 
 const normalize = (value) => {
   const id = String(value ?? '').trim().toLowerCase();
@@ -22,25 +21,19 @@ export function parseRemote(url) {
   return match ? { host: match[1].toLowerCase(), path: match[2] } : null;
 }
 
-export function providerForHost(host, hosts = {}) {
-  const declared = normalize(hosts?.[host]);
-  if (declared) return declared;
-  return PUBLIC_HOSTS.find(([pattern]) => pattern.test(host))?.[1] ?? null;
-}
-
-/** `{ provider, source }`; provider `local` when nothing points at a remote SCM. */
-export function pickProvider(flag, config = {}, remote = null) {
+/**
+ * `{ provider, source }`; `local` when nothing points at a remote SCM.
+ * `detect: false` (creating a change request without the user's opt-in) skips
+ * the project config and the remote: publishing needs an explicit choice.
+ */
+export function pickProvider(flag, config = {}, remote = null, { detect = true, trust = { urls: {} } } = {}) {
   if (flag && normalize(flag) !== 'auto') return { provider: normalize(flag), source: 'flag' };
-  if (!UNSET.has(normalize(config.provider))) return { provider: normalize(config.provider), source: 'project.yml' };
-  const detected = remote && providerForHost(remote.host, config.hosts);
+  const configured = normalize(config.provider);
+  if (configured === 'local') return { provider: 'local', source: 'project.yml' };
+  if (!detect) return { provider: 'local', source: 'default' };
+  if (configured && configured !== 'auto') return { provider: configured, source: 'project.yml' };
+  const detected = remote && providerForHost(remote.host, trust);
   return detected ? { provider: detected, source: 'remote' } : { provider: 'local', source: 'default' };
-}
-
-/** The remote names this provider's repository unless its host belongs to another one. */
-export function ownRemote(provider, remote, hosts) {
-  if (!remote) return null;
-  const owner = providerForHost(remote.host, hosts);
-  return !owner || owner === provider ? remote : null;
 }
 
 export async function originRemote(root) {

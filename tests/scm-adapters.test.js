@@ -11,22 +11,30 @@ const ghPull = (state, extra = {}) => ({ number: 7, title: 'Feat X', html_url: '
 
 test('github: create idempotente reusa o PR aberto da branch', async () => {
   const { fetch, calls } = fakeFetch({ 'GET /repos/acme/app/pulls': [ghPull('open')] });
-  const cr = await createChangeRequest(await tmpRoot(), undefined, input, deps('git@github.com:acme/app.git', { GH_TOKEN: 't' }, fetch));
+  const cr = await createChangeRequest(await tmpRoot(), 'github', input, deps('git@github.com:acme/app.git', { GH_TOKEN: 't' }, fetch));
   assert.equal(cr.reused, true);
   assert.equal(cr.changeRequest.id, '7');
   assert.match(calls[0].url, /head=acme%3Afeat%2Fx/);
   assert.ok(!calls.some((call) => call.method === 'POST'));
 });
 
-test('github: sem PR aberto, POST com head/base; GHES usa host/api/v3', async () => {
+test('github: aberto para outro destino é erro, não reuso', async () => {
+  const { fetch, calls } = fakeFetch({ 'GET /repos/acme/app/pulls': [ghPull('open', { base: { ref: 'main' } })] });
+  const root = await tmpRoot();
+  await assert.rejects(() => createChangeRequest(root, 'github', input, deps('git@github.com:acme/app.git', { GH_TOKEN: 't' }, fetch)), /já aberto para main, não develop/);
+  assert.ok(!calls.some((call) => call.method === 'POST'));
+});
+
+test('github: sem PR aberto, POST com head/base; GHES pela URL do usuário', async () => {
   const { fetch, calls } = fakeFetch({ 'GET /pulls': [ghPull('closed', { merged_at: '2026-01-01' })], 'POST /repos/acme/app/pulls': ghPull('open') });
-  const cr = await createChangeRequest(await tmpRoot(), 'github', input, deps('https://ghe.acme.com/acme/app', { GH_TOKEN: 't' }, fetch));
+  const env = { GH_TOKEN: 't', NANO_GITHUB_API_URL: 'https://ghe.acme.com/api/v3' };
+  const cr = await createChangeRequest(await tmpRoot(), 'github', input, deps('https://ghe.acme.com/acme/app', env, fetch));
   assert.equal(cr.reused, false);
   assert.ok(calls[0].url.startsWith('https://ghe.acme.com/api/v3/repos/acme/app/pulls'));
   assert.deepEqual(calls[1].body, { title: 'Feat X', head: 'feat/x', base: 'develop', body: 'b' });
 });
 
-test('gitlab: opened vira open, self-managed pelo host do remote, pipeline e discussões', async () => {
+test('gitlab: opened vira open, self-managed na allowlist do usuário, pipeline e discussões', async () => {
   const { fetch, calls } = fakeFetch({
     'GET /merge_requests?': [{ iid: 3, title: 't', state: 'opened', source_branch: 'feat/x', target_branch: 'develop', sha: 'abc123' }],
     'GET /pipelines?sha=abc123': [{ id: 11 }],
@@ -34,7 +42,7 @@ test('gitlab: opened vira open, self-managed pelo host do remote, pipeline e dis
     'GET /jobs/21/trace': 'linha 1\nnot ok 1 - quebra',
     'GET /merge_requests/3/discussions': [{ id: 'd1', notes: [{ id: 1, body: 'x', author: { username: 'ana' }, resolvable: true, resolved: true, position: { new_path: 'a.js', new_line: 4 } }, { id: 2, body: 'sys', system: true }] }]
   });
-  const d = deps('git@gitlab.acme.com:grupo/app.git', { GITLAB_TOKEN: 't' }, fetch);
+  const d = deps('git@gitlab.acme.com:grupo/app.git', { GITLAB_TOKEN: 't', NANO_GITLAB_URL: 'https://gitlab.acme.com' }, fetch);
   const status = await changeRequestStatus(await tmpRoot(), {}, d);
   assert.equal(status.changeRequests[0].state, 'open');
   assert.ok(calls[0].url.startsWith('https://gitlab.acme.com/api/v4/projects/grupo%2Fapp/merge_requests'));
@@ -51,7 +59,7 @@ test('bitbucket: app password em Basic, filtro q, statuses e comentários', asyn
     'GET /commit/abc123/statuses': { values: [{ key: 'k', name: 'build', state: 'INPROGRESS' }] }
   });
   const d = deps('git@bitbucket.org:ws/app.git', { NANO_BITBUCKET_USERNAME: 'u', NANO_BITBUCKET_APP_PASSWORD: 'p' }, fetch);
-  const cr = await createChangeRequest(await tmpRoot(), undefined, input, d);
+  const cr = await createChangeRequest(await tmpRoot(), 'bitbucket', input, d);
   assert.equal(calls[0].headers.authorization, `Basic ${Buffer.from('u:p').toString('base64')}`);
   assert.match(decodeURIComponent(calls[0].url), /q=source\.branch\.name="feat\/x"/);
   assert.deepEqual([cr.reused, cr.changeRequest.state, calls[1].body.destination.branch.name], [false, 'open', 'develop']);
@@ -77,7 +85,7 @@ test('azure: active/completed/abandoned, create com refs, build + timeline e thr
   const d = deps('https://org@dev.azure.com/org/Proj/_git/repo', { NANO_AZURE_DEVOPS_PAT: 'pat' }, fetch);
   const status = await changeRequestStatus(await tmpRoot(), {}, d);
   assert.deepEqual(status.changeRequests.map((item) => [item.state, item.sourceBranch]), [['merged', 'feat/x'], ['closed', 'feat/x']]);
-  const cr = await createChangeRequest(await tmpRoot(), undefined, input, d);
+  const cr = await createChangeRequest(await tmpRoot(), 'azure', input, d);
   assert.deepEqual([cr.changeRequest.state, calls.at(-1).body.sourceRefName, calls.at(-1).body.targetRefName], ['open', 'refs/heads/feat/x', 'refs/heads/develop']);
   assert.ok(calls.at(-1).url.startsWith('https://dev.azure.com/org/Proj/_apis/git/repositories/repo/pullrequests'));
   const ci = await ciStatus(await tmpRoot(), { logs: true }, d);

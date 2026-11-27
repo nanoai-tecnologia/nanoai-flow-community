@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRemote, pickProvider, providerForHost, ownRemote } from '../src/core/scm-resolve.js';
+import { parseRemote, pickProvider } from '../src/core/scm-resolve.js';
+import { providerForHost, trustedHost, apiBase } from '../src/core/scm-trust.js';
 import { parseDotenv, projectEnv, discoverCredential } from '../src/core/scm-credentials.js';
 import { scmContext, publicView, providerCapabilities, createChangeRequest } from '../src/core/scm.js';
 import { httpClient } from '../src/core/scm-http.js';
@@ -14,21 +15,26 @@ test('parseRemote lê https, ssh e scp', () => {
   assert.equal(parseRemote(''), null);
 });
 
-test('provedor: flag > scm.provider > host do remote; local do init não bloqueia', () => {
+test('provedor: flag > scm.provider (local desliga) > host do remote; publicar sem opt-in fica local', () => {
   const remote = parseRemote('git@bitbucket.org:ws/app.git');
-  assert.deepEqual(pickProvider('gitlab', { provider: 'github' }, remote), { provider: 'gitlab', source: 'flag' });
+  assert.deepEqual(pickProvider('gitlab', { provider: 'local' }, remote), { provider: 'gitlab', source: 'flag' });
   assert.deepEqual(pickProvider(undefined, { provider: 'azure-devops' }, remote), { provider: 'azure', source: 'project.yml' });
-  assert.deepEqual(pickProvider(undefined, { provider: 'local' }, remote), { provider: 'bitbucket', source: 'remote' });
+  assert.deepEqual(pickProvider(undefined, { provider: 'local' }, remote), { provider: 'local', source: 'project.yml' });
+  assert.deepEqual(pickProvider(undefined, { provider: 'auto' }, remote), { provider: 'bitbucket', source: 'remote' });
+  assert.deepEqual(pickProvider(undefined, {}, remote, { detect: false }), { provider: 'local', source: 'default' });
   assert.deepEqual(pickProvider(undefined, {}, parseRemote('https://git.interno/app')), { provider: 'local', source: 'default' });
-  assert.equal(providerForHost('acme.visualstudio.com'), 'azure');
-  assert.equal(providerForHost('git.interno', { 'git.interno': 'gitlab' }), 'gitlab');
 });
 
-test('remote de outro provedor não vira coordenada; host desconhecido serve ao provedor escolhido', () => {
-  const github = parseRemote('https://github.com/a/b');
-  assert.equal(ownRemote('gitlab', github), null);
-  assert.equal(ownRemote('github', github), github);
-  assert.ok(ownRemote('gitlab', parseRemote('https://scm.interno/a/b')));
+test('allowlist: hosts públicos fixos, self-hosted só pela URL do usuário', () => {
+  const none = { urls: {} };
+  const user = { urls: { gitlab: 'https://git.interno' } };
+  assert.equal(providerForHost('acme.visualstudio.com', none), 'azure');
+  assert.equal(providerForHost('gitlab.acme.com', none), 'gitlab');
+  assert.equal(trustedHost('gitlab', 'gitlab.acme.com', none), false);
+  assert.equal(providerForHost('git.interno', user), 'gitlab');
+  assert.equal(apiBase('gitlab', user, parseRemote('https://git.interno/g/app'), 'g/app'), 'https://git.interno/api/v4');
+  assert.equal(apiBase('gitlab', user, parseRemote('https://gitlab.com/g/app'), 'g/app'), 'https://gitlab.com/api/v4');
+  assert.equal(apiBase('azure', none, null, { org: 'o' }), 'https://dev.azure.com/o');
 });
 
 test('parseDotenv: export, aspas, comentário e vazio', () => {
@@ -62,10 +68,10 @@ test('sem credencial: provedor desabilitado com hint do que habilita', async () 
   assert.equal(ctx.capabilities.pipelines, false);
 });
 
-test('sem repositório identificado: hint aponta remote ou scm.repo', async () => {
+test('sem repositório identificado: hint aponta remote ou variáveis do ambiente', async () => {
   const ctx = await scmContext(await tmpRoot(), 'gitlab', deps('', { NANO_GITLAB_TOKEN: 't' }, null));
   assert.equal(ctx.enabled, false);
-  assert.match(ctx.hint, /scm\.repo/);
+  assert.match(ctx.hint, /NANO_\*/);
 });
 
 test('habilitado: a visão pública nunca carrega o segredo', async () => {
@@ -91,14 +97,14 @@ test('change request sem credencial cai no registro local com o hint', async () 
   assert.match(cr.notice, /NANO_GITHUB_TOKEN.*registrado localmente/);
 });
 
-test('cliente HTTP: Bearer/Basic, recusa host alheio e erro sem segredo', async () => {
+test('cliente HTTP: Bearer/Basic, redirect manual e allow em toda requisição', async () => {
   const { fetch, calls } = fakeFetch({ 'GET /ok': {} });
-  const bearer = httpClient({ provider: 'github', baseUrl: 'https://api.github.com', credential: { scheme: 'bearer', secret: 's3' }, fetchImpl: fetch });
+  const seen = [];
+  const allow = (url) => seen.push(url);
+  const bearer = httpClient({ provider: 'github', baseUrl: 'https://api.github.com', credential: { scheme: 'bearer', secret: 's3' }, allow, fetchImpl: fetch });
   await bearer.get('/ok');
-  assert.equal(calls[0].headers.authorization, 'Bearer s3');
-  await assert.rejects(() => bearer.get('https://evil.example/x'), /fora do host/);
-  await assert.rejects(() => bearer.get('/missing'), (error) => /HTTP 404/.test(error.message) && !error.message.includes('s3'));
-  const basic = httpClient({ provider: 'azure', baseUrl: 'https://dev.azure.com/org', credential: { scheme: 'basic', user: '', secret: 'pat' }, fetchImpl: fetch });
+  assert.deepEqual([calls[0].headers.authorization, calls[0].redirect, seen], ['Bearer s3', 'manual', ['https://api.github.com', 'https://api.github.com/ok']]);
+  const basic = httpClient({ provider: 'azure', baseUrl: 'https://dev.azure.com/org', credential: { scheme: 'basic', user: '', secret: 'pat' }, allow, fetchImpl: fetch });
   await basic.get('/ok');
   assert.equal(calls.at(-1).headers.authorization, `Basic ${Buffer.from(':pat').toString('base64')}`);
 });
