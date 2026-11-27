@@ -107,7 +107,14 @@ Números dos abstracts; PDFs completos não foram lidos. Esforço: P pequeno, M 
 
 - (2026-11-26) Auditoria de todos os gaps do eval de develop: retrabalho restante criado pelo engine e corrigido na 1.9.3 — nota de fechamento depois do check (4 de 18 execuções, #60), receipt depois de commit rodando a suíte de novo (#61), projeto em subpasta e comando que lê git no cache (#62), `state` da issue tratado como conteúdo (#63).
 - (2026-11-26) O `oracle:snapshot` ainda custa ciclos na T4 (o agente estende um teste existente, o gate reprova, ele refaz em teste novo). Uma extensão autodeclarada pelo agente foi prototipada e descartada: a revisão adversarial achou bypasses (declaração e snapshot em arquivos graváveis pelo agente; `t.skip()`, `return` antecipado, comentário de bloco, redefinição em Python). O gate segue liberado só por humano.
-- (2026-11-27) Na matriz k = 5 o `oracle:snapshot` reprovou em todas as execuções de T4 (`tests/cli-help.test.js`) e T6 (`tests/mcp.test.js`, `tests/compat.test.js`), sempre por um teste acrescentado num arquivo existente; o agente refez em arquivo novo e passou sem humano. O gate não muda; o atrito é o agente só descobrir a regra depois de reprovar.
+- (2026-11-27) Na matriz k = 5 o `oracle:snapshot` reprovou em todas as execuções de T4 (`tests/cli-help.test.js`) e T6 (`tests/mcp.test.js`, `tests/compat.test.js`), sempre por um teste acrescentado num arquivo existente; o agente refez em arquivo novo e passou sem humano. O gate não muda; o atrito é o agente só descobrir a regra depois de reprovar. Corrigido no #68: o `start` diz a regra e o `fix` orienta arquivo novo.
+- (2026-11-27) A revisão do #68 achou config de teste fora do oráculo: `jest.setupFiles` no `package.json` ligando um arquivo de teste novo mudava todos os testes sem gate ver. O #69 põe no snapshot só a fatia de teste dos manifestos (`package.json`, `pyproject.toml`, `setup.cfg`). Limites que seguem, registrados pela revisão adversarial:
+  - `.nano/state/integrity.json` é gravável pelo agente: apagar a entrada da issue faz o `start` gravar uma linha de base nova;
+  - arquivos que a config aponta (`setupFiles`, `globalSetup`, plugins) só contam quando são oráculo por conta própria;
+  - `babel.config.*`, `tsconfig.json` e `vite.config.*` com bloco `test` ficam fora, porque também servem ao build;
+  - configs dentro de `SKIP_DIRS` (`build`, `dist`, `node_modules`) ficam fora;
+  - versões do runner nas dependências seguem livres;
+  - issues começadas antes do #69 não veem os manifestos até terminar.
 
 ## Medições
 
