@@ -6,6 +6,10 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Fixed
+- **Regra do `oracle:snapshot` dita no `start`.** Na matriz k=5 da 1.9.3, todas as execuções de T4 e T6 acrescentaram um teste num arquivo de teste existente, reprovaram no gate e refizeram o teste num arquivo novo. O `start` agora devolve `integrity.rule`: testes, configs e scripts de teste e o contrato ficam congelados até o fechamento, e teste novo vai em arquivo novo. Quando o gate reprova por arquivo de teste alterado, o `fix` ganha a mesma orientação. O gate não muda: liberar segue só por override humano.
+- **Nomes de tool da superfície atual nos textos ao agente.** O `fix` do `verification:state`, o `AGENTS.md` padrão, o rodapé dos contextos locais, os modelos de DoD e o `extension/CLAUDE.md` citavam `nano_run_check`, `nano_generate_receipt`, `nano_list_commands`, `nano_run_command` e `nano_trace`, fora do `tools/list` desde a superfície consolidada. Agora citam `nano_check`, `nano_receipt` e `nano_inspect`.
+
 ## [1.9.3] - 2026-11-26
 
 Medido no eval da spec 007 (`develop-031f91e`, k=3, 6 tarefas, 18/18 com testes ocultos e receipt verdes): por rodada, 23,3 suítes contra 46,0 na 1.6.2 (-49%, significativo) e 45,3 na 1.8.0; custo US$ 14,61 contra 15,10 (1.6.2) e 17,96 (1.8.0); tempo de parede 122,9 min contra 158,8 e 206,3.
