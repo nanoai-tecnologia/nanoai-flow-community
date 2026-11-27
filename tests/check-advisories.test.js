@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { catalogYaml } from '../src/core/catalog-template.js';
@@ -9,6 +9,7 @@ import { STACK_DEFS } from '../src/core/stack-defs.js';
 import { checkAdvisories } from '../src/core/check-advisories.js';
 import { doctorScore } from '../src/core/doctor.js';
 import { assess } from '../src/core/assess.js';
+import { generateReceipt } from '../src/core/receipt.js';
 
 // spec 004: catalog template and check performance advisories.
 
@@ -105,4 +106,22 @@ test('doctor expõe advisories fora do score; assess lista como low', async () =
   const performance = report.items.filter((item) => item.kind === 'desempenho');
   assert.equal(performance.length, 2);
   assert.ok(performance.every((item) => item.severity === 'low'));
+});
+
+// Spec 007 C3: require_signature stays a human decision; the doctor suggests it.
+test('doctor sugere require_signature, com os passos, quando o último receipt não tem assinatura', async () => {
+  const dir = await projectWith('commands:\n  check:\n    command: node -e "0"\n    safe: true\n');
+  assert.deepEqual((await doctorScore(dir)).advisories, [], 'sem receipt não há aviso');
+  const { summary } = await generateReceipt(dir, { check: { status: 'passed', projectCommandsRun: false, capabilities: {}, checks: [] } });
+  const [advisory] = (await doctorScore(dir)).advisories;
+  assert.equal(advisory.id, 'receipt-unsigned');
+  for (const step of [/ssh-keygen -t ed25519/, /allowed_signers/, /namespaces="nano-receipt"/, /sign: ssh/, /require_signature: true/, /receipt verify/]) assert.match(advisory.fix, step);
+  const report = await assess(dir, { write: false });
+  assert.ok(report.items.some((item) => item.kind === 'segurança' && item.severity === 'low'));
+  await mkdir(path.join(dir, '.nano', 'receipts', 'sig'), { recursive: true });
+  await writeFile(path.join(dir, '.nano', 'receipts', 'sig', `${summary.receiptId}.sig`), 'x');
+  assert.deepEqual((await doctorScore(dir)).advisories, [], 'receipt assinado não gera aviso');
+  await writeFile(path.join(dir, '.nano', 'project.yml'), 'name: x\nreceipt:\n  require_signature: true\n');
+  await rm(path.join(dir, '.nano', 'receipts', 'sig'), { recursive: true });
+  assert.deepEqual((await doctorScore(dir)).advisories, [], 'com require_signature ligado o verify já cobra');
 });

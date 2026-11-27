@@ -43,12 +43,25 @@ async function parseNode(root, rel, stat, previous) {
   return sym ? { ...node, sym } : node;
 }
 
+// Stats in batches, not one await per file: on a slow disk (CI runner) the
+// serial loop made the incremental refresh of 5,000 files take 3 s (RNF-04: < 1 s).
+const STAT_BATCH = 128;
+
+async function statAll(root, files) {
+  const stats = [];
+  for (let start = 0; start < files.length; start += STAT_BATCH) {
+    stats.push(...await Promise.all(files.slice(start, start + STAT_BATCH).map((rel) => fs.stat(path.join(root, rel)).catch(() => null))));
+  }
+  return stats;
+}
+
 async function refreshNodes(root, previous) {
   const files = (await listFiles(root)).map((file) => posix(path.relative(root, file))).filter(supportsImports).sort();
+  const stats = await statAll(root, files);
   const nodes = {};
   let reread = 0;
-  for (const rel of files) {
-    const stat = await fs.stat(path.join(root, rel)).catch(() => null);
+  for (const [index, rel] of files.entries()) {
+    const stat = stats[index];
     if (!stat) continue;
     const old = previous?.nodes?.[rel];
     if (old && old.size === stat.size && old.mtimeMs === stat.mtimeMs) {

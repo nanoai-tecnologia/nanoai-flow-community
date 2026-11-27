@@ -2,6 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promises as fs, unlinkSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
+import { dropTicket, ticketsAhead, touchTicket, writeTicket } from './slot-tickets.js';
 
 // Cross-session semaphore for heavy commands (spec 006, RF-06..RF-08).
 //
@@ -105,16 +106,20 @@ async function writeSlot(dir, request) {
 }
 
 // One attempt under the lock. A weight above the total still runs alone, so a
-// big command is never starved by a small machine.
-async function tryAcquire(dir, request) {
+// big command is never starved by a small machine. Room goes to the oldest
+// waiter that fits now (slot-tickets.js); a caller that must wait takes a ticket.
+async function tryAcquire(dir, request, ticket) {
   const unlock = await takeLock(dir);
-  if (!unlock) return { granted: null, holders: [], busy: 0, total: 1 };
+  if (!unlock) return { granted: null, ticket, holders: [], busy: 0, total: 1 };
   try {
     const live = await liveSlots(dir);
     const busy = live.reduce((sum, slot) => sum + (slot.weight ?? 1), 0);
     const total = Math.max(1, await request.total(busy));
-    const fits = busy === 0 || busy + request.weight <= total;
-    return { granted: fits ? await writeSlot(dir, request) : null, holders: live.map((slot) => holderView(slot)), busy, total };
+    const room = (weight) => busy === 0 || busy + weight <= total;
+    const fits = room(request.weight) && !(await ticketsAhead(dir, ticket?.name, isOrphan)).some(room);
+    const granted = fits ? await writeSlot(dir, request) : null;
+    const queued = granted || ticket ? ticket : await writeTicket(dir, request.weight).catch(() => null);
+    return { granted, ticket: queued, holders: live.map((slot) => holderView(slot)), busy, total };
   } finally {
     await unlock();
   }
@@ -177,16 +182,27 @@ export async function acquireSlot(dir, raw) {
   const request = normalized(raw);
   const reason = await prepare(dir);
   if (reason) return { degraded: true, reason, release: async () => {} };
+  const queue = { ticket: null };
+  try {
+    return await waitForSlot(dir, request, queue);
+  } finally {
+    await dropTicket(queue.ticket);
+  }
+}
+
+async function waitForSlot(dir, request, queue) {
   const started = Date.now();
   let delay = 100;
   for (let waited = false; ; waited = true) {
-    const attempt = await tryAcquire(dir, request).catch((error) => ({ error }));
+    const attempt = await tryAcquire(dir, request, queue.ticket).catch((error) => ({ error }));
     if (attempt.error) return { degraded: true, reason: attempt.error.message, release: async () => {} };
+    queue.ticket = attempt.ticket;
     const queuedMs = Date.now() - started;
     if (attempt.granted) return { granted: true, id: attempt.granted.id, queuedMs, waited, holders: attempt.holders.length, release: track(attempt.granted.file) };
     if (queuedMs >= request.timeoutMs) return { granted: false, queuedMs, holders: attempt.holders };
     request.onWait?.({ busy: attempt.busy, total: attempt.total, holders: attempt.holders, queuedMs });
     await pause(Math.min(delay, Math.max(10, request.timeoutMs - queuedMs)));
+    await touchTicket(queue.ticket);
     delay = Math.min(delay * 2, MAX_BACKOFF_MS);
   }
 }

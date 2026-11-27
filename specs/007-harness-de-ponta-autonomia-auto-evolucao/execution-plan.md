@@ -100,7 +100,7 @@ Números dos abstracts; PDFs completos não foram lidos. Esforço: P pequeno, M 
 - (2026-11-24) O teto de +400 caracteres das regras emitidas (CA-22 da spec 005) estava em +391; a regra de precedência coube só enxugando outras linhas (+382).
 - (2026-11-24) Com `harness.gates` completo, a linha do `receipts.jsonl` passou de 20% do receipt em pasta (CA-22 da spec 006: 22,0%). A linha omite `gates` (é exatamente o conjunto de nomes de `checks`) e `readReceipts` reconstrói.
 - (2026-11-24) Reprovar o `accept --issue` por critério pendente quebrava o CA-05 da spec 005 (o fluxo que só segue `next[0]` virava loop de `nano_accept`). A correção (#40) antecipa critérios e quadro como aviso na primeira chamada.
-- (2026-11-24) A classificação `infra` procura códigos de rede/disco no fim da saída: um teste que falha por bug real e imprime `ECONNREFUSED` sairia como `infra`. Endurecer usando os nomes de teste que falharam (agora no fim do stderr, #38) como sinal de `code`.
+- (2026-11-24) A classificação `infra` procura códigos de rede/disco no fim da saída: um teste que falha por bug real e imprime `ECONNREFUSED` sairia como `infra`. Endurecer usando os nomes de teste que falharam (agora no fim do stderr, #38) como sinal de `code`. Feito em 2026-11-27: marcador de runner no fim da saída (TAP `not ok N`, `--- FAIL:`, "Testes que falharam") vence a regex de infra; palavras genéricas (`✖`, `FAIL`, `FAILED`) ficaram de fora porque erro de infra também as imprime.
 - (2026-11-24) O teste `RNF-06` (transcript de 10 MB em < 500 ms) falha sob carga no runner do CI (745 ms com 6 jobs). Trocar por limite relativo afrouxa um oráculo de desempenho: decisão humana pendente.
 - (2026-11-25) Decidido: serializar o CI, sem afrouxar limite (#53). `push` só em `main`, um run por PR e matriz com `max-parallel: 1`.
 - (2026-11-25) Eval parcial (33 de 60 execuções): a 1.8.0 custou ~19% mais que a 1.6.2 (US$ 3,12 contra 2,62 por execução; 164 contra 135 turnos; `nano_check` 4,6 contra 2,2 chamadas), com qualidade igual (100%). Retrabalho criado pelo engine:
@@ -176,7 +176,7 @@ Base 1.6.2 a registrar com A0 (k = 5): sucesso nos testes ocultos, tempo, tokens
 
 - Nenhuma perda fora do ruído, em nenhuma tarefa nem métrica. Fora do ruído, só ganhos: suítes rodadas no total, em T2, T3 e T5, e tempo de parede em T5 (-55%).
 - Custo faturado empata: a onda A tirou suítes e tempo, não tokens. T4 (+10%) e T6 (+17%) custam mais, dentro do ruído; nas duas o `oracle:snapshot` reprovou em 10 de 10 execuções (ver Surpresas).
-- `verification:state` depois de check verde: 4 de 30 execuções, todas por conteúdo mudado depois do check (ExecPlan, requisitos e contrato da spec, `files` da issue, linha de evidência no `acceptance-criteria.md`, que aceita só marcação).
+- `verification:state` depois de check verde: 4 de 30 execuções, todas por conteúdo mudado depois do check (ExecPlan, requisitos e contrato da spec, `files` da issue, linha de evidência no `acceptance-criteria.md`, que aceita só marcação). (2026-11-27) A linha de evidência sem recuo, fora de um item checkbox, passou a valer como nota nesse arquivo; linha que continua um `- [ ]` segue texto do critério.
 - Confusões conhecidas: a 1.6.2 juntou execuções de dias diferentes; três execuções da 1.9.3 passaram de 40 min (T2-r2, T2-r4, T4-r5); na T2-r2 uma única suíte levou 28 min sem esperar vaga no semáforo e a seguinte, com o mesmo código, 3 min. Isso infla tempo de parede, não tokens nem custo.
 
 ## Retrospectiva
