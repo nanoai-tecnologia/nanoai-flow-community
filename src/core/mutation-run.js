@@ -70,7 +70,9 @@ async function diffMutants(root, diff, max, sources) {
 }
 
 const testLine = (test, tests) => test.affected_command.replace('{tests}', tests.map(quote).join(' '));
-const runTests = (dir, line, ms) => runShell(line, dir, { firstMs: Math.max(1000, Math.round(ms)), next: async () => 0 });
+// No bytecode cache in the copy: a mutant of the same size written in the same
+// second as the cached source would run the stale `.pyc` and survive.
+const runTests = (dir, line, ms) => runShell(line, dir, { firstMs: Math.max(1000, Math.round(ms)), next: async () => 0 }, { PYTHONDONTWRITEBYTECODE: '1' });
 const describe = (item, tests) => ({ file: item.file, line: item.line, operator: item.operator, original: item.original, replacement: item.replacement, tests });
 
 // A mutant cut short by the BUDGET (not by its own timeout) is not counted:

@@ -6,6 +6,14 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Added
+- **Mutação restrita ao diff também em Python.** O `accept --issue` gera os mesmos mutantes do JS/TS em arquivos `.py` mudados: comparação, `and`/`or`, `True`/`False`, aritmético, `return` → `None` e `if`/`elif` negado. String, comentário e docstring ficam intactos; `**`, `//`, `->` e `:=` nunca viram operador. Mesma cópia isolada, orçamento e faixas (`complex` por padrão); usa o `affected_command` do catálogo e roda sem cache de bytecode, para um `.pyc` velho não esconder mutante.
+- **Grafo de símbolos para Go, Java e PHP.** `symbols`, `callers` e `impact arquivo#símbolo` deixam de responder `supported: false` nessas linguagens. Extração léxica (`precision: "lexical"`), com fallback quando há dúvida:
+  - Go: funções, métodos (`Tipo.Método`), tipos, `var`/`const`; chamadas `pkg.Nome` com alias, em pacote de vários arquivos.
+  - Java: classes e membros (`Classe.membro`), `import` e `import static` (que agora também liga o grafo de arquivos); `new Classe()` vira dúvida `instance-use`.
+  - PHP: funções, classes, métodos e constantes; `use` com alias e `Classe::membro`; `require`/`include` vira dúvida.
+- **Exports CommonJS analisados.** `module.exports = { a, b: c }`, `module.exports = nome` e `exports.x = …` dizem o que sai do módulo, sem a dúvida `commonjs-exports`. Formas ilegíveis continuam com a dúvida, e o `check --affected` por símbolo agora cai para o arquivo nelas em vez de não selecionar teste nenhum.
+
 ### Fixed
 - **Config de teste dentro de manifesto entra no `oracle:snapshot`.** O snapshot cobria `jest.config.js`, `pytest.ini` e afins, mas não a mesma config guardada no `package.json` (`jest`, `mocha`, `ava`, `c8`, `nyc`, `vitest`… e os scripts `test*`, `pretest`, `coverage*`), no `pyproject.toml` (`[tool.pytest…]`, `[tool.coverage…]`) ou no `setup.cfg` (`[tool:pytest]`, `[coverage:*]`). Como teste novo não reprova o gate, um arquivo novo em `tests/` ligado por `jest.setupFiles` mudava como todos os testes existentes rodam sem ninguém ver.
   - Agora só essa fatia do manifesto é oráculo; dependência, versão e os outros scripts seguem livres.

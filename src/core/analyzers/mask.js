@@ -36,12 +36,12 @@ function skipBlock(state, close) {
   state.i = stop;
 }
 
-// Contents between `quote`s (escapes honored); the quotes themselves stay.
-function skipString(state, quote, multiline = false) {
+// Contents between `quote`s (escapes honored unless `raw`); the quotes themselves stay.
+function skipString(state, quote, multiline = false, raw = false) {
   let index = state.i + quote.length;
   while (index < state.text.length && !state.text.startsWith(quote, index)) {
     if (state.text[index] === '\n' && !multiline) break;
-    index += state.text[index] === '\\' ? 2 : 1;
+    index += state.text[index] === '\\' && !raw ? 2 : 1;
   }
   blank(state, state.i + quote.length, Math.min(index, state.text.length));
   state.i = Math.min(index + quote.length, state.text.length);
@@ -154,6 +154,26 @@ function pythonStep(state) {
 
 export function maskPython(text) {
   return scan(text, PY_SPECIAL, pythonStep);
+}
+
+// C-family code (Go, Java, PHP): `//` and `/* */` comments, quoted strings,
+// Go raw strings (backticks, no escapes) and Java text blocks; with `hash`
+// (PHP), `#` comments (not `#[` attributes) and strings spanning lines.
+function cStep(state, hash) {
+  const { text, i } = state;
+  if (text.startsWith('//', i) || (hash && text[i] === '#' && text[i + 1] !== '[')) return skipLine(state);
+  if (text.startsWith('/*', i)) return skipBlock(state, '*/');
+  if (text[i] === '`') return skipString(state, '`', true, true);
+  if (text.startsWith('"""', i)) return skipString(state, '"""', true);
+  if (text[i] === "'" || text[i] === '"') return skipString(state, text[i], hash);
+  state.i += 1;
+  return undefined;
+}
+
+const C_SPECIAL = /[/'"`#]/g;
+
+export function maskC(text, hash = false) {
+  return scan(text, C_SPECIAL, (state) => cStep(state, hash));
 }
 
 /** 1-based line of each index, by binary search over line starts. */

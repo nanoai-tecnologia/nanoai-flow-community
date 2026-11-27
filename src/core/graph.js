@@ -14,8 +14,9 @@ import { extractSymbols } from './analyzers/symbols.js';
 const VERSION = 1;
 // Spec 007 C4: nodes also carry `sym` (symbols, named imports, references).
 // The format stays additive (`version` 1); a graph written before C4 has no
-// `symbols` mark and is read again in full once.
-const SYMBOLS = 1;
+// `symbols` mark and is read again in full once; mark 2 added Go, Java, PHP
+// and CommonJS exports.
+const SYMBOLS = 2;
 export const graphFile = (root) => path.join(root, '.nano', 'cache', 'graph.json');
 const posix = (value) => value.split(path.sep).join('/');
 const JS_EXTENSIONS = ['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx'];
@@ -153,7 +154,8 @@ export async function loadGraph(root) {
     await fs.mkdir(path.dirname(graphFile(root)), { recursive: true }).catch(() => {});
     await fs.writeFile(graphFile(root), JSON.stringify({ version: VERSION, symbols: SYMBOLS, nodes })).catch(() => {});
   }
-  return { nodes, reread, ...resolveEdges(nodes, await goModule(root)) };
+  const module = await goModule(root);
+  return { nodes, reread, module, ...resolveEdges(nodes, module) };
 }
 
 // Breadth-first walk over `edges`; distance 0 = the start nodes.

@@ -34,11 +34,12 @@ export function fallbackOf(state) {
 }
 
 function newState(graph) {
-  const resolve = specResolver(graph.nodes);
+  // A Go import resolves to every file of the package.
+  const resolve = specResolver(graph.nodes, graph.module);
   const memo = new Map();
   const resolveOnce = (rel, spec) => {
     const key = `${rel}\0${spec}`;
-    if (!memo.has(key)) memo.set(key, resolve(rel, spec)[0] ?? null);
+    if (!memo.has(key)) memo.set(key, resolve(rel, spec));
     return memo.get(key);
   };
   return { graph, resolve: resolveOnce, callers: new Map(), reexports: new Set(), seen: new Set(), reasons: new Set(), read: new Set(), reach: new Set() };
@@ -46,7 +47,7 @@ function newState(graph) {
 
 function relationTo(state, dependent, target) {
   const record = decode(state.graph.nodes[dependent].sym);
-  const hits = (spec) => state.resolve(dependent, spec) === target;
+  const hits = (spec) => state.resolve(dependent, spec).includes(target);
   return {
     bindings: record.bindings.filter((item) => hits(item.spec)),
     reexports: record.reexports.filter((item) => hits(item.spec)),
@@ -114,7 +115,7 @@ async function viewOf(root, file) {
 }
 
 function findSymbol(view, name) {
-  return view.symbols.find((symbol) => symbol[0] === name) ?? view.symbols.find((symbol) => symbol[4].includes(name)) ?? null;
+  return view.symbols.find((symbol) => symbol[0] === name) ?? view.symbols.find((symbol) => symbol[4].includes(name) || symbol[0].endsWith(`.${name}`)) ?? null;
 }
 
 // Unsupported language, file outside the graph or unknown symbol: the answer is the file fallback.
@@ -147,14 +148,17 @@ export async function symbolWalk(root, graph, query, file, symbol, options = {})
   return { query, target: file, symbol, precision: PRECISION, supported: true, found: true, view, declared, group, state };
 }
 
-/** Top-level symbols of `view` whose body (transitively) uses `start`. */
+// `symbol` is the smallest one holding `line`: a member's body is not its class's.
+const holds = (view, symbol, line) => line >= symbol[2] && line <= symbol[3] && !view.symbols.some((other) => other[3] - other[2] < symbol[3] - symbol[2] && line >= other[2] && line <= other[3]);
+
+/** Symbols of `view` whose body (transitively) uses `start`. */
 export function closure(view, start) {
   const names = new Set([start[0]]);
   for (let grew = true; grew;) {
     grew = false;
     for (const symbol of view.symbols) {
       if (names.has(symbol[0])) continue;
-      if (![...names].some((name) => view.refs(name).some((line) => line >= symbol[2] && line <= symbol[3]))) continue;
+      if (![...names].some((name) => view.refs(name).some((line) => holds(view, symbol, line)))) continue;
       names.add(symbol[0]);
       grew = true;
     }
@@ -196,7 +200,7 @@ function withoutState(result) {
 function importsOf(state, file, bindings) {
   const groups = new Map();
   for (const item of bindings) {
-    const from = state.resolve(file, item.spec) ?? item.spec;
+    const from = state.resolve(file, item.spec)[0] ?? item.spec;
     groups.set(from, new Set([...(groups.get(from) ?? []), item.imported]));
   }
   return [...groups].sort(([a], [b]) => (a < b ? -1 : 1)).map(([from, names]) => ({ from, names: [...names].sort() }));

@@ -1,5 +1,6 @@
 import { maskJs, lineIndex } from './mask.js';
-import { nameOffsets, memberOffsets, binding } from './symbol-common.js';
+import { bindingsOf, exportName, depthMap, closeOf } from './symbol-common.js';
+import { commonJsExports } from './symbols-cjs.js';
 
 // JS/TS symbol extraction (spec 007, RF-C4-1, RF-C4-3): top-level
 // declarations with line ranges, imports by name, re-exports and where each
@@ -17,31 +18,7 @@ const EXPORT_LIST = /^[ \t]*export[ \t]+(?:type[ \t]+)?\{([^}]*)\}(?!\s*from\b)/
 const REQUIRE_BIND = new RegExp(`\\b(?:const|let|var)[ \\t]+(\\{[^}]*\\}|${ID})\\s*=\\s*require\\s*\\(\\s*(['"])`, 'g');
 const LOOSE = [[/(?<![\w$.])require\s*\(\s*(['"]?)/g, 'require'], [/(?<![\w$.])import\s*\(\s*(['"]?)/g, 'dynamic-import']];
 const EVAL = /(?<![\w$.])(?:eval\s*\(|new\s+Function\s*\()/g;
-const COMMONJS = /(?<![\w$.])(?:module\.exports|exports\.[A-Za-z_$])/;
 const NON_SPACE = /\S/g;
-const OPEN = new Set(['{', '(', '[']);
-const CLOSE = new Set(['}', ')', ']']);
-const BRACKETS = /[{}()[\]]/g;
-
-// depth[i] = bracket depth before code[i], filled between brackets in bulk.
-function depthMap(code) {
-  const depth = new Int32Array(code.length + 1);
-  let level = 0;
-  let from = 0;
-  for (const match of code.matchAll(BRACKETS)) {
-    depth.fill(level, from, match.index + 1);
-    level = OPEN.has(match[0]) ? level + 1 : Math.max(0, level - 1);
-    from = match.index + 1;
-  }
-  depth.fill(level, from);
-  return depth;
-}
-
-function closeOf(ctx, open) {
-  for (let index = open + 1; index < ctx.code.length; index += 1) if (ctx.depth[index + 1] === ctx.depth[open] && CLOSE.has(ctx.code[index])) return index;
-  return ctx.code.length - 1;
-}
-
 // `{` of a body (after the parameter list for a function); `;` first = no body.
 function blockEnd(ctx, from, params) {
   let index = from;
@@ -136,9 +113,6 @@ function looseImports(ctx) {
     }
   }
   for (const match of ctx.code.matchAll(EVAL)) unsure.push(['eval', null, ctx.line(match.index)]);
-  // CommonJS exports are not analyzed: which name leaves the module is unknown.
-  const commonjs = COMMONJS.exec(ctx.code);
-  if (commonjs) unsure.push(['commonjs-exports', null, ctx.line(commonjs.index)]);
   return unsure;
 }
 
@@ -157,15 +131,10 @@ function reexports(ctx, unsure) {
 }
 
 // `export { a as b }` of a declared name marks it exported; of an imported one, a re-export.
-function exportLists(ctx, symbols, bound, out) {
+function exportLists(ctx, found) {
   for (const match of ctx.code.matchAll(EXPORT_LIST)) {
     ctx.skip.push([match.index, match.index + match[0].length]);
-    for (const [local, exported] of namedList(match[1])) {
-      const symbol = symbols.find(([name]) => name === local);
-      const source = bound.find(([, , name]) => name === local);
-      if (symbol) symbol[4].push(exported);
-      else if (source) out.push([source[0], source[1], exported]);
-    }
+    for (const [local, exported] of namedList(match[1])) exportName(found, local, exported);
   }
 }
 
@@ -181,17 +150,6 @@ function defaultExpressions(ctx, symbols, unsure) {
   }
 }
 
-function references(ctx, bound, unsure) {
-  const out = [];
-  for (const [spec, imported, local] of bound) {
-    if (imported !== '*') { out.push(binding(spec, imported, local, nameOffsets(ctx.code, local, ctx.skip), ctx.line)); continue; }
-    const { members, escaped } = memberOffsets(ctx.code, local, ctx.skip);
-    for (const [member, offsets] of [...members].sort()) out.push(binding(spec, member, `${local}.${member}`, offsets, ctx.line));
-    if (escaped.length) unsure.push(['namespace-escape', spec, ctx.line(escaped[0])]);
-  }
-  return out;
-}
-
 function context(text) {
   const code = maskJs(text);
   return { text, code, depth: depthMap(code), line: lineIndex(text), skip: [], bound: new Set() };
@@ -205,11 +163,11 @@ export function jsSymbols(text) {
   const ctx = context(text);
   const bound = imports(ctx);
   const unsure = looseImports(ctx);
-  const r = reexports(ctx, unsure);
-  const s = jsDeclarations(ctx);
-  exportLists(ctx, s, bound, r);
-  defaultExpressions(ctx, s, unsure);
-  return ({ s, b: references(ctx, bound, unsure), r, u: unsure });
+  const found = { r: reexports(ctx, unsure), s: jsDeclarations(ctx), bound, unsure, quiet: [] };
+  exportLists(ctx, found);
+  defaultExpressions(ctx, found.s, unsure);
+  commonJsExports(ctx, found, { statementEnd, isFunctionValue });
+  return ({ s: found.s, b: bindingsOf(ctx, bound, unsure), r: found.r, u: unsure, quiet: found.quiet });
 }
 
 /** Masked code and line lookup, for query-time local references. */

@@ -1,162 +1,77 @@
+import { JS } from './mutation-js.js';
+import { PYTHON } from './mutation-python.js';
+
+export { codeMask } from './mutation-js.js';
+
 // Diff-restricted mutants (spec 007, B2, RF-B2-1, RF-B2-2). Pure functions:
-// given a JS/TS source and the lines the issue changed, produce simple,
+// given a source file and the lines the issue changed, produce simple,
 // deterministic mutants — flipped comparison, swapped boolean or logical
 // operator, swapped arithmetic operator, dropped return value, negated `if`.
-// Strings, comments, template literals and regex literals are never touched:
-// a code mask marks which characters are code.
+// A language (mutation-js.js, mutation-python.js) supplies its code mask,
+// tokens and condition syntax; the operators below are shared. Strings and
+// comments are never touched: the mask marks which characters are code.
 
-export const MUTABLE = /\.(?:[cm]?js|jsx|ts|tsx)$/;
+const LANGUAGES = [JS, PYTHON];
+const languageOf = (file) => LANGUAGES.find((language) => language.files.test(file));
+export const MUTABLE = { test: (file) => Boolean(languageOf(file)) };
 
-const SWAP = {
-  '===': ['!==', 'comparison'], '!==': ['===', 'comparison'], '==': ['!=', 'comparison'], '!=': ['==', 'comparison'],
-  '<': ['>=', 'comparison'], '>': ['<=', 'comparison'], '<=': ['>', 'comparison'], '>=': ['<', 'comparison'],
-  '&&': ['||', 'logical'], '||': ['&&', 'logical'], true: ['false', 'boolean'], false: ['true', 'boolean'],
+const SHARED = {
+  '==': ['!=', 'comparison'], '!=': ['==', 'comparison'], '<': ['>=', 'comparison'], '>': ['<=', 'comparison'], '<=': ['>', 'comparison'], '>=': ['<', 'comparison'],
   '+': ['-', 'arithmetic'], '-': ['+', 'arithmetic'], '*': ['/', 'arithmetic'], '/': ['*', 'arithmetic']
 };
-const TOKEN = /===|!==|==|!=|<=|>=|=>|&&=?|\|\|=?|\?\?=?|\+\+|--|\+=|-=|\*\*=?|\*=|\/=|>>>=?|>>=?|<<=?|[<>+\-*/]|\btrue\b|\bfalse\b/y;
 const BINARY = new Set(['+', '-', '*', '/']);
-const REGEX_AFTER = new Set([...'(,=:[!&|?{};+-*%<>~^']);
-const REGEX_WORDS = /(?:^|[^\w$])(?:return|typeof|case|do|else|in|of|void|yield|await|delete|throw|new)$/;
-
-function lineEnd(text, index) {
-  const end = text.indexOf('\n', index);
-  return end === -1 ? text.length : end;
-}
-
-function blockEnd(text, index) {
-  const end = text.indexOf('*/', index + 2);
-  return end === -1 ? text.length : end + 2;
-}
-
-function previousCode(text, index) {
-  let cursor = index - 1;
-  while (cursor >= 0 && /\s/.test(text[cursor])) cursor -= 1;
-  return cursor;
-}
-
-function regexAllowed(text, index) {
-  const before = previousCode(text, index);
-  return before < 0 || REGEX_AFTER.has(text[before]) || REGEX_WORDS.test(text.slice(Math.max(0, before - 10), before + 1));
-}
-
-// End of a regex literal, or `index` when it is not one (closed on its line).
-function regexEnd(text, index) {
-  let inClass = false;
-  for (let cursor = index + 1; cursor < text.length && text[cursor] !== '\n'; cursor += 1) {
-    const char = text[cursor];
-    if (char === '\\') cursor += 1;
-    else if (char === '[') inClass = true;
-    else if (char === ']') inClass = false;
-    else if (char === '/' && !inClass) return cursor + 1 + (text.slice(cursor + 1).match(/^[a-z]*/)?.[0].length ?? 0);
-  }
-  return index;
-}
-
-function exprEnd(text, index) {
-  let cursor = index;
-  for (let depth = 1; cursor < text.length && depth > 0;) {
-    const skip = skipNonCode(text, cursor);
-    if (skip > cursor) { cursor = skip; continue; }
-    depth += text[cursor] === '{' ? 1 : text[cursor] === '}' ? -1 : 0;
-    cursor += 1;
-  }
-  return cursor;
-}
-
-function quoteEnd(text, index, quote) {
-  let cursor = index + 1;
-  while (cursor < text.length) {
-    const char = text[cursor];
-    if (char === '\\') cursor += 2;
-    else if (char === quote) return cursor + 1;
-    else if (quote !== '`' && char === '\n') return cursor;
-    else if (quote === '`' && char === '$' && text[cursor + 1] === '{') cursor = exprEnd(text, cursor + 2);
-    else cursor += 1;
-  }
-  return cursor;
-}
-
-function skipNonCode(text, index) {
-  const [char, next] = [text[index], text[index + 1]];
-  if (char === '/' && next === '/') return lineEnd(text, index);
-  if (char === '/' && next === '*') return blockEnd(text, index);
-  if (char === '"' || char === "'" || char === '`') return quoteEnd(text, index, char);
-  if (char === '/' && regexAllowed(text, index)) return regexEnd(text, index);
-  return index;
-}
-
-/** 1 for every character that is code; 0 inside strings, comments, templates and regexes. */
-export function codeMask(text) {
-  const mask = new Uint8Array(text.length);
-  for (let index = 0; index < text.length;) {
-    const skip = skipNonCode(text, index);
-    if (skip > index) { index = skip; continue; }
-    mask[index] = 1;
-    index += 1;
-  }
-  return mask;
-}
 
 const mutant = (start, token, replacement, operator) => ({ start, end: start + token.length, original: token, replacement, operator });
+const delta = (char) => ('([{'.includes(char) ? 1 : ')]}'.includes(char) ? -1 : 0);
 
-// A unary sign (`-1`, `+x`) is not arithmetic between two operands; a literal
-// (string, template) before the sign is an operand.
-function binaryContext(text, index) {
-  return /[\w$)\]`'"]/.test(text[previousCode(text, index)] ?? '');
-}
-
-function operatorMutants(text, mask, from, to) {
+function operatorMutants(text, mask, from, to, lang) {
   const found = [];
   for (let index = from; index < to; index += 1) {
     if (!mask[index]) continue;
-    TOKEN.lastIndex = index;
-    const token = TOKEN.exec(text)?.[0];
+    lang.token.lastIndex = index;
+    const token = lang.token.exec(text)?.[0];
     if (!token) continue;
-    const swap = SWAP[token];
-    if (swap && (!BINARY.has(token) || binaryContext(text, index))) found.push(mutant(index, token, swap[0], swap[1]));
+    const swap = Object.hasOwn(lang.swap, token) ? lang.swap[token] : SHARED[token];
+    if (swap && (!BINARY.has(token) || lang.binary(text, index))) found.push(mutant(index, token, swap[0], swap[1]));
     index += token.length - 1;
   }
   return found;
 }
 
-const delta = (char) => ('([{'.includes(char) ? 1 : ')]}'.includes(char) ? -1 : 0);
-
-// Index of the code character that closes the bracket at `open`, on the same line.
-function balanced(text, mask, open, to) {
+// First code index in [start, to) where `stop` holds at bracket depth 0; `to`
+// when none does, -1 when a bracket closes first or is still open at `to`.
+function scanTo(text, mask, start, to, stop) {
   let depth = 0;
-  for (let index = open; index < to; index += 1) {
-    depth += mask[index] ? delta(text[index]) : 0;
-    if (depth === 0) return index;
+  for (let index = start; index < to; index += 1) {
+    if (!mask[index]) continue;
+    if (depth === 0 && stop(text, index)) return index;
+    depth += delta(text[index]);
+    if (depth < 0) return -1;
   }
-  return -1;
+  return depth === 0 ? to : -1;
 }
 
-// `return <expr>` whose expression ends on the same line (at `;`, at the `}`
-// of a one-line block or at the end of the line) becomes `return undefined`.
-function returnMutant(text, mask, from, to) {
+// `return <expr>` whose expression ends on the same line (at a language stop
+// or at the end of the line) becomes `return undefined` / `return None`.
+function returnMutant(text, mask, from, to, lang) {
   const match = /\breturn\s+/.exec(text.slice(from, to));
   if (!match || !mask[from + match.index]) return [];
   const start = from + match.index + match[0].length;
-  let [end, depth] = [start, 0];
-  for (; end < to; end += 1) {
-    if (!mask[end]) continue;
-    if (depth === 0 && (text[end] === ';' || text[end] === '}')) break;
-    depth += delta(text[end]);
-    if (depth < 0) return [];
-  }
-  const expression = text.slice(start, end).trimEnd();
-  if (!expression || expression === 'undefined' || depth !== 0) return [];
-  return [mutant(start, expression, 'undefined', 'return-value')];
+  const end = scanTo(text, mask, start, to, (source, index) => lang.stops.includes(source[index]));
+  const expression = end === -1 ? '' : text.slice(start, end).trimEnd();
+  if (!expression || expression === lang.none) return [];
+  return [mutant(start, expression, lang.none, 'return-value')];
 }
 
-function negateMutant(text, mask, from, to) {
-  const match = /\bif\s*\(/.exec(text.slice(from, to));
+// The condition of an `if` that closes on the same line, negated.
+function negateMutant(text, mask, from, to, lang) {
+  const match = lang.head.exec(text.slice(from, to));
   if (!match || !mask[from + match.index]) return [];
-  const open = from + match.index + match[0].length - 1;
-  const close = balanced(text, mask, open, to);
-  if (close === -1) return [];
-  const condition = text.slice(open + 1, close);
-  return [{ start: open + 1, end: close, original: condition, replacement: `!(${condition})`, operator: 'negate-condition' }];
+  const start = from + match.index + match[0].length;
+  const end = scanTo(text, mask, start, to, lang.ends);
+  const condition = end === -1 || end === to ? '' : text.slice(start, end);
+  if (!condition.trim()) return [];
+  return [{ start, end, original: condition, replacement: lang.negate(condition), operator: 'negate-condition' }];
 }
 
 function lineStarts(text) {
@@ -165,21 +80,23 @@ function lineStarts(text) {
   return starts;
 }
 
-function lineMutants(text, mask, from, to) {
-  if (/^\s*(?:import|export\s+(?:\*|\{[^}]*\})\s+from)\b/.test(text.slice(from, to))) return [];
-  return [...operatorMutants(text, mask, from, to), ...returnMutant(text, mask, from, to), ...negateMutant(text, mask, from, to)];
+function lineMutants(text, mask, from, to, lang) {
+  if (lang.skip.test(text.slice(from, to))) return [];
+  return [...operatorMutants(text, mask, from, to, lang), ...returnMutant(text, mask, from, to, lang), ...negateMutant(text, mask, from, to, lang)];
 }
 
 /** Mutants of `file` on `lines` (1-based), in file order. Each one says how to apply itself. */
 export function mutantsFor(file, text, lines) {
-  const mask = codeMask(text);
+  const lang = languageOf(file);
+  if (!lang) return [];
+  const mask = lang.mask(text);
   const starts = lineStarts(text);
   const out = [];
   for (const line of [...lines].sort((a, b) => a - b)) {
     const from = starts[line - 1];
     if (from === undefined) continue;
     const to = line < starts.length ? starts[line] - 1 : text.length;
-    for (const item of lineMutants(text, mask, from, to).sort((a, b) => a.start - b.start)) out.push({ file, line, column: item.start - from + 1, ...item });
+    for (const item of lineMutants(text, mask, from, to, lang).sort((a, b) => a.start - b.start)) out.push({ file, line, column: item.start - from + 1, ...item });
   }
   return out;
 }

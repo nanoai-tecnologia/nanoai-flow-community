@@ -62,9 +62,12 @@ function goImports(text) {
   return [...collect(block, [/"([^"]+)"/g]), ...single].map((spec) => `go:${spec}`);
 }
 
+// `import static a.b.C.m` and `import static a.b.C.*` depend on class C; a
+// package wildcard names no file.
 function javaImports(text) {
-  return collect(text, [/^\s*import\s+(?:static\s+)?([\w.]+)\s*;/gm])
-    .filter((name) => !name.endsWith('*'))
+  return [...text.matchAll(/^\s*import\s+(static\s+)?([\w.]+?)(\.\*)?\s*;/gm)]
+    .filter(([, isStatic, , star]) => isStatic || !star)
+    .map(([, isStatic, name, star]) => (isStatic && !star ? name.replace(/\.\w+$/, '') : name))
     .map((name) => `class:${name.replace(/\./g, '/')}.java`);
 }
 

@@ -56,6 +56,57 @@ export function binding(spec, imported, local, offsets, line) {
   return more ? [spec, imported, local, lines, more] : [spec, imported, local, lines];
 }
 
+/**
+ * Uses of imported names. `bound` = [spec, imported, local, whole?]: a name, or
+ * `*` for a namespace whose `ns.member` uses are recorded per member; `whole`
+ * (a class) also records every use of `ns` itself. A namespace used without a
+ * member is a doubt (`escape`).
+ */
+export function bindingsOf(ctx, bound, unsure, escape = 'namespace-escape') {
+  const out = [];
+  for (const [spec, imported, local, whole] of bound) {
+    if (imported !== '*') { out.push(binding(spec, imported, local, nameOffsets(ctx.code, local, ctx.skip), ctx.line)); continue; }
+    const { members, escaped } = memberOffsets(ctx.code, local, ctx.skip);
+    for (const [member, offsets] of [...members].sort()) out.push(binding(spec, member, `${local}.${member}`, offsets, ctx.line));
+    if (whole) out.push(binding(spec, whole, local, nameOffsets(ctx.code, local, ctx.skip), ctx.line));
+    if (escaped.length) unsure.push([escape, spec, ctx.line(escaped[0])]);
+  }
+  return out;
+}
+
+/** Exports `local` as `exported`: a declared symbol gains the name, an imported one becomes a re-export. */
+export function exportName(found, local, exported) {
+  const symbol = found.s.find(([name]) => name === local);
+  const source = found.bound.find(([, , name]) => name === local);
+  if (symbol) symbol[4].push(exported);
+  else if (source) found.r.push([source[0], source[1], exported]);
+  return Boolean(symbol || source);
+}
+
+const OPEN = new Set(['{', '(', '[']);
+const CLOSE = new Set(['}', ')', ']']);
+const BRACKETS = /[{}()[\]]/g;
+
+/** depth[i] = bracket depth before code[i], filled between brackets in bulk. */
+export function depthMap(code) {
+  const depth = new Int32Array(code.length + 1);
+  let level = 0;
+  let from = 0;
+  for (const match of code.matchAll(BRACKETS)) {
+    depth.fill(level, from, match.index + 1);
+    level = OPEN.has(match[0]) ? level + 1 : Math.max(0, level - 1);
+    from = match.index + 1;
+  }
+  depth.fill(level, from);
+  return depth;
+}
+
+/** Index of the bracket that closes the one at `open` (`ctx` = { code, depth }). */
+export function closeOf(ctx, open) {
+  for (let index = open + 1; index < ctx.code.length; index += 1) if (ctx.depth[index + 1] === ctx.depth[open] && CLOSE.has(ctx.code[index])) return index;
+  return ctx.code.length - 1;
+}
+
 const KINDS = { function: 'f', class: 'c', const: 'v', type: 't' };
 const NAMES = Object.fromEntries(Object.entries(KINDS).map(([name, code]) => [code, name]));
 

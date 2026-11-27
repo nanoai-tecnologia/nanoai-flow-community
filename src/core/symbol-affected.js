@@ -48,6 +48,7 @@ export function touchedFunctions(file, before, after, hunks) {
   const now = rawSymbols(file, after);
   if (shape(old) !== shape(now)) return { reason: 'declarações ou imports mudaram' };
   if (!hunks.length) return { reason: 'diff sem trecho' };
+  if (now.u.some(([reason]) => reason === 'commonjs-exports')) return { reason: 'exports CommonJS não analisados' };
   const inclusive = inclusiveEnd(file);
   const owners = hunks.flatMap((hunk) => [...bodyOwners(old.s, hunk.old, inclusive), ...bodyOwners(now.s, hunk.new, inclusive)]);
   if (owners.includes(null)) return { reason: 'mudança fora de corpo de função' };
