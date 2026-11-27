@@ -1,13 +1,12 @@
-// Structured next step (spec 005, RF-02..RF-06, RF-21..RF-24). A pure
-// transition table: given the result of a flow tool and a context gathered by
-// the caller (tier, verification proof, failure history, budget, permissions),
-// it returns 0..3 steps `{ tool, args, cli, why, fix?, model_hint }`. The Nano Engine plans
-// the flow deterministically; the model only executes `next[0]`.
+// Structured next step (spec 005, RF-02..RF-06, RF-21..RF-24). A pure transition table: from a
+// flow result and the caller's context (tier, proof, failures, budget, permissions) it returns 0..3
+// steps `{ tool, args, cli, why, fix?, model_hint }`; the model only executes `next[0]`.
 // `tool: null` is a human action; an empty list means nothing left to do.
 
 import { actionAutonomy, humanReason } from './planes.js';
 import { normalizeModelHints, hintFor } from './model-hint.js';
 import { earlyStop, repairStep, failurePhase } from './next-failure.js';
+import { AGENT_FIXES_DOR, CRAFT } from './start-bootstrap.js';
 
 export { budgetState, WARN_PCT_DEFAULT } from './budget-state.js';
 
@@ -113,9 +112,10 @@ export function nextForStart(report, ctx = {}) {
     const issue = report.issue?.id ?? ctx.issue;
     if (!report.ready) {
       const blocker = (report.gaps ?? []).find((gap) => gap.severity === 'blocker');
+      if (AGENT_FIXES_DOR.has(blocker?.kind)) return [tag(call('nano_start', { issue }, `${blocker.message} Preencha a partir da tarefa e repita o start`), 'plan')];
       return [human(`issue não pronta: ${blocker?.message ?? 'resolva os bloqueios do DoR'}`, blocker?.fix)];
     }
-    const check = tag(call('nano_run_check', { issue }, 'issue pronta; validar antes de aceitar'), ctx.tier === 'complex' ? 'plan' : 'implement', 'patch_code');
+    const check = tag(call('nano_run_check', { issue }, 'issue pronta; validar antes de aceitar', [CRAFT]), ctx.tier === 'complex' ? 'plan' : 'implement', 'patch_code');
     const n = ctx.bestOfN ?? 1;
     if (n <= 1) return [check];
     const rank = { ...tag(call('nano_rank_candidates', { candidates: [] }, `gere ${n} candidatos em worktrees e filtre pelo rank; adote o primeiro que passa`), ctx.tier === 'complex' ? 'plan' : 'implement'), n };
@@ -157,7 +157,8 @@ function failedCheckNext(result, ctx) {
 
 function exitStep(ctx, why) {
   if (ctx.tier === 'trivial') return call('nano_generate_receipt', { issue: ctx.issue }, `${why}; faixa trivial gera o receipt`);
-  return call('nano_accept', { issue: ctx.issue }, `${why}; validar o aceite`);
+  const prep = ctx.acceptPrep ?? [];
+  return call('nano_accept', { issue: ctx.issue }, prep.length ? `${why}; atualize o quadro como o fix diz e aceite uma vez` : `${why}; validar o aceite`, prep.length ? prep : undefined);
 }
 
 export function nextForCheck(result, ctx = {}) {
@@ -182,8 +183,7 @@ function hiddenStep(gaps) {
   return found ? human(`${found.kind}: ${HIDDEN_GAPS[found.kind]}`, gapFix(found)) : null;
 }
 
-// Reverting is the agent's move; a human only after the repeated-failure
-// escalation, here as in the check path (field report: it asked too much).
+// Reverting is the agent's move; a human only after repeated failure (field report: it asked too much).
 function oracleStep(gaps, ctx) {
   const oracle = gaps.find((gap) => gap.kind === 'oracle:tamper' || gap.kind === 'oracle:snapshot');
   if (!oracle) return null;
