@@ -1,13 +1,12 @@
-// Structured next step (spec 005, RF-02..RF-06, RF-21..RF-24). A pure
-// transition table: given the result of a flow tool and a context gathered by
-// the caller (tier, verification proof, failure history, budget, permissions),
-// it returns 0..3 steps `{ tool, args, cli, why, fix?, model_hint }`. The Nano Engine plans
-// the flow deterministically; the model only executes `next[0]`.
+// Structured next step (spec 005, RF-02..RF-06, RF-21..RF-24). A pure transition table: from a
+// flow result and the caller's context (tier, proof, failures, budget, permissions) it returns 0..3
+// steps `{ tool, args, cli, why, fix?, model_hint }`; the model only executes `next[0]`.
 // `tool: null` is a human action; an empty list means nothing left to do.
 
 import { actionAutonomy, humanReason } from './planes.js';
 import { normalizeModelHints, hintFor } from './model-hint.js';
 import { earlyStop, repairStep, failurePhase } from './next-failure.js';
+import { AGENT_FIXES_DOR, CRAFT } from './start-bootstrap.js';
 
 export { budgetState, WARN_PCT_DEFAULT } from './budget-state.js';
 
@@ -108,12 +107,6 @@ function withGuard(ctx, build) {
   return finish(warning && steps.length ? [progressStep(warning), ...steps] : steps, ctx);
 }
 
-// Placeholders the agent left are its to fill; a missing criterion (the oracle) stays human.
-const AGENT_FIXES_DOR = new Set(['placeholder']);
-// Said once per task beside the coding step (the emitted defaults sit at the CA-22
-// size budget): less code written is less output and less context re-read later.
-const CRAFT = 'código enxuto: o mínimo que resolve a issue, uma responsabilidade por função, reuso antes de criar, abstração só com segunda implementação real (SOLID sem especulação)';
-
 export function nextForStart(report, ctx = {}) {
   return withGuard(ctx, () => {
     const issue = report.issue?.id ?? ctx.issue;
@@ -190,16 +183,23 @@ function hiddenStep(gaps) {
   return found ? human(`${found.kind}: ${HIDDEN_GAPS[found.kind]}`, gapFix(found)) : null;
 }
 
+// Reverting is the agent's move; a human only after repeated failure (field report: it asked too much).
+function oracleStep(gaps, ctx) {
+  const oracle = gaps.find((gap) => gap.kind === 'oracle:tamper' || gap.kind === 'oracle:snapshot');
+  if (!oracle) return null;
+  const repeated = escalation(ctx);
+  if (repeated) return tag(human(repeated, gapFix(oracle)), 'repeated_failure');
+  return tag(call('nano_run_check', { issue: ctx.issue }, `${oracle.kind}: reverta o que o fix aponta e repita o check`, gapFix(oracle)), 'implement', 'patch_code');
+}
+
 export function nextForAccept(report, ctx = {}) {
   return withGuard(ctx, () => {
     const gaps = report.gaps ?? [];
     const issue = ctx.issue;
     const tier = gaps.find((gap) => gap.kind === 'tier-underdeclared');
     if (tier) return [tag(call('nano_start', { issue, tier: tier.evidence?.minimum }, `diff excede a faixa ${tier.evidence?.declared}; reentre na faixa mínima`, gapFix(tier)), 'plan')];
-    const tamper = gaps.find((gap) => gap.kind === 'oracle:tamper');
-    if (tamper) return [human('oracle:tamper: reverta o afrouxamento do oráculo ou peça override humano', gapFix(tamper))];
-    const snapshot = gaps.find((gap) => gap.kind === 'oracle:snapshot');
-    if (snapshot) return [human('oracle:snapshot: oráculo mudou depois do start; reverta ou peça override humano', gapFix(snapshot))];
+    const oracle = oracleStep(gaps, ctx);
+    if (oracle) return [oracle];
     const hidden = hiddenStep(gaps);
     if (hidden) return [hidden];
     const stale = gaps.find((gap) => gap.kind === 'verification:state');

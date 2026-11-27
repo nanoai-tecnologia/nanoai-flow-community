@@ -79,6 +79,10 @@ Números dos abstracts; PDFs completos não foram lidos. Esforço: P pequeno, M 
 
 ## Decisões
 
+- **Autonomia pelo escopo da issue (RF-A5-4, 2026-11-27).**
+  - Relato de campo: "o oracle pergunta muito". O `next` do `oracle:snapshot` era passo humano, e qualquer edição em teste existente reprovava; na k=5, 10 de 11 reprovações eram edições legítimas.
+  - Decisão humana entre três modelos (escopo da issue, autonomia máxima, só orientação): escopo da issue.
+  - Troca aceita: um valor esperado alterado num teste no escopo passa sem humano. Quem julga isso são os critérios ocultos (B3) e a revisão do PR; o afrouxamento visível (teste apagado, esvaziado, skip, menos asserts) segue com o `oracle:tamper`.
 - **Eval fora da Community (RF-A0-3).** Se tarefas e testes ocultos vivessem no repositório que o agente edita, o próprio ciclo de evolução (C1) poderia lê-los ou editá-los — o caso do DGM. Repositório separado, criado por humano.
 - **Snapshot complementa o diff, não substitui.** `oracle:tamper` continua julgando o diff; o snapshot cobre arquivo ignorado, mudança fora do git e reinício do `start`.
 - **Aviso de regra condicional é aviso, não falha.** A evidência mede menor obediência, não erro; reprovar travaria projetos com regras legítimas.

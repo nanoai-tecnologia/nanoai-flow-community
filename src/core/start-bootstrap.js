@@ -37,3 +37,9 @@ export function missingIssueError(kind, id, file, knownIds = []) {
   }
   return new Error(`${id}: sem ${file}; crie o arquivo com o template e rode o start de novo. ${HINT}. Template: ${JSON.stringify(traceTemplate(id))}`);
 }
+
+// Placeholders the agent left are its to fill; a missing criterion (the oracle) stays human.
+export const AGENT_FIXES_DOR = new Set(['placeholder']);
+// Said once per task beside the coding step (the emitted defaults sit at the CA-22
+// size budget): less code written is less output and less context re-read later.
+export const CRAFT = 'código enxuto: o mínimo que resolve a issue, uma responsabilidade por função, reuso antes de criar, abstração só com segunda implementação real (SOLID sem especulação)';

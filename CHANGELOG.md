@@ -25,6 +25,16 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
   - **Check verde:** já traz o que o primeiro accept avisaria (critérios a marcar, coluna e responsável). O agente atualiza o quadro uma vez e o accept passa na primeira chamada; antes, eram dois accepts por tarefa. Na faixa trivial, que não tem accept, isso não é calculado.
   - **`nano_receipt` pelo MCP:** devolve o essencial, cerca de 0,6 KB contra 6 KB: status, id, `schemaVersion`, falhas com `fix` cortado, autonomia com `gateFailures`, assinatura e próximo passo. `detail: "full"` e o alias antigo `nano_generate_receipt` mantêm o receipt completo.
   - **Código enxuto (SOLID sem especulação):** a orientação aparece no passo do `start`, uma vez por tarefa, e vira a regra 11 do próprio repositório. Menos código escrito é menos saída e menos contexto relido nos turnos seguintes.
+- **`oracle:snapshot` com autonomia pelo escopo da issue.** Relato de campo: o gate pedia humano a cada teste atualizado.
+  - Agora pode mudar sem humano o teste existente ligado à issue, de duas formas:
+    - listado em `files` no `start` (só teste rastreado, com glob expandido; o que não vira escopo volta em `integrity.scopeDropped`);
+    - ou que, na versão da base, importa direto um arquivo de código que o diff muda de verdade, não só comentário ou espaço. Import acrescentado durante a tarefa não dá escopo, e mexer num módulo hub não libera a suíte inteira.
+  - Esse teste precisa aparecer no mesmo diff que o `oracle:tamper` julga (mesma base e memo), para seguir barrando afrouxamento: teste apagado, esvaziado, skip ou menos asserts. O tamper agora pega queda no número de asserts, não só quando chega a zero. O gate lista esses testes em `scopedTests`; grafo indisponível vira `scopeNote`.
+  - O escopo do `start` fica no snapshot, coberto pelo espelho. `files` acrescentado depois não o amplia, e uma entrada sem espelho não usa escopo.
+  - Repetir a mesma falha de oracle no accept também escala para humano.
+  - Teste fora do escopo, teste ignorado pelo git, config de teste, runner e contrato seguem congelados.
+  - Diante de `oracle:snapshot` ou `oracle:tamper`, o `next` manda o agente reverter e repetir o check; o `fix` começa pelo que ele faz sozinho. O override humano fica na última linha, para mudança intencional fora do escopo.
+  - A regra que o `start` devolve diz isso de antemão.
 
 ### Fixed
 - **Config de teste dentro de manifesto entra no `oracle:snapshot`.** O snapshot cobria `jest.config.js`, `pytest.ini` e afins, mas não a mesma config guardada no `package.json` (`jest`, `mocha`, `ava`, `c8`, `nyc`, `vitest`… e os scripts `test*`, `pretest`, `coverage*`), no `pyproject.toml` (`[tool.pytest…]`, `[tool.coverage…]`) ou no `setup.cfg` (`[tool:pytest]`, `[coverage:*]`). Como teste novo não reprova o gate, um arquivo novo em `tests/` ligado por `jest.setupFiles` mudava como todos os testes existentes rodam sem ninguém ver.

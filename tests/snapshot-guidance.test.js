@@ -51,9 +51,9 @@ test('teste acrescentado em arquivo existente: o fix orienta arquivo de teste no
   await put(root, 'tests/math.test.js', APPENDED);
   const gate = await snapshotGate(root);
   assert.equal(gate.status, 'failed', 'o gate não muda');
-  assert.match(gate.fix[0], /override add --issue ISSUE-1 --finding oracle:snapshot/);
+  assert.match(gate.fix[0], /^reverta tests\/math\.test\.js e repita o check/, 'primeiro o que o agente faz sozinho');
   assert.match(gate.fix[1], HINT, 'segunda linha: sobrevive ao corte das duas primeiras no next de falha repetida');
-  assert.match(gate.fix[2], /^tests\/math\.test\.js: reverta/);
+  assert.match(gate.fix.at(-1), /override add --issue ISSUE-1 --finding oracle:snapshot/, 'override humano é a última linha');
 });
 
 test('caminhos longos não cortam a orientação (linhas do fix limitadas a 160 caracteres)', async () => {
