@@ -6,6 +6,7 @@ import { ambiguityQuestions, ambiguityGap } from './ambiguity.js';
 import { seedContext } from './seed-context.js';
 import { evolutionGaps } from './evolution-proposals.js';
 import { inProgress } from './workflow-progress.js';
+import { missingIssueError, PLACEHOLDER } from './start-bootstrap.js';
 
 // Definition-of-Ready gate: closes the symmetry of the trace → start → accept
 // cycle. trace covers planning, accept covers the exit; without start the
@@ -35,7 +36,16 @@ function blockerGaps(issue, workflow, doing) {
   if (isDone(issue, workflow)) gaps.push(gap('already-done', 'blocker', issue.id, 'Issue já concluída: não há o que iniciar.', { state: issue.state, column: issue.column }));
   if (!doing && REFINING.includes(lower(issue.column))) gaps.push(gap('still-refining', 'blocker', issue.id, 'Issue ainda em refinamento: promova antes de codar.', { column: issue.column }));
   if (!issue.acceptanceCriteria.length) gaps.push(gap('no-criteria', 'blocker', issue.id, 'Issue sem critério de aceite: a entrega não teria como ser provada.'));
+  const placeholders = placeholderFields(issue);
+  if (placeholders.length) gaps.push(gap('placeholder', 'blocker', issue.id, `Issue com campos do template por preencher: ${placeholders.join(', ')}.`, { fields: placeholders }));
   return gaps;
+}
+
+// `<...>` left from the template (start-bootstrap.js): not a real issue yet.
+function placeholderFields(issue) {
+  const values = [['title', issue.title], ...issue.labels.map((label) => ['labels', label]), ...(issue.files ?? []).map((file) => ['files', file])];
+  for (const criterion of issue.acceptanceCriteria) values.push([`${criterion.id}.text`, criterion.text], [`${criterion.id}.testCommandRef`, criterion.testCommandRef]);
+  return [...new Set(values.filter(([, value]) => PLACEHOLDER.test(String(value ?? '').trim())).map(([name]) => name))];
 }
 
 function adviceGaps(issue, workflow) {
@@ -117,12 +127,24 @@ async function withContext(root, issue, report) {
   return Object.assign(report, await startTestMap(root, issue, report.ready, report.protocol, { graph }), { seed: await seedContext(root, issue, { graph }) });
 }
 
-export async function start(root, options = {}) {
-  const input = await loadTraceInput(root, options);
-  if (!input) return skipped('trace-input-not-found');
+// `{ input, issue }`, or null for an optional caller without a trace input;
+// otherwise the operational error that says what to write (start-bootstrap.js).
+async function startIssue(root, options) {
   const issueId = String(options.issueId ?? '').trim();
+  const input = await loadTraceInput(root, { ...options, optional: true });
+  if (!input && options.optional) return null;
+  if (!issueId) throw new Error('Issue não encontrada no trace-input: (vazio)');
+  const file = options.inputPath ?? '.nano/trace-input.json';
+  if (!input) throw missingIssueError('trace-input-missing', issueId, file);
   const issue = input.issues.find((item) => item.id === issueId);
-  if (!issue) throw new Error(`Issue não encontrada no trace-input: ${issueId || '(vazio)'}`);
+  if (!issue) throw missingIssueError('issue-missing', issueId, file, input.issues.map((item) => item.id));
+  return { input, issue };
+}
+
+export async function start(root, options = {}) {
+  const found = await startIssue(root, options);
+  if (!found) return skipped('trace-input-not-found');
+  const { input, issue } = found;
   const { gaps, doing, asked, ready } = await readiness(root, issue, input.workflow, options.tier);
   const report = await withContext(root, issue, {
     schemaVersion: TRACE_SCHEMA_VERSION, capability: 'start', configured: true,

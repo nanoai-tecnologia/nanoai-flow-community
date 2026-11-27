@@ -16,6 +16,35 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
   - Mesmo pacote sem import (diretório Go, pacote Java, namespace PHP) vira aresta do grafo de arquivos e dúvida `package-scope` na consulta de símbolo: a seleção de testes nunca encolhe em silêncio, e teste Go/Java do mesmo pacote passa a ser alcançado.
   - Nome ambíguo (`A.run` e `B.run`) cai para o arquivo com `ambiguous-symbol`. A marca do `graph.json` é por linguagem: mudar uma relê só os arquivos dela.
 - **Exports CommonJS analisados.** `module.exports = { a, b: c }`, `module.exports = nome` e `exports.x = …` dizem o que sai do módulo, sem a dúvida `commonjs-exports`. Formas ilegíveis continuam com a dúvida, e o `check --affected` por símbolo agora cai para o arquivo nelas em vez de não selecionar teste nenhum.
+### Changed
+- **Economia de tokens, primeira onda.** A decomposição do custo da k=5 da 1.9.3, por execução, é esta:
+
+  | Tipo de token | Volume | US$ | Fatia |
+  |---|---|---|---|
+  | Entrada sem cache | ~0 | ~0 | ~0% |
+  | Escrita em cache | 101 mil tokens | 0,81 | 33% |
+  | Leitura de cache | 4,39 milhões (50 turnos relendo o contexto) | 0,88 | 36% |
+  | Saída | 40 mil tokens | 0,80 | 31% |
+  | Total | | 2,49 | |
+
+  O Nano responde por cerca de 16% desse custo: 3,5 mil tokens fixos no contexto e 13 chamadas por tarefa. Esta onda corta turnos e bytes que o próprio engine causava:
+  - **`start` sem trace-input:** o erro operacional (exit 2) traz o arquivo exato a escrever, citando o caminho realmente procurado. Antes, o agente gastava de 3 a 8 chamadas tateando com `inspect` e `plan`, criando spec e work item que o `start` não lê.
+    - Os campos `<...>` do template reprovam o DoR (`placeholder`) até serem preenchidos, e o próprio agente os preenche.
+    - Issue ausente lista os ids que existem no arquivo.
+    - Issue sem critério segue pedindo humano: o critério é o oráculo do projeto.
+  - **Check verde:** já traz o que o primeiro accept avisaria (critérios a marcar, coluna e responsável). O agente atualiza o quadro uma vez e o accept passa na primeira chamada; antes, eram dois accepts por tarefa. Na faixa trivial, que não tem accept, isso não é calculado.
+  - **`nano_receipt` pelo MCP:** devolve o essencial, cerca de 0,6 KB contra 6 KB: status, id, `schemaVersion`, falhas com `fix` cortado, autonomia com `gateFailures`, assinatura e próximo passo. `detail: "full"` e o alias antigo `nano_generate_receipt` mantêm o receipt completo.
+  - **Código enxuto (SOLID sem especulação):** a orientação aparece no passo do `start`, uma vez por tarefa, e vira a regra 11 do próprio repositório. Menos código escrito é menos saída e menos contexto relido nos turnos seguintes.
+- **`oracle:snapshot` com autonomia pelo escopo da issue.** Relato de campo: o gate pedia humano a cada teste atualizado.
+  - Agora pode mudar sem humano o teste existente ligado à issue, de duas formas:
+    - listado em `files` no `start` (só teste rastreado, com glob expandido; o que não vira escopo volta em `integrity.scopeDropped`);
+    - ou que, na versão da base, importa direto um arquivo de código que o diff muda de verdade, não só comentário ou espaço. Import acrescentado durante a tarefa não dá escopo, e mexer num módulo hub não libera a suíte inteira.
+  - Esse teste precisa aparecer no mesmo diff que o `oracle:tamper` julga (mesma base e memo), para seguir barrando afrouxamento: teste apagado, esvaziado, skip ou menos asserts. O tamper agora pega queda no número de asserts, não só quando chega a zero. O gate lista esses testes em `scopedTests`; grafo indisponível vira `scopeNote`.
+  - O escopo do `start` fica no snapshot, coberto pelo espelho. `files` acrescentado depois não o amplia, e uma entrada sem espelho não usa escopo.
+  - Repetir a mesma falha de oracle no accept também escala para humano.
+  - Teste fora do escopo, teste ignorado pelo git, config de teste, runner e contrato seguem congelados.
+  - Diante de `oracle:snapshot` ou `oracle:tamper`, o `next` manda o agente reverter e repetir o check; o `fix` começa pelo que ele faz sozinho. O override humano fica na última linha, para mudança intencional fora do escopo.
+  - A regra que o `start` devolve diz isso de antemão.
 
 ### Fixed
 - **Config de teste dentro de manifesto entra no `oracle:snapshot`.** O snapshot cobria `jest.config.js`, `pytest.ini` e afins, mas não a mesma config guardada no `package.json` (`jest`, `mocha`, `ava`, `c8`, `nyc`, `vitest`… e os scripts `test*`, `pretest`, `coverage*`), no `pyproject.toml` (`[tool.pytest…]`, `[tool.coverage…]`) ou no `setup.cfg` (`[tool:pytest]`, `[coverage:*]`). Como teste novo não reprova o gate, um arquivo novo em `tests/` ligado por `jest.setupFiles` mudava como todos os testes existentes rodam sem ninguém ver.
