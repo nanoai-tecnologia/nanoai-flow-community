@@ -56,7 +56,7 @@ test('marcar critérios (checkbox e checked) depois do check não vence o accept
   assert.equal(stale(await acceptFlow(root, { issue: ISSUE, write: false })), false, 'marcar e commitar também vale');
 });
 
-// Spec 007 eval (1.9.3): an "Evidência:" line after a green check made accept stale.
+// Measured on 1.9.3 (spec 007): an "Evidência:" line after a green check made accept stale.
 test('linha de evidência no acceptance-criteria.md depois do check não vence o accept', async () => {
   const root = await checkedProject();
   await put(root, spec, '# Critérios\n\n- [x] CA-1: texto ajustado\n  Evidência: tests/app.test.js (verde)\n');
