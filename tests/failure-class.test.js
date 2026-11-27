@@ -46,6 +46,25 @@ test('RF-A7-1: falta de espaço, rede e vaga do semáforo esgotada são infra', 
   assert.equal(infraReason({ ok: true }), null);
 });
 
+test('RF-A7-1: teste nomeado como falho no fim da saída é code mesmo com ECONNREFUSED', () => {
+  const base = { ok: false, code: 1, signal: null, timedOut: false, stdout: '' };
+  const network = 'Error: connect ECONNREFUSED 127.0.0.1:5432';
+  const tails = [
+    `${network}\n\nTestes que falharam (1):\n  ✖ grava pedido`,
+    `${network}\nnot ok 7 - grava pedido`,
+    `${network}\n✖ grava pedido (12ms)`,
+    `${network}\n--- FAIL: TestPedido (0.01s)`,
+    `${network}\nFAILED tests/test_pedido.py::test_grava - ConnectionRefusedError`,
+    `${network}\nFAIL src/pedido.test.js`
+  ];
+  for (const stderr of tails) {
+    assert.equal(infraReason({ ...base, stderr }), null, stderr);
+    assert.equal(classifyRun('test', { ...base, stderr }).failureClass, 'code', stderr);
+  }
+  assert.equal(infraReason({ ...base, stderr: network }), 'erro de rede', 'sem teste nomeado continua infra');
+  assert.equal(infraReason({ ...base, stdout: 'not ok 1 - x', stderr: 'Error: ENOSPC: no space left on device' }), null);
+});
+
 test('RF-A7-1: comando composto é infra só quando todas as falhas são infra', () => {
   const infra = { name: 'coverage', ok: false, code: null, signal: null, timedOut: true, stdout: '', stderr: '' };
   const code = { name: 'lint', ok: false, code: 1, signal: null, timedOut: false, stdout: 'erro de lint', stderr: '' };

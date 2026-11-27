@@ -3,11 +3,15 @@
 // disk, the network, or a heavy-command queue that expired before a slot freed.
 // Everything else is `code`. Infra failures do not count toward
 // `escalate_after`: a bigger model does not fix a full disk.
+// A failed test named in the tail (TAP `not ok`, node's `✖`, the runner's
+// "Testes que falharam" summary, go/pytest/jest markers) is a code signal that
+// wins over the infra regex: a real test failure may print ECONNREFUSED.
 
 const SPAWN = /\bspawn\b[^\n]*\b(?:ENOENT|EACCES|EPERM|EBUSY|EAGAIN|EMFILE|ENFILE)\b|spawn retry esgotado/i;
 const DISK = /\bENOSPC\b|no space left on device/i;
 const NETWORK = /\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)\b|socket hang up/i;
 const QUEUE = /fila de comandos pesados esgotada/;
+const FAILED_TEST = /^\s*(?:not ok \d+\b|✖ \S|Testes que falharam \(\d+\)|--- FAIL:|FAILED\s+\S|FAIL\s+\S)/m;
 const TAIL_LINES = 20;
 
 const tailOf = (text) => String(text ?? '').split(/\r?\n/).slice(-TAIL_LINES).join('\n');
@@ -26,7 +30,9 @@ export function infraReason(result) {
   if (!result || result.ok) return null;
   if (result.timedOut) return silent(result) ? 'timeout sem saída' : null;
   if (QUEUE.test(result.error ?? '')) return 'vaga do semáforo esgotada';
-  const reason = textReason(`${result.error ?? ''}\n${tailOf(result.stderr)}\n${tailOf(result.stdout)}`);
+  const tail = `${tailOf(result.stderr)}\n${tailOf(result.stdout)}`;
+  if (FAILED_TEST.test(tail)) return null;
+  const reason = textReason(`${result.error ?? ''}\n${tail}`);
   if (reason) return reason;
   // No exit code and no signal: the process never ran (child `error` event).
   return result.code === null && !result.signal && 'stdout' in result ? 'erro de spawn' : null;
