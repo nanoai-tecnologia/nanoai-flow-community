@@ -78,3 +78,17 @@ export function stableOrder(value) {
   const ordered = [...keys.filter((key) => !VOLATILE.has(key)).sort(), ...VOLATILE_KEYS.filter((key) => keys.includes(key))];
   return Object.fromEntries(ordered.map((key) => [key, stableOrder(value[key])]));
 }
+
+// Spec 007, token economy: the receipt the agent gets back over MCP. The full
+// receipt (cache, gates, in-toto, its own decisions echoed) is ~6 KB and was
+// written into the context of every task; the agent needs the verdict, what
+// failed and where the receipt lives. `detail: "full"` keeps everything.
+const RECEIPT_KEYS = ['status', 'issue', 'tier', 'receiptId', 'headSha', 'exitCode', 'projectCommandsRun', 'usage', 'usageReason'];
+
+export function conciseReceipt(result) {
+  const summary = result.summary;
+  const kept = Object.fromEntries(RECEIPT_KEYS.filter((key) => summary[key] !== undefined && summary[key] !== null).map((key) => [key, summary[key]]));
+  const failed = (summary.checks ?? []).filter((check) => check.status === 'failed').map(failedEntry);
+  const autonomy = summary.autonomy ? { checks: summary.autonomy.checks, humanSteps: summary.autonomy.humanSteps } : undefined;
+  return { dir: result.dir, summary: { ...kept, failed, ...(autonomy ? { autonomy } : {}), decisions: (summary.decisions ?? []).length }, ...(result.next ? { next: result.next } : {}) };
+}

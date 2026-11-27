@@ -16,6 +16,7 @@ Este projeto usa **Nano Flow**. O contrato operacional vive em `.nano/` e as fer
 8. **Integrações pertencem ao projeto.** SCM, CI, hosts e observabilidade usam defaults locais/portáteis ou adapters explicitamente escolhidos; nunca presuma fornecedor.
 9. **Código em en-US; saída ao usuário em pt-BR.** Identificadores, comentários, colunas de view e flags de CLI em inglês. Mensagens de erro, saída de CLI, nomes de teste e conteúdo de template escrito no projeto de quem usa ficam em português. Ao traduzir comentário existente, troque o bloco inteiro — linha a linha produz texto meio em cada idioma.
 10. **Código e testes existentes prevalecem sobre instrução desatualizada.** Divergiu: siga o código e reporte a divergência.
+11. **Código enxuto (SOLID).** O mínimo que resolve a issue; uma responsabilidade por função; reuso antes de criar; sem abstração especulativa.
 
 ## Próximo passo e faixas
 

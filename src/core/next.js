@@ -108,14 +108,22 @@ function withGuard(ctx, build) {
   return finish(warning && steps.length ? [progressStep(warning), ...steps] : steps, ctx);
 }
 
+const AGENT_FIXES_DOR = new Set(['no-criteria']);
+// Said once, where the coding starts (the emitted rules are at their size cap):
+// less code written is less output and less context every later turn re-reads.
+const CRAFT = 'código enxuto: o mínimo que resolve a issue, uma responsabilidade por função, reuso antes de criar, sem abstração especulativa (SOLID)';
+
 export function nextForStart(report, ctx = {}) {
   return withGuard(ctx, () => {
     const issue = report.issue?.id ?? ctx.issue;
     if (!report.ready) {
       const blocker = (report.gaps ?? []).find((gap) => gap.severity === 'blocker');
+      // Missing criteria the agent writes from the task;
+      // ambiguity, refinement and a done issue stay human calls.
+      if (AGENT_FIXES_DOR.has(blocker?.kind)) return [tag(call('nano_start', { issue }, `${blocker.message}; corrija e repita o start`, blocker.fix), 'plan')];
       return [human(`issue não pronta: ${blocker?.message ?? 'resolva os bloqueios do DoR'}`, blocker?.fix)];
     }
-    const check = tag(call('nano_run_check', { issue }, 'issue pronta; validar antes de aceitar'), ctx.tier === 'complex' ? 'plan' : 'implement', 'patch_code');
+    const check = tag(call('nano_run_check', { issue }, 'issue pronta; validar antes de aceitar', [CRAFT]), ctx.tier === 'complex' ? 'plan' : 'implement', 'patch_code');
     const n = ctx.bestOfN ?? 1;
     if (n <= 1) return [check];
     const rank = { ...tag(call('nano_rank_candidates', { candidates: [] }, `gere ${n} candidatos em worktrees e filtre pelo rank; adote o primeiro que passa`), ctx.tier === 'complex' ? 'plan' : 'implement'), n };
@@ -157,7 +165,8 @@ function failedCheckNext(result, ctx) {
 
 function exitStep(ctx, why) {
   if (ctx.tier === 'trivial') return call('nano_generate_receipt', { issue: ctx.issue }, `${why}; faixa trivial gera o receipt`);
-  return call('nano_accept', { issue: ctx.issue }, `${why}; validar o aceite`);
+  const prep = ctx.acceptPrep ?? [];
+  return call('nano_accept', { issue: ctx.issue }, prep.length ? `${why}; atualize o quadro como o fix diz e aceite uma vez` : `${why}; validar o aceite`, prep.length ? prep : undefined);
 }
 
 export function nextForCheck(result, ctx = {}) {

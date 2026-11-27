@@ -35,7 +35,7 @@ import { memoryBuild } from './memory.js';
 import { evolveScan, evolveVerify } from './evolution.js';
 import { SURFACE, resolveSurfaceCall, surfaceStep } from './mcp-surface.js';
 import { checkFlow, startFlow, acceptFlow, receiptFlow, doctorFlow, overviewFlow, rankFlow, integrateFlow } from './flow.js';
-import { DETAILS } from './concise.js';
+import { DETAILS, conciseReceipt } from './concise.js';
 import { TIERS } from './next.js';
 import { validTier } from './tier.js';
 
@@ -63,7 +63,8 @@ function overrideFromAgent(root, args) {
 // self-evolution scan, or the verdict of an issue's prediction with `issue`.
 function receiptTool(root, args) {
   if (args.evolve) return args.issue ? evolveVerify(root, args) : evolveScan(root, args);
-  return args.memory === 'build' ? memoryBuild(root) : receiptFlow(root, args);
+  if (args.memory === 'build') return memoryBuild(root);
+  return receiptFlow(root, args).then((result) => (args.detail === 'full' || !result?.summary?.receiptId ? result : conciseReceipt(result)));
 }
 
 async function generateCiFile(root, provider) {

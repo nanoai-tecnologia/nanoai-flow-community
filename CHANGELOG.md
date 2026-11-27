@@ -6,6 +6,24 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Changed
+- **Economia de tokens, primeira onda.** A decomposição do custo da k=5 da 1.9.3, por execução, é esta:
+
+  | Tipo de token | Volume | US$ | Fatia |
+  |---|---|---|---|
+  | Entrada sem cache | ~0 | ~0 | ~0% |
+  | Escrita em cache | 101 mil tokens | 0,81 | 33% |
+  | Leitura de cache | 4,39 milhões (50 turnos relendo o contexto) | 0,88 | 36% |
+  | Saída | 40 mil tokens | 0,80 | 31% |
+  | Total | | 2,49 | |
+
+  O Nano responde por cerca de 16% desse custo: 3,5 mil tokens fixos no contexto e 13 chamadas por tarefa. Esta onda corta turnos e bytes que o próprio engine causava:
+  - **`start` sem trace-input ou com issue ausente:** em vez de um erro seco, devolve o arquivo exato a escrever, a issue no formato que o DoR aceita. Antes, o agente gastava de 3 a 8 chamadas tateando com `inspect` e `plan`, criando spec e work item que o `start` não lê.
+  - **Check verde:** já traz o que o primeiro accept avisaria (critérios a marcar, coluna e responsável). O agente atualiza o quadro uma vez e o accept passa na primeira chamada; antes, eram dois accepts por tarefa.
+  - **`nano_receipt` pelo MCP:** devolve o essencial (status, id, falhas, autonomia e próximo passo), cerca de 0,6 KB contra 6 KB. `detail: "full"` mantém tudo.
+  - **DoR sem critério de aceite:** o agente escreve os critérios a partir da tarefa, em vez de pedir humano.
+  - **Código enxuto (SOLID):** a orientação aparece no passo do `start`, uma vez por tarefa, e vira a regra 11 do próprio repositório. Menos código escrito é menos saída e menos contexto relido nos turnos seguintes.
+
 ### Fixed
 - **Config de teste dentro de manifesto entra no `oracle:snapshot`.** O snapshot cobria `jest.config.js`, `pytest.ini` e afins, mas não a mesma config guardada no `package.json` (`jest`, `mocha`, `ava`, `c8`, `nyc`, `vitest`… e os scripts `test*`, `pretest`, `coverage*`), no `pyproject.toml` (`[tool.pytest…]`, `[tool.coverage…]`) ou no `setup.cfg` (`[tool:pytest]`, `[coverage:*]`). Como teste novo não reprova o gate, um arquivo novo em `tests/` ligado por `jest.setupFiles` mudava como todos os testes existentes rodam sem ninguém ver.
   - Agora só essa fatia do manifesto é oráculo; dependência, versão e os outros scripts seguem livres.

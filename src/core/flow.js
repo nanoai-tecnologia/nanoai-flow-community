@@ -1,6 +1,6 @@
 import { runCheck, receiptCheck } from './checks.js';
 import { start } from './start.js';
-import { accept } from './accept.js';
+import { accept, acceptPreview } from './accept.js';
 import { generateReceipt } from './receipt.js';
 import { doctorScore } from './doctor.js';
 import { overview } from './overview.js';
@@ -113,7 +113,8 @@ export async function checkFlow(root, args = {}) {
   const base = await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath });
   // Spec 007, B7/B8: repair verdict and failure history of a red check.
   const failure = await failureContext(root, { issue, result, previous: before.lastCheck, base: args.base, escalateAfter: base.ceremony.escalate_after });
-  const ctx = { ...base, ...failure, ciRound: Boolean(args.ciRound) };
+  const acceptPrep = issue && result.status === 'passed' ? await acceptPreview(root, issue, args.inputPath) : [];
+  const ctx = { ...base, ...failure, ciRound: Boolean(args.ciRound), acceptPrep };
   const tail = await planned(root, issue, ctx, withRollback(nextForCheck(result, ctx), rollbackStep(issue, state.checkpoint, result)));
   return detail === 'full' ? { ...result, usageReason: usageInfo.usageReason, ...tail } : { ...conciseCheck(result), ...tail };
 }

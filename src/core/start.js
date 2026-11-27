@@ -6,6 +6,7 @@ import { ambiguityQuestions, ambiguityGap } from './ambiguity.js';
 import { seedContext } from './seed-context.js';
 import { evolutionGaps } from './evolution-proposals.js';
 import { inProgress } from './workflow-progress.js';
+import { missingIssueError } from './start-bootstrap.js';
 
 // Definition-of-Ready gate: closes the symmetry of the trace → start → accept
 // cycle. trace covers planning, accept covers the exit; without start the
@@ -118,11 +119,12 @@ async function withContext(root, issue, report) {
 }
 
 export async function start(root, options = {}) {
-  const input = await loadTraceInput(root, options);
-  if (!input) return skipped('trace-input-not-found');
   const issueId = String(options.issueId ?? '').trim();
+  const input = await loadTraceInput(root, { ...options, optional: true });
+  if (!input && (options.optional || !issueId)) return skipped('trace-input-not-found');
+  if (!input) throw missingIssueError('trace-input-missing', issueId);
   const issue = input.issues.find((item) => item.id === issueId);
-  if (!issue) throw new Error(`Issue não encontrada no trace-input: ${issueId || '(vazio)'}`);
+  if (!issue) throw issueId ? missingIssueError('issue-missing', issueId) : new Error('Issue não encontrada no trace-input: (vazio)');
   const { gaps, doing, asked, ready } = await readiness(root, issue, input.workflow, options.tier);
   const report = await withContext(root, issue, {
     schemaVersion: TRACE_SCHEMA_VERSION, capability: 'start', configured: true,
