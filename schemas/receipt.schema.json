@@ -107,6 +107,16 @@
       "properties": {
         "source": { "enum": ["file", "transcript-jsonl"] },
         "session": { "type": ["string", "null"] },
+        "provenance": {
+          "description": "Where the transcript came from: an explicit --usage-from, or the pointer the Stop hook recorded (session id and record time).",
+          "type": "object",
+          "required": ["via"],
+          "properties": {
+            "via": { "enum": ["usage-from", "stop-hook"] },
+            "sessionId": { "type": "string" },
+            "recordedAt": { "type": ["string", "null"] }
+          }
+        },
         "models": { "type": "array", "items": { "type": "string" } },
         "turns": { "type": "integer", "minimum": 0 },
         "toolCalls": { "type": "integer", "minimum": 0 },

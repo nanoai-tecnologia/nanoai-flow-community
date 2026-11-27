@@ -19,8 +19,10 @@ async function orchestration(root) {
   return fraction([Boolean(commands.check), Boolean(commands.test), has(root, '.nano/project.yml')]);
 }
 
+// No OVERVIEW.md here: nano_overview is read-only by default (spec 005), so a
+// project driven only through MCP never writes it.
 async function context(root) {
-  return fraction([has(root, '.nano/model/rules.md'), has(root, 'OVERVIEW.md'), has(root, 'ONBOARDING.md'), has(root, 'squad/workflow.md')]);
+  return fraction([has(root, '.nano/model/rules.md'), has(root, 'ONBOARDING.md'), has(root, 'squad/workflow.md')]);
 }
 
 async function governance(root) {

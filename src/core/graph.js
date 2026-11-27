@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
-import { listFiles, readText } from './fs.js';
+import { listFiles, readText, statAll } from './fs.js';
 import { extractImports, extractExports, supportsImports } from './analyzers/imports.js';
 import { extractSymbols, SYMBOL_MARKS } from './analyzers/symbols.js';
 
@@ -47,10 +47,11 @@ async function parseNode(root, rel, stat, previous) {
 
 async function refreshNodes(root, previous) {
   const files = (await listFiles(root)).map((file) => posix(path.relative(root, file))).filter(supportsImports).sort();
+  const stats = await statAll(root, files);
   const nodes = {};
   let reread = 0;
-  for (const rel of files) {
-    const stat = await fs.stat(path.join(root, rel)).catch(() => null);
+  for (const [index, rel] of files.entries()) {
+    const stat = stats[index];
     if (!stat) continue;
     const old = previous?.nodes?.[rel];
     if (old && old.size === stat.size && old.mtimeMs === stat.mtimeMs) {
