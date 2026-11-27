@@ -11,6 +11,9 @@ import { priceUsage } from './pricing.js';
 // and model ids are kept — never message content, code or absolute paths.
 
 export const ADAPTERS = ['none', 'file', 'transcript-jsonl'];
+// Written by the Stop hook (cc-hooks.js): { path } of the host transcript.
+// Local bookkeeping (.nano/state/, outside git); the path never reaches a receipt.
+export const TRANSCRIPT_POINTER = '.nano/state/transcript.json';
 const ENABLE = 'declare usage.adapter (file | transcript-jsonl) em .nano/project.yml';
 
 const TRANSCRIPT_DEFAULTS = {
@@ -130,15 +133,25 @@ export async function readTranscript(file, map = TRANSCRIPT_DEFAULTS, ttlSeconds
 // without ever storing its path.
 const sessionOf = (file) => createHash('sha256').update(path.resolve(file)).digest('hex').slice(0, 16);
 
+// Transcript the Stop hook recorded; undefined when missing or unreadable.
+async function hostTranscript(root) {
+  try {
+    const recorded = JSON.parse(await readText(path.join(root, TRANSCRIPT_POINTER)))?.path;
+    return typeof recorded === 'string' && recorded ? recorded : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function transcriptAdapter(file, config) {
-  if (!file) return { usage: null, reason: 'adapter transcript-jsonl sem transcript: passe --usage-from <arquivo> (ou usageFrom)' };
+  if (!file) return { usage: null, reason: 'adapter transcript-jsonl sem transcript: passe --usage-from <arquivo> (ou usageFrom) ou instale o hook Stop' };
   if (!(await exists(file))) return { usage: null, reason: 'transcript informado não existe' };
   return { usage: { ...(await readTranscript(file, config.transcript, config.cacheTtlSeconds)), session: sessionOf(file) } };
 }
 
 async function readAdapter(root, config, options) {
   if (config.adapter === 'file') return fileAdapter(root, config.cacheTtlSeconds);
-  if (config.adapter === 'transcript-jsonl') return transcriptAdapter(options.usageFile, config);
+  if (config.adapter === 'transcript-jsonl') return transcriptAdapter(options.usageFile ?? await hostTranscript(root), config);
   return { usage: null, reason: `sem adapter de uso: ${ENABLE}` };
 }
 

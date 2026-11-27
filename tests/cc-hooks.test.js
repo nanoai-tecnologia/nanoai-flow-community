@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,9 +15,10 @@ writeFileSync(process.env.FAKE_MARK, 'ran');
 process.exit(Number(process.env.FAKE_EXIT));
 `;
 
-function runStopGate(input, checkExit, { stdinIgnored = false } = {}) {
+function runStopGate(input, checkExit, { stdinIgnored = false, nano = false } = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'nano-stop-gate-'));
   try {
+    if (nano) mkdirSync(path.join(dir, '.nano'));
     const gate = path.join(dir, 'stop-gate.mjs');
     const fake = path.join(dir, 'fake-cli.mjs');
     const mark = path.join(dir, 'check-ran');
@@ -28,7 +29,8 @@ function runStopGate(input, checkExit, { stdinIgnored = false } = {}) {
       ? { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
       : { cwd: dir, input, env, encoding: 'utf8' };
     const result = spawnSync(process.execPath, [gate], options);
-    return { status: result.status, stderr: result.stderr, checkRan: existsSync(mark) };
+    const pointer = path.join(dir, '.nano', 'state', 'transcript.json');
+    return { status: result.status, stderr: result.stderr, checkRan: existsSync(mark), pointer: existsSync(pointer) ? JSON.parse(readFileSync(pointer, 'utf8')) : null };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -68,6 +70,20 @@ test('stop-gate sem stdin (ignorado) não libera a parada e preserva o bloqueio'
   const result = runStopGate('', 1, { stdinIgnored: true });
   assert.equal(result.status, 2);
   assert.equal(result.checkRan, true);
+});
+
+test('stop-gate grava o transcript_path do host para o receipt, sem mudar o veredito', () => {
+  const transcript = path.join(os.tmpdir(), 'sessao.jsonl');
+  const green = runStopGate(JSON.stringify({ stop_hook_active: false, transcript_path: transcript }), 0, { nano: true });
+  assert.equal(green.status, 0);
+  assert.deepEqual(green.pointer, { path: transcript });
+  const released = runStopGate(JSON.stringify({ stop_hook_active: true, transcript_path: transcript }), 1, { nano: true });
+  assert.equal(released.status, 0);
+  assert.deepEqual(released.pointer, { path: transcript }, 'parada liberada também registra');
+  assert.equal(runStopGate(JSON.stringify({ transcript_path: transcript }), 1).pointer, null, 'sem .nano/ não cria nada');
+  const red = runStopGate(JSON.stringify({ transcript_path: 42 }), 1, { nano: true });
+  assert.equal(red.status, 2);
+  assert.equal(red.pointer, null, 'caminho inválido é ignorado');
 });
 
 test('stop-gate emitido em .nano/hooks é idêntico ao template do gerador (sem drift, independente de CRLF/LF)', () => {
