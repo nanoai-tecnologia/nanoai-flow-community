@@ -116,9 +116,13 @@ const count = (lists) => Object.values(lists).reduce((sum, list) => sum + list.l
 // reported apart and never fail the gate. New configs, scripts, contract files
 // and anything in the hidden checks directory still do — they change how the
 // existing tests run or what they mean.
-async function splitNewTests(root, diff) {
+async function plainTestMatcher(root) {
   const hidden = await hiddenDir(root);
-  const newTest = (rel) => isTestFile(rel) && !CONFIG.test(path.posix.basename(rel)) && !isHiddenPath(rel, hidden);
+  return (rel) => isTestFile(rel) && !CONFIG.test(path.posix.basename(rel)) && !isHiddenPath(rel, hidden);
+}
+
+async function splitNewTests(root, diff) {
+  const newTest = await plainTestMatcher(root);
   return { diff: { ...diff, added: diff.added.filter((rel) => !newTest(rel)) }, addedTests: diff.added.filter(newTest) };
 }
 
@@ -134,8 +138,16 @@ export async function oracleDrift(root, issue) {
   return { open, addedTests, released: count(diff) - count(open), current, createdAt: stored.createdAt };
 }
 
+// Said at start, not only once the gate fails: measuring 1.9.3 with k=5, every
+// T4 and T6 run appended a test to an existing file, failed and redid it in a new one.
+const FROZEN_RULE = 'testes, configs e scripts de teste, .nano/policies, permissions.yml e commands.yml ficam congelados até o fechamento; teste novo vai em arquivo novo';
+
 /** At start: first snapshot of the issue, or a rewrite once a human released every difference. */
 export async function recordSnapshot(root, issue) {
+  return { ...(await takeSnapshot(root, issue)), rule: FROZEN_RULE };
+}
+
+async function takeSnapshot(root, issue) {
   const state = await readIntegrity(root);
   const previous = state.issues[issue];
   if (!previous?.files) return { status: 'written', ...(await saveSnapshot(root, state, issue, await snapshotOracles(root))) };
@@ -145,11 +157,17 @@ export async function recordSnapshot(root, issue) {
   return { status: 'rewritten', released: drift.released, ...(await saveSnapshot(root, state, issue, drift.current)) };
 }
 
-function snapshotFix(issue, open) {
+// An existing test file that changed usually means a test appended to it. The
+// hint has no file list and comes second: fix lines are clipped at 160 chars
+// and the repeated-failure steps keep only the first two (next-failure.js).
+const APPENDED_TEST = 'arquivo de teste existente mudou: reverta-o e escreva o teste acrescentado num arquivo de teste novo';
+
+function snapshotFix(issue, open, testChanged) {
   const files = [...open.changed, ...open.removed, ...open.added];
   const command = `nanoctl override add --issue ${issue} --finding ${SNAPSHOT}`;
   return [
     `oráculo mudou depois do start; só override humano libera: ${command} "<motivo>"`,
+    ...(testChanged ? [APPENDED_TEST] : []),
     `${files.slice(0, 3).join(', ')}${files.length > 3 ? ` (+${files.length - 3})` : ''}: reverta, ou libere um arquivo: ${command}:<arquivo>`
   ];
 }
@@ -161,7 +179,10 @@ export async function snapshotChecks(root, issue) {
   if (!drift) return [{ name: SNAPSHOT, status: 'passed', issue, message: 'sem snapshot do start para esta issue: nada a comparar' }];
   const pending = count(drift.open);
   const gate = { name: SNAPSHOT, status: pending ? 'failed' : 'passed', issue, ...drift.open, addedTests: drift.addedTests, released: drift.released };
-  return [pending ? { ...gate, message: `${pending} arquivo(s) de oráculo mudaram depois do start`, fix: snapshotFix(issue, drift.open) } : gate];
+  if (!pending) return [gate];
+  const plainTest = await plainTestMatcher(root);
+  const fix = snapshotFix(issue, drift.open, drift.open.changed.some(plainTest));
+  return [{ ...gate, message: `${pending} arquivo(s) de oráculo mudaram depois do start`, fix }];
 }
 
 /** Same comparison as an accept gap (null when nothing is open). */

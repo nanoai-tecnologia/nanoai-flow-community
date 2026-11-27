@@ -29,7 +29,7 @@ import {
   observabilityRunbook
 } from './templates.js';
 
-const AGENTS_MD = '# Agent Instructions\n\nUse o Nano Flow MCP. Não invente comandos. Rode `nano_run_check` e gere receipt antes de concluir. Quando houver trace-input, `trace` e `accept` são gates de entrega.\n';
+const AGENTS_MD = '# Agent Instructions\n\nUse o Nano Flow MCP. Não invente comandos. Rode `nano_check` e gere receipt (`nano_receipt`) antes de concluir. Quando houver trace-input, `trace` e `accept` são gates de entrega.\n';
 const MCP_JSON = JSON.stringify({ mcpServers: { 'nano-flow': { command: 'nanoctl', args: ['mcp'] } } }, null, 2) + '\n';
 const FEATURE_RUNBOOK = 'name: Implementar feature com TDD\nsteps:\n  - inspect_project\n  - create_test\n  - implement\n  - run_check\n  - generate_receipt\n';
 const FIX_CI_RUNBOOK = 'name: Corrigir CI\nsteps:\n  - read_pipeline_logs\n  - make_minimal_patch\n  - run_check\n  - generate_receipt\n';

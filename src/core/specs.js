@@ -10,7 +10,7 @@ export const specFiles = (name) => ({
   'database-contract.md': `# Contrato de banco — ${name}\n\n## Tabelas e entidades\n\n## Relações e constraints\n\n## Migrations previstas\n`,
   'ui-contract.md': `# Contrato de UI — ${name}\n\n## Telas\n\n## Estados e componentes\n\n## Validações e UX\n`,
   'acceptance-criteria.md': `# Critérios de aceite — ${name}\n\n- [ ] \n`,
-  'dod.md': `# Definition of Done — ${name}\n\n- [ ] Lint passou\n- [ ] Testes passaram\n- [ ] Contratos atualizados\n- [ ] \`nano_run_check\` passou\n- [ ] \`nano_accept\` passou quando configurado\n- [ ] Receipt gerado\n- [ ] PR aberto e vinculado à issue\n`,
+  'dod.md': `# Definition of Done — ${name}\n\n- [ ] Lint passou\n- [ ] Testes passaram\n- [ ] Contratos atualizados\n- [ ] \`nano_check\` passou\n- [ ] \`nano_accept\` passou quando configurado\n- [ ] Receipt gerado\n- [ ] PR aberto e vinculado à issue\n`,
   'execution-plan.md': `# Plano de execução — ${name}\n\n> Documento vivo. Use em mudanças complexas ou longas e mantenha as seções atualizadas. Siga \`.agent/PLANS.md\`.\n\n## Propósito\n\n## Progresso\n\n- [ ] \n\n## Descobertas\n\n## Decisões\n\n## Interfaces e dependências\n\n## Validação\n\n## Resultado e retrospectiva\n`
 });
 

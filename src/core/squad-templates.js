@@ -6,7 +6,7 @@ export const gitignoreTemplate = 'node_modules/\n.worktrees/\n.env\n.nano/receip
 
 export const workflowMd = '# Workflow do squad\n\nIdeia → Brief → Spec/ExecPlan → ADR → Milestone → Issue → Branch/Worktree → Change Request → Review → CI → QA → Trace → Accept → Receipt → Merge humano → Release\n\nEm paralelo, cada executor recebe uma issue, branch, worktree e responsabilidade. A worktree separa checkout, índice e HEAD; portas, bancos, containers, filas e credenciais precisam de coordenação própria.\n';
 
-export const squadDod = '# Definition of Done padrão\n\n- [ ] Lint e typecheck passaram\n- [ ] Testes passaram\n- [ ] `nano_trace` e `nano_accept` passaram quando configurados\n- [ ] Contratos atualizados quando aplicável\n- [ ] `nano_run_check` passou\n- [ ] Receipt portátil gerado\n- [ ] Change request aprovado e vinculado à issue\n';
+export const squadDod = '# Definition of Done padrão\n\n- [ ] Lint e typecheck passaram\n- [ ] Testes passaram\n- [ ] `nano_inspect` (`trace`) e `nano_accept` passaram quando configurados\n- [ ] Contratos atualizados quando aplicável\n- [ ] `nano_check` passou\n- [ ] Receipt portátil gerado\n- [ ] Change request aprovado e vinculado à issue\n';
 
 export const contractsOpenapiReadme = '# Contratos OpenAPI\n\nColoque aqui os contratos estruturais (ex.: openapi.yml). O `nanoctl check` valida sintaxe e presença dos campos `openapi` e `paths`.\n';
 
