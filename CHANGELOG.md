@@ -7,8 +7,13 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 ## [Unreleased]
 
 ### Fixed
-- **Regra do `oracle:snapshot` dita no `start`.** Na matriz k=5 da 1.9.3, todas as execuções de T4 e T6 acrescentaram um teste num arquivo de teste existente, reprovaram no gate e refizeram o teste num arquivo novo. O `start` agora devolve `integrity.rule`: testes, configs e scripts de teste e o contrato ficam congelados até o fechamento, e teste novo vai em arquivo novo. Quando o gate reprova por arquivo de teste alterado, o `fix` ganha a mesma orientação. O gate não muda: liberar segue só por override humano.
-- **Nomes de tool da superfície atual nos textos ao agente.** O `fix` do `verification:state`, o `AGENTS.md` padrão, o rodapé dos contextos locais, os modelos de DoD e o `extension/CLAUDE.md` citavam `nano_run_check`, `nano_generate_receipt`, `nano_list_commands`, `nano_run_command` e `nano_trace`, fora do `tools/list` desde a superfície consolidada. Agora citam `nano_check`, `nano_receipt` e `nano_inspect`.
+- **Regra do `oracle:snapshot` dita no `start`.** Na matriz k=5 da 1.9.3, todas as execuções de T4 e T6 acrescentaram um teste num arquivo de teste existente, reprovaram no gate e refizeram o teste num arquivo novo. O `start` agora devolve `integrity.rule`: testes, configs e scripts de teste e o contrato ficam congelados até o fechamento, e teste novo vai em arquivo novo. Quando o gate reprova por arquivo de teste existente alterado, a segunda linha do `fix` traz a mesma orientação, curta o bastante para não ser cortada. O gate não muda: liberar segue só por override humano.
+- **Nomes de tool da superfície atual nos textos ao agente.** Citavam `nano_run_check`, `nano_generate_receipt`, `nano_list_commands`, `nano_run_command`, `nano_trace` e `nano_init`, que ficaram fora do `tools/list` desde a superfície consolidada:
+  - o `fix` do `verification:state` e o do `nano:project`;
+  - o `AGENTS.md` padrão, o rodapé dos contextos locais e o `ONBOARDING.md`;
+  - os modelos de DoD e de change request, as regras de `.nano/base` e o `extension/CLAUDE.md`.
+
+  Agora citam `nano_check`, `nano_receipt`, `nano_inspect` e `nano_setup`.
 
 ## [1.9.3] - 2026-11-26
 

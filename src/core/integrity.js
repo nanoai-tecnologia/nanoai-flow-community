@@ -116,9 +116,13 @@ const count = (lists) => Object.values(lists).reduce((sum, list) => sum + list.l
 // reported apart and never fail the gate. New configs, scripts, contract files
 // and anything in the hidden checks directory still do — they change how the
 // existing tests run or what they mean.
-async function splitNewTests(root, diff) {
+async function plainTestMatcher(root) {
   const hidden = await hiddenDir(root);
-  const newTest = (rel) => isTestFile(rel) && !CONFIG.test(path.posix.basename(rel)) && !isHiddenPath(rel, hidden);
+  return (rel) => isTestFile(rel) && !CONFIG.test(path.posix.basename(rel)) && !isHiddenPath(rel, hidden);
+}
+
+async function splitNewTests(root, diff) {
+  const newTest = await plainTestMatcher(root);
   return { diff: { ...diff, added: diff.added.filter((rel) => !newTest(rel)) }, addedTests: diff.added.filter(newTest) };
 }
 
@@ -153,23 +157,19 @@ async function takeSnapshot(root, issue) {
   return { status: 'rewritten', released: drift.released, ...(await saveSnapshot(root, state, issue, drift.current)) };
 }
 
-const listed = (files) => `${files.slice(0, 3).join(', ')}${files.length > 3 ? ` (+${files.length - 3})` : ''}`;
+// An existing test file that changed usually means a test appended to it. The
+// hint has no file list and comes second: fix lines are clipped at 160 chars
+// and the repeated-failure steps keep only the first two (next-failure.js).
+const APPENDED_TEST = 'arquivo de teste existente mudou: reverta-o e escreva o teste acrescentado num arquivo de teste novo';
 
-// `tests`: existing test files that changed. The usual cause is a test appended
-// to one of them, and a new test file never fails the gate (splitNewTests).
-function snapshotFix(issue, open, tests) {
+function snapshotFix(issue, open, testChanged) {
   const files = [...open.changed, ...open.removed, ...open.added];
   const command = `nanoctl override add --issue ${issue} --finding ${SNAPSHOT}`;
   return [
     `oráculo mudou depois do start; só override humano libera: ${command} "<motivo>"`,
-    `${listed(files)}: reverta, ou libere um arquivo: ${command}:<arquivo>`,
-    ...(tests.length ? [`${listed(tests)}: teste acrescentado? reverta o arquivo e escreva o teste num arquivo de teste novo, que não reprova este gate`] : [])
+    ...(testChanged ? [APPENDED_TEST] : []),
+    `${files.slice(0, 3).join(', ')}${files.length > 3 ? ` (+${files.length - 3})` : ''}: reverta, ou libere um arquivo: ${command}:<arquivo>`
   ];
-}
-
-async function changedTests(root, changed) {
-  const hidden = await hiddenDir(root);
-  return changed.filter((rel) => isTestFile(rel) && !CONFIG.test(path.posix.basename(rel)) && !isHiddenPath(rel, hidden));
 }
 
 /** Gate of `check --issue`: [] without an issue, a passed entry without a snapshot. */
@@ -180,7 +180,8 @@ export async function snapshotChecks(root, issue) {
   const pending = count(drift.open);
   const gate = { name: SNAPSHOT, status: pending ? 'failed' : 'passed', issue, ...drift.open, addedTests: drift.addedTests, released: drift.released };
   if (!pending) return [gate];
-  const fix = snapshotFix(issue, drift.open, await changedTests(root, drift.open.changed));
+  const plainTest = await plainTestMatcher(root);
+  const fix = snapshotFix(issue, drift.open, drift.open.changed.some(plainTest));
   return [{ ...gate, message: `${pending} arquivo(s) de oráculo mudaram depois do start`, fix }];
 }
 
