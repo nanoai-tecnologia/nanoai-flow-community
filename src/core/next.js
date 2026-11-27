@@ -188,10 +188,10 @@ export function nextForAccept(report, ctx = {}) {
     const issue = ctx.issue;
     const tier = gaps.find((gap) => gap.kind === 'tier-underdeclared');
     if (tier) return [tag(call('nano_start', { issue, tier: tier.evidence?.minimum }, `diff excede a faixa ${tier.evidence?.declared}; reentre na faixa mínima`, gapFix(tier)), 'plan')];
-    const tamper = gaps.find((gap) => gap.kind === 'oracle:tamper');
-    if (tamper) return [human('oracle:tamper: reverta o afrouxamento do oráculo ou peça override humano', gapFix(tamper))];
-    const snapshot = gaps.find((gap) => gap.kind === 'oracle:snapshot');
-    if (snapshot) return [human('oracle:snapshot: oráculo mudou depois do start; reverta ou peça override humano', gapFix(snapshot))];
+    // Reverting is the agent's move; a human only for an intended change, after
+    // the repeated-failure escalation of the check (field report: it asked too much).
+    const oracle = gaps.find((gap) => gap.kind === 'oracle:tamper' || gap.kind === 'oracle:snapshot');
+    if (oracle) return [tag(call('nano_run_check', { issue }, `${oracle.kind}: reverta o que o fix aponta e repita o check`, gapFix(oracle)), 'implement', 'patch_code')];
     const hidden = hiddenStep(gaps);
     if (hidden) return [hidden];
     const stale = gaps.find((gap) => gap.kind === 'verification:state');

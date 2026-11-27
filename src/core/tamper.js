@@ -123,7 +123,7 @@ export async function releasedFindings(root, issue) {
 }
 
 export function tamperFix(item, issue) {
-  return `${item.file}: ${item.kind} (${item.detail}) — reverta ou peça override humano: nanoctl override add --issue ${issue ?? '<id>'} --finding ${findingKey(item)} "<motivo>"`;
+  return `${item.file}: ${item.kind} (${item.detail}) — reverta e repita o check; só se for intencional, um humano libera: nanoctl override add --issue ${issue ?? '<id>'} --finding ${findingKey(item)} "<motivo>"`;
 }
 
 export async function tamperGate(root, options = {}) {

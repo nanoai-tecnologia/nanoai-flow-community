@@ -34,8 +34,10 @@ const recordName = async (root, issue) => `${await projectKey(root)}-${sha(Strin
 
 /** Digest of a stored snapshot entry (what the mirror keeps). */
 export function entryDigest(entry) {
-  const { createdAt, version, files } = entry ?? {};
-  return sha(JSON.stringify({ createdAt, version: version ?? null, files: files ?? {} }));
+  // `scope` (the issue's tests declared at start) is covered too: widening it
+  // after start would let the agent free tests the human never scoped.
+  const { createdAt, version, files, scope } = entry ?? {};
+  return sha(JSON.stringify({ createdAt, version: version ?? null, files: files ?? {}, ...(scope ? { scope } : {}) }));
 }
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

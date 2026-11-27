@@ -6,6 +6,15 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Changed
+- **`oracle:snapshot` com autonomia pelo escopo da issue.** Relato de campo: o gate pedia humano a cada teste atualizado.
+  - Agora pode mudar sem humano o teste existente ligado à issue: listado em `files` no `start`, ou que cobre pelo grafo de imports o código que o diff muda.
+  - Esse teste precisa aparecer no diff, para o `oracle:tamper` seguir barrando afrouxamento (teste apagado, esvaziado, skip, menos asserts). O gate lista esses testes em `scopedTests`.
+  - O escopo do `start` fica no snapshot, coberto pelo espelho; `files` acrescentado depois não o amplia.
+  - Teste fora do escopo, teste ignorado pelo git, config de teste, runner e contrato seguem congelados.
+  - Diante de `oracle:snapshot` ou `oracle:tamper`, o `next` manda o agente reverter e repetir o check; o `fix` começa pelo que ele faz sozinho. O override humano fica na última linha, para mudança intencional fora do escopo.
+  - A regra que o `start` devolve diz isso de antemão.
+
 ### Fixed
 - **Config de teste dentro de manifesto entra no `oracle:snapshot`.** O snapshot cobria `jest.config.js`, `pytest.ini` e afins, mas não a mesma config guardada no `package.json` (`jest`, `mocha`, `ava`, `c8`, `nyc`, `vitest`… e os scripts `test*`, `pretest`, `coverage*`), no `pyproject.toml` (`[tool.pytest…]`, `[tool.coverage…]`) ou no `setup.cfg` (`[tool:pytest]`, `[coverage:*]`). Como teste novo não reprova o gate, um arquivo novo em `tests/` ligado por `jest.setupFiles` mudava como todos os testes existentes rodam sem ninguém ver.
   - Agora só essa fatia do manifesto é oráculo; dependência, versão e os outros scripts seguem livres.
