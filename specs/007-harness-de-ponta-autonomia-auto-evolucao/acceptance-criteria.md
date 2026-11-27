@@ -4,7 +4,7 @@
 
 ### A0 — eval confiável
 
-- [ ] CA-01 O eval roda T1–T6 com k = 5 na 1.6.2 e na versão candidata e gera tabela com média, IC 95% e pass^k por métrica.
+- [x] CA-01 O eval roda T1–T6 com k = 5 na 1.6.2 e na versão candidata e gera tabela com média, IC 95% e pass^k por métrica.
 - [x] CA-02 Diferença com ICs sobrepostos sai como "dentro do ruído", nunca como ganho.
 - [x] CA-03 Tarefas e testes ocultos ficam num repositório separado; o agente avaliado não tem caminho para lê-los (verificado no sandbox da execução).
 
@@ -50,4 +50,4 @@
 
 ### Fechamento da onda A
 
-- [ ] CA-23 Eval k = 5 da onda A contra a 1.6.2 registrado no ExecPlan: qualidade sem perda fora do ruído; custo faturado e idas ao humano medidos.
+- [x] CA-23 Eval k = 5 da onda A contra a 1.6.2 registrado no ExecPlan: qualidade sem perda fora do ruído; custo faturado e idas ao humano medidos.
