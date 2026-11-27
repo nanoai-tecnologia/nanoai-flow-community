@@ -111,6 +111,13 @@ test('next: accept com oracle:tamper → o agente reverte e repete o check, sem 
   assert.deepEqual(steps[0].fix, ['tests/a.test.js: teste apagado']);
 });
 
+test('next: oracle reprovando de novo e de novo no accept escala para humano', () => {
+  const failures = { gate: 'oracle:snapshot', count: 3, escalateAfter: 3 };
+  const steps = nextForAccept({ status: 'failed', gaps: [{ kind: 'oracle:snapshot', severity: 'blocker', message: 'x', fix: ['reverta tests/a.test.js'] }] }, { failures });
+  assert.equal(steps[0].tool, null);
+  assert.match(steps[0].why, /falhou 3x seguidas/);
+});
+
 test('next: accept com outro gap → repetir aceite com fix do gap', () => {
   const steps = nextForAccept({ status: 'failed', gaps: [{ kind: 'acceptance-unverified', severity: 'blocker', entityId: 'I-1', message: 'Critério sem evidência.' }] }, { issue: 'I-1' });
   assert.equal(steps[0].tool, 'nano_accept');

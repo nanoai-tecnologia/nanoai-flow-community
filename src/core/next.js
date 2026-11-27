@@ -188,9 +188,11 @@ export function nextForAccept(report, ctx = {}) {
     const issue = ctx.issue;
     const tier = gaps.find((gap) => gap.kind === 'tier-underdeclared');
     if (tier) return [tag(call('nano_start', { issue, tier: tier.evidence?.minimum }, `diff excede a faixa ${tier.evidence?.declared}; reentre na faixa mínima`, gapFix(tier)), 'plan')];
-    // Reverting is the agent's move; a human only for an intended change, after
-    // the repeated-failure escalation of the check (field report: it asked too much).
+    // Reverting is the agent's move; a human only after the repeated-failure
+    // escalation, here as in the check path (field report: it asked too much).
     const oracle = gaps.find((gap) => gap.kind === 'oracle:tamper' || gap.kind === 'oracle:snapshot');
+    const repeated = oracle && escalation(ctx);
+    if (repeated) return [tag(human(repeated, gapFix(oracle)), 'repeated_failure')];
     if (oracle) return [tag(call('nano_run_check', { issue }, `${oracle.kind}: reverta o que o fix aponta e repita o check`, gapFix(oracle)), 'implement', 'patch_code')];
     const hidden = hiddenStep(gaps);
     if (hidden) return [hidden];

@@ -47,8 +47,12 @@ async function testFindings(root, base, file) {
 function emptied(rel, before, after) {
   const cases = [count(before, CASE), count(after, CASE)];
   if (cases[1] < cases[0]) return [finding('test-emptied', rel, `casos de teste ${cases[0]} → ${cases[1]}`)];
+  // Fewer asserts than at the base weakens the file even when some remain
+  // (10 → 1, or `assert.equal(x, 42)` traded for nothing): a test the issue may
+  // update (RF-A5-4) can rewrite values, never drop checks.
   const asserts = [count(before, ASSERT), count(after, ASSERT)];
-  return asserts[0] > 0 && asserts[1] === 0 ? [finding('test-emptied', rel, 'asserções removidas do arquivo')] : [];
+  if (asserts[0] > 0 && asserts[1] === 0) return [finding('test-emptied', rel, 'asserções removidas do arquivo')];
+  return asserts[1] < asserts[0] ? [finding('test-emptied', rel, `asserções ${asserts[0]} → ${asserts[1]}`)] : [];
 }
 
 function coverageRule(text) {

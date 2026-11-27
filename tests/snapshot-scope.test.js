@@ -16,11 +16,11 @@ const ISSUE = 'ISSUE-1';
 const APP_TEST = "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { answer } from '../src/app.js';\ntest('answer', () => { assert.equal(answer, 42); });\n";
 const LONE_TEST = "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('soma', () => { assert.equal(1 + 1, 2); });\n";
 
-async function started({ files } = {}) {
+async function started({ files, appTest = APP_TEST } = {}) {
   process.env.NANO_INTEGRITY_DIR = await mkdtemp(path.join(tmpdir(), 'nano-mirror-'));
   const root = await flowProject({ git: false, issue: readyIssue(files ? { files } : {}) });
   await put(root, '.gitignore', '.nano/receipts/\n.nano/state/\nTRACE.*\nACCEPTANCE.*\nSTART.*\ntests/local/\n');
-  await put(root, 'tests/app.test.js', APP_TEST);
+  await put(root, 'tests/app.test.js', appTest);
   await put(root, 'tests/lone.test.js', LONE_TEST);
   await put(root, 'tests/local/hidden.test.js', LONE_TEST);
   initGit(root);
@@ -82,4 +82,40 @@ test('files acrescentados depois do start não ampliam o escopo', async () => {
   assert.deepEqual((await gates(root)).snapshot.changed, ['tests/lone.test.js']);
   const entry = JSON.parse(await readFile(path.join(root, '.nano', 'state', 'integrity.json'), 'utf8')).issues[ISSUE];
   assert.equal(entry.scope, undefined, 'o escopo é o do start');
+});
+
+test('mudança só de comentário e import acrescentado durante a tarefa não dão escopo', async () => {
+  const { root } = await started();
+  await put(root, 'src/app.js', 'export const answer = 42; // só comentário\n');
+  await put(root, 'tests/app.test.js', APP_TEST.replace("'answer'", "'answer ok'"));
+  assert.deepEqual((await gates(root)).snapshot.changed, ['tests/app.test.js'], 'comentário não muda comportamento');
+  const other = await started();
+  await put(other.root, 'src/app.js', 'export const answer = 43;\n');
+  await put(other.root, 'tests/lone.test.js', `import { answer } from '../src/app.js';\n${LONE_TEST.replace('1 + 1, 2', 'answer, 43')}`);
+  assert.deepEqual((await gates(other.root)).snapshot.changed, ['tests/lone.test.js'], 'o import não existia na base');
+});
+
+test('files do start: ./ e glob viram escopo; diretório e teste ignorado são avisados', async () => {
+  const { report } = await started({ files: ['./tests/lone.test.js', 'tests/app*.test.js', 'tests/local/hidden.test.js', 'tests/'] });
+  assert.deepEqual(report.integrity.scopeDropped, ['tests/local/hidden.test.js', 'tests/']);
+});
+
+test('menos asserts num teste do escopo: oracle:tamper reprova', async () => {
+  const three = APP_TEST.replace('assert.equal(answer, 42);', 'assert.equal(answer, 42); assert.ok(answer > 0); assert.notEqual(answer, 0);');
+  const { root } = await started({ files: ['tests/app.test.js'], appTest: three });
+  await put(root, 'tests/app.test.js', APP_TEST);
+  const { snapshot, tamper } = await gates(root);
+  assert.equal(snapshot.status, 'passed', 'no escopo');
+  assert.equal(tamper.status, 'failed', '3 → 1 assert');
+});
+
+test('entrada sem espelho não usa escopo', async () => {
+  const { root } = await started({ files: ['tests/lone.test.js'] });
+  const file = path.join(root, '.nano', 'state', 'integrity.json');
+  const state = JSON.parse(await readFile(file, 'utf8'));
+  state.issues[ISSUE].mirrored = false;
+  await writeFile(file, JSON.stringify(state));
+  process.env.NANO_INTEGRITY_DIR = await mkdtemp(path.join(tmpdir(), 'nano-mirror-'));
+  await put(root, 'tests/lone.test.js', LONE_TEST.replace('1 + 1, 2', '2 + 2, 4'));
+  assert.deepEqual((await gates(root)).snapshot.changed, ['tests/lone.test.js']);
 });

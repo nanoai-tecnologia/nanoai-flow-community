@@ -5,7 +5,7 @@ import { snapshotOracles, collectOracles, plainTestMatcher } from './oracle-file
 import { isManifest } from './test-manifest.js';
 import { isHelperEntry } from './oracle-runners.js';
 import { writeMirror, mirrorBreach } from './integrity-mirror.js';
-import { scopedTests, startScope } from './oracle-scope.js';
+import { scopedTests, resolveStartScope } from './oracle-scope.js';
 
 // Version 1 hashed whole files only, version 2 (#69) added manifest slices,
 // version 3 added referenced files and runner packages (oracle-files.js). An
@@ -112,7 +112,7 @@ async function breachDrift(root, issue, breach) {
 }
 
 /** Oracle differences of the issue since its start, released ones apart. Null without a snapshot. */
-export async function oracleDrift(root, issue) {
+export async function oracleDrift(root, issue, options = {}) {
   const stored = (await readIntegrity(root)).issues[issue];
   const breach = await mirrorBreach(root, issue, stored);
   if (breach) return breachDrift(root, issue, breach);
@@ -120,19 +120,21 @@ export async function oracleDrift(root, issue) {
   const { files: current, refs } = await collectOracles(root);
   const legacy = storedVersion(stored) < SNAPSHOT_VERSION;
   const { diff, addedTests } = await splitNewTests(root, compareSnapshots(stored.files, current), refs);
-  const scoped = await issueScoped(root, diff.changed, refs, stored.scope);
+  // An unmirrored entry could have had its scope edited: its scope counts for nothing.
+  const scope = stored.mirrored === false ? [] : stored.scope ?? [];
+  const { tests: scoped, reason } = await issueScoped(root, diff.changed, refs, scope, options);
   const free = releasedBy(await releases(root, issue, stored.createdAt), current);
   const open = Object.fromEntries(Object.entries(diff).map(([key, list]) => [key, list.filter((rel) => !free(rel) && !scoped.includes(rel))]));
   const released = count(diff) - count(open) - scoped.length;
-  return { open, addedTests, scopedTests: scoped, released, current, createdAt: stored.createdAt, legacy, scope: stored.scope ?? [] };
+  return { open, addedTests, scopedTests: scoped, scopeNote: reason, released, current, createdAt: stored.createdAt, legacy, scope: stored.scope ?? [] };
 }
 
 // Changed existing plain tests the issue may update (oracle-scope.js); a file
 // the config points to or a __mocks__ file never counts as a plain test.
-async function issueScoped(root, changed, refs, scope) {
+async function issueScoped(root, changed, refs, scope, options) {
   const plain = await plainTestMatcher(root);
   const candidates = changed.filter((rel) => plain(rel) && !refs.has(rel) && !/(^|\/)__mocks__\//.test(rel));
-  return scopedTests(root, candidates, scope ?? []);
+  return scopedTests(root, candidates, scope, options);
 }
 
 /** Content an oracle:snapshot override approves: what it releases, as it is now. */
@@ -150,13 +152,20 @@ const FROZEN_RULE = 'pode atualizar teste existente ligado à issue (listado em 
 
 /** At start: first snapshot of the issue (with its `files` tests as scope), or a rewrite once a human released every difference. */
 export async function recordSnapshot(root, issue, issueFiles = []) {
-  return { ...(await takeSnapshot(root, issue, startScope(issueFiles))), rule: FROZEN_RULE };
+  return { ...(await takeSnapshot(root, issue, issueFiles)), rule: FROZEN_RULE };
 }
 
-async function takeSnapshot(root, issue, scope) {
+// `scopeDropped`: `files` entries that name no tracked test, said at start.
+async function freshSnapshot(root, state, issue, issueFiles) {
+  const oracles = await snapshotOracles(root);
+  const { scope, dropped } = await resolveStartScope(root, issueFiles, Object.keys(oracles));
+  return { status: 'written', ...(await saveSnapshot(root, state, issue, oracles, scope)), ...(dropped.length ? { scopeDropped: dropped } : {}) };
+}
+
+async function takeSnapshot(root, issue, issueFiles) {
   const state = await readIntegrity(root);
   const drift = await oracleDrift(root, issue);
-  if (!drift) return { status: 'written', ...(await saveSnapshot(root, state, issue, await snapshotOracles(root), scope)) };
+  if (!drift) return freshSnapshot(root, state, issue, issueFiles);
   const pending = count(drift.open);
   const files = Object.keys(state.issues[issue]?.files ?? {}).length;
   if (pending || !drift.released) return { status: 'kept', createdAt: drift.createdAt, files, ...(pending ? { pending } : {}) };
@@ -186,12 +195,14 @@ function snapshotFix(issue, drift, hints) {
 }
 
 /** Gate of `check --issue`: [] without an issue, a passed entry without a snapshot. */
-export async function snapshotChecks(root, issue) {
+// `options.base`/`memo`: the same task diff oracle:tamper judges (gates.js).
+export async function snapshotChecks(root, issue, options = {}) {
   if (!issue) return [];
-  const drift = await oracleDrift(root, issue);
+  const drift = await oracleDrift(root, issue, options);
   if (!drift) return [{ name: SNAPSHOT, status: 'passed', issue, message: 'sem snapshot do start para esta issue: nada a comparar' }];
   const pending = count(drift.open);
-  const gate = { name: SNAPSHOT, status: pending ? 'failed' : 'passed', issue, ...drift.open, addedTests: drift.addedTests, scopedTests: drift.scopedTests ?? [], released: drift.released };
+  const note = drift.scopeNote ? { scopeNote: drift.scopeNote } : {};
+  const gate = { name: SNAPSHOT, status: pending ? 'failed' : 'passed', issue, ...drift.open, addedTests: drift.addedTests, scopedTests: drift.scopedTests ?? [], ...note, released: drift.released };
   if (!pending) return [gate];
   const fix = snapshotFix(issue, drift, { appended: drift.open.changed.some(await plainTestMatcher(root)) });
   return [{ ...gate, message: drift.breach ?? `${pending} arquivo(s) de oráculo mudaram depois do start`, fix }];
