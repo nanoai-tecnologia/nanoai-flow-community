@@ -12,8 +12,26 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
   - Os scripts que um script de teste roda por nome também contam, transitivamente: `npm run`, `yarn`, `pnpm`, `run-s`, `run-p`.
   - No TOML, a fatia pega chave pontilhada, tabela inline e cabeçalho com espaço ou aspas. Array de várias linhas e string `"""` não encerram a seção.
   - Manifesto sem config de teste fica fora do snapshot. Acrescentar config de teste nele depois do `start` reprova.
-  - Issues começadas num engine anterior não reprovam pelo `package.json` que já existia. Um snapshot antigo reescrito por override humano continua sem fatias.
   - `vitest.workspace.*`, `wdio.conf.*` e `karma.conf.ts` entram como config de teste.
+- **Limites do `oracle:snapshot` fechados.**
+  - **Snapshot à prova de edição.** O `.nano/state/integrity.json` fica na área do agente. Agora cada snapshot tem um espelho fora do projeto (`~/.nano/integrity`), um arquivo por projeto e issue, com a chave pelo caminho real.
+    - Snapshot apagado, editado ou com o espelho sumido reprova. O `start` só regrava a linha de base com o override específico `oracle:snapshot:.nano/state/integrity.json`: um override genérico dado para outra diferença não cobre isso.
+    - `NANO_INTEGRITY_DIR` acrescenta um diretório, mas não esconde o padrão.
+    - Diretório sem escrita grava `mirrored: false` e segue.
+  - **Override preso ao conteúdo.** Liberar o `oracle:snapshot` grava o hash do que foi aprovado; editar de novo o arquivo liberado volta a reprovar.
+  - **Arquivos apontados pela config.** É oráculo inteiro, onde quer que esteja, o que a config de teste aponta:
+    - `setupFiles`, `globalSetup`, `require` do mocha (também sem aspas no YAML);
+    - `node --import`/`--loader`, `-p` do pytest, `pytest_plugins`, `-c`/`--config`.
+
+    O mesmo vale para o script dos comandos de teste dentro de `build/` ou `dist/`. Arquivo apontado, ou dentro de `__mocks__`, não é isento como teste novo.
+  - **Configs lidas pelo runner em uso.** `babel.config.*`/`.babelrc*` sob jest, `.swcrc` sob `@swc/jest`, `tsconfig.json` sob ts-jest ou ts-node, e `vite.config.*` que cita vitest, também em subpastas com manifesto. Entram também `pytest.toml` e `jasmine.json`.
+  - **Runner instalado.** Impressão digital por conteúdo, com links simbólicos registrados e não seguidos. Um arquivo travado conta como ilegível em vez de derrubar o check. `npm ci` da mesma versão não reprova. Entram:
+    - os pacotes do runner e o que ele carrega (snapshot, mocks, environments, reporters, transforms) e o que a config carrega (`preset`, `testEnvironment`, `transform`, `--require tsx`), no `node_modules` da raiz e de cada pasta com manifesto;
+    - helpers (`chai`, `sinon`, `tsx`, `ts-node`): instalar um novo é livre, editar a cópia que já existia reprova;
+    - todo venv, em qualquer profundidade (pasta com `pyvenv.cfg`, também em `.tox`/`.nox`), com `pytest`, `_pytest`, `pluggy` e `coverage`, mais o que o Python roda sozinho: `*.pth`, `sitecustomize`, `usercustomize` e plugins `[pytest11]`. Instalar um plugin pytest novo, que carrega sozinho em todo teste, pede humano.
+  - **Versão do runner.** A versão declarada (`package.json`, `pyproject.toml`, `requirements*.txt`) e a travada (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, só versão e integrity) entram na fatia. `pytest-mock` e `@types/jest` seguem livres.
+  - **Issues começadas em engine anterior.** Os tipos que o snapshot antigo não tinha reprovam como adicionados até o humano confirmar uma vez; depois o `start` regrava completo. Reconstruir pelo git foi descartado, porque a data de commit é gravável.
+  - **Outros.** `readHistory` pula linha inválida em vez de derrubar `check` e `accept`. A suíte aponta `NANO_INTEGRITY_DIR` para um diretório temporário.
 - **Regra do `oracle:snapshot` dita no `start`.** Na matriz k=5 da 1.9.3, todas as execuções de T4 e T6 acrescentaram um teste num arquivo de teste existente, reprovaram no gate e refizeram o teste num arquivo novo. O `start` agora devolve `integrity.rule`: testes, configs e scripts de teste e o contrato ficam congelados até o fechamento, e teste novo vai em arquivo novo. Quando o gate reprova por arquivo de teste existente alterado, a segunda linha do `fix` traz a mesma orientação, curta o bastante para não ser cortada. O gate não muda: liberar segue só por override humano.
 - **Nomes de tool da superfície atual nos textos ao agente.** Citavam `nano_run_check`, `nano_generate_receipt`, `nano_list_commands`, `nano_run_command`, `nano_trace` e `nano_init`, que ficaram fora do `tools/list` desde a superfície consolidada:
   - o `fix` do `verification:state` e o do `nano:project`;

@@ -108,13 +108,31 @@ Números dos abstracts; PDFs completos não foram lidos. Esforço: P pequeno, M 
 - (2026-11-26) Auditoria de todos os gaps do eval de develop: retrabalho restante criado pelo engine e corrigido na 1.9.3 — nota de fechamento depois do check (4 de 18 execuções, #60), receipt depois de commit rodando a suíte de novo (#61), projeto em subpasta e comando que lê git no cache (#62), `state` da issue tratado como conteúdo (#63).
 - (2026-11-26) O `oracle:snapshot` ainda custa ciclos na T4 (o agente estende um teste existente, o gate reprova, ele refaz em teste novo). Uma extensão autodeclarada pelo agente foi prototipada e descartada: a revisão adversarial achou bypasses (declaração e snapshot em arquivos graváveis pelo agente; `t.skip()`, `return` antecipado, comentário de bloco, redefinição em Python). O gate segue liberado só por humano.
 - (2026-11-27) Na matriz k = 5 o `oracle:snapshot` reprovou em todas as execuções de T4 (`tests/cli-help.test.js`) e T6 (`tests/mcp.test.js`, `tests/compat.test.js`), sempre por um teste acrescentado num arquivo existente; o agente refez em arquivo novo e passou sem humano. O gate não muda; o atrito é o agente só descobrir a regra depois de reprovar. Corrigido no #68: o `start` diz a regra e o `fix` orienta arquivo novo.
-- (2026-11-27) A revisão do #68 achou config de teste fora do oráculo: `jest.setupFiles` no `package.json` ligando um arquivo de teste novo mudava todos os testes sem gate ver. O #69 põe no snapshot só a fatia de teste dos manifestos (`package.json`, `pyproject.toml`, `setup.cfg`). Limites que seguem, registrados pela revisão adversarial:
-  - `.nano/state/integrity.json` é gravável pelo agente: apagar a entrada da issue faz o `start` gravar uma linha de base nova;
-  - arquivos que a config aponta (`setupFiles`, `globalSetup`, plugins) só contam quando são oráculo por conta própria;
-  - `babel.config.*`, `tsconfig.json` e `vite.config.*` com bloco `test` ficam fora, porque também servem ao build;
-  - configs dentro de `SKIP_DIRS` (`build`, `dist`, `node_modules`) ficam fora;
-  - versões do runner nas dependências seguem livres;
-  - issues começadas antes do #69 não veem os manifestos até terminar.
+- (2026-11-27) A revisão do #68 achou config de teste fora do oráculo: `jest.setupFiles` no `package.json` ligando um arquivo de teste novo mudava todos os testes sem gate ver. O #69 põe no snapshot só a fatia de teste dos manifestos (`package.json`, `pyproject.toml`, `setup.cfg`). A revisão adversarial registrou 6 limites, todos fechados no PR seguinte, por decisão humana ("resolva todos os limites"):
+  - o `integrity.json`, gravável pelo agente, ganhou espelho fora do projeto (`~/.nano/integrity`): apagar ou editar o snapshot reprova, e o `start` só regrava com override humano;
+  - os arquivos que a config aponta (`setupFiles`, `globalSetup`, `require`, `-p`, `pytest_plugins`, `-c`) viraram oráculo inteiro;
+  - `babel.config.*`, `tsconfig.json` e `vite.config.*` entram quando o runner que os lê está em uso;
+  - scripts de teste e arquivos apontados entram mesmo dentro de `SKIP_DIRS`; o runner instalado em `node_modules` ou no venv recebe impressão digital por conteúdo;
+  - a versão do runner, declarada ou travada, entra na fatia;
+  - issues de snapshot antigo reprovam nos tipos novos até o humano confirmar uma vez.
+
+  A revisão adversarial desse PR achou mais 11 críticos e 19 riscos, corrigidos no mesmo PR:
+  - override genérico liberava o snapshot apagado;
+  - arquivo apontado pela config era isento como "teste novo";
+  - o override não prendia o conteúdo aprovado;
+  - flags `--import`/`--loader` e caminhos sem aspas ficavam de fora;
+  - `.pth`, `sitecustomize` e plugins `[pytest11]` ficavam de fora;
+  - pacotes que o runner carrega ficavam de fora;
+  - leitura travada derrubava o check;
+  - `@types/jest` e `resolved` do lockfile causavam falso positivo;
+  - o espelho tinha chave pelo caminho não resolvido, um arquivo só (corrida entre sessões), erro de leitura tratado como apagado, e `NANO_INTEGRITY_DIR` escondendo o registro.
+
+  A linha de base pelo git para snapshot antigo foi descartada: commit retrodatado se passa por commit anterior ao start.
+
+  Modelo de ameaça, registrado no código (`integrity-mirror.js`): o snapshot para um agente cujas escritas ficam dentro do projeto (camada de permissões, deny list do eval). Um agente com shell irrestrito, rodando como o mesmo usuário do SO, alcança o `~/.nano` e o `.nano/history.jsonl` (onde `nanoctl override add` grava). Contra ele, a garantia é o CI em checkout e instalação limpos, mais o `oracle:tamper` no diff do PR. Ainda fica de fora:
+  - os arquivos apontados contam só no primeiro nível;
+  - outras dependências que o runner carrega além da lista seguem confiáveis;
+  - scripts que um script de teste chama por nome (`npm run lint` dentro do `test`) viram oráculo de propósito: editar esse lint pede humano.
 
 ## Medições
 

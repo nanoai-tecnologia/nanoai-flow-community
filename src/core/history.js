@@ -6,13 +6,25 @@ const FILE = (root) => path.join(root, '.nano', 'history.jsonl');
 export async function appendHistory(root, entry) {
   const line = JSON.stringify({ at: new Date().toISOString(), ...entry });
   const current = (await exists(FILE(root))) ? await readText(FILE(root)) : '';
-  await writeText(FILE(root), `${current}${line}\n`);
+  // A file cut short mid-line must not swallow the next entry (a human release).
+  const separator = current && !current.endsWith('\n') ? '\n' : '';
+  await writeText(FILE(root), `${current}${separator}${line}\n`);
   return { file: FILE(root) };
 }
 
+// A malformed line (a hand edit, a write cut short) is skipped, not fatal: one
+// bad line used to crash every `check` and `accept` that reads overrides.
+const parseLine = (line) => {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
+};
+
 export async function readHistory(root) {
   if (!(await exists(FILE(root)))) return [];
-  return (await readText(FILE(root))).split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  return (await readText(FILE(root))).split('\n').filter((line) => line.trim()).map(parseLine).filter(Boolean);
 }
 
 export async function trend(root, key = 'score') {

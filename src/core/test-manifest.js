@@ -1,12 +1,13 @@
 import path from 'node:path';
+import { declaredRunners, isLockfile, isRequirements, runnerLockSlice, PY_RUNNER_REQ } from './test-runners.js';
 
 // Project manifests that also hold test-runner config (spec 007, RF-A5-1).
 // `jest.setupFiles` in package.json or `addopts` under [tool.pytest.ini_options]
 // change how the existing tests run as much as a jest.config.js or pytest.ini
-// does, so that slice is an oracle. Dependencies, version and the other
-// scripts stay code: an agent adds a dependency without asking a human.
-// Known limit: files the slice points to (setupFiles, plugins) are followed
-// only when they are oracles on their own (test files, configs).
+// does, so that slice is an oracle — and so is the runner's version, declared
+// or locked (test-runners.js). Other dependencies, the package version and the
+// other scripts stay code: an agent adds a dependency without asking a human.
+// Files the slice points to are oracles too (oracle-refs.js).
 
 const PACKAGE_KEYS = ['jest', 'mocha', 'ava', 'c8', 'nyc', 'vitest', 'tap', 'jasmine', 'karma', 'playwright', 'cypress'];
 // `npm test` also runs pretest and posttest.
@@ -19,13 +20,14 @@ const SECTIONS = {
   'setup.cfg': /^(tool:pytest|pytest|coverage:.+)$/
 };
 // Outside a matching section, any line naming the runner still counts: TOML
-// dotted keys (`pytest.ini_options.addopts` under [tool]) and inline tables.
-// A dependency such as `"pytest-mock>=3"` is not a key and stays free.
+// dotted keys (`pytest.ini_options.addopts` under [tool]), inline tables and
+// the runner's own requirement. `"pytest-mock>=3"` names a helper and stays free.
 const MENTION = /^(?:tool\s*\.\s*)?["']?(?:pytest|coverage)["']?\s*[.=]|^tool\s*=\s*\{.*\b(?:pytest|coverage)\b/;
+const BOM = /^\uFEFF/;
 
 export const isManifest = (rel) => {
   const name = path.posix.basename(rel);
-  return name === 'package.json' || Object.hasOwn(SECTIONS, name);
+  return name === 'package.json' || Object.hasOwn(SECTIONS, name) || isLockfile(name) || isRequirements(name);
 };
 
 function scriptsRun(body) {
@@ -51,7 +53,7 @@ function testScripts(scripts) {
 function packageSlice(text) {
   let pkg;
   try {
-    pkg = JSON.parse(text.replace(/^﻿/, ''));
+    pkg = JSON.parse(text.replace(BOM, ''));
   } catch {
     // Unreadable as JSON: no way to tell the slices apart, so all of it counts.
     return text.trim() ? { unparsable: text } : null;
@@ -59,6 +61,8 @@ function packageSlice(text) {
   const slice = Object.fromEntries(PACKAGE_KEYS.filter((key) => pkg?.[key] !== undefined).map((key) => [key, pkg[key]]));
   const scripts = pkg?.scripts && typeof pkg.scripts === 'object' ? testScripts(pkg.scripts) : [];
   if (scripts.length) slice.scripts = Object.fromEntries(scripts);
+  const runners = declaredRunners(pkg);
+  if (Object.keys(runners).length) slice.runners = runners;
   return Object.keys(slice).length ? slice : null;
 }
 
@@ -83,20 +87,25 @@ function sectionSlice(text, header) {
   const lines = [];
   let inside = false;
   let state = { depth: 0, string: false };
-  for (const raw of text.replace(/^﻿/, '').split(/\r?\n/)) {
+  for (const raw of text.replace(BOM, '').split(/\r?\n/)) {
     const line = raw.trim();
     const name = state.depth || state.string ? null : headerName(line);
     if (name !== null) inside = header.test(name);
     else state = nextState(state, line);
     const comment = !state.string && /^[#;]/.test(line);
-    if (line && !comment && (inside || MENTION.test(line))) lines.push(name !== null ? `[${name}]` : line);
+    if (line && !comment && (inside || MENTION.test(line) || PY_RUNNER_REQ.test(line))) lines.push(name !== null ? `[${name}]` : line);
   }
   return lines.length ? lines : null;
 }
 
+function sliceOf(name, text) {
+  if (name === 'package.json') return packageSlice(text);
+  if (Object.hasOwn(SECTIONS, name)) return sectionSlice(text, SECTIONS[name]);
+  return runnerLockSlice(name, text.replace(BOM, ''));
+}
+
 /** The test-config slice of a manifest as a stable string, or null when it holds none. */
 export function testConfigSlice(rel, text) {
-  const name = path.posix.basename(rel);
-  const slice = name === 'package.json' ? packageSlice(text) : sectionSlice(text, SECTIONS[name]);
+  const slice = sliceOf(path.posix.basename(rel), text);
   return slice === null ? null : JSON.stringify(slice);
 }

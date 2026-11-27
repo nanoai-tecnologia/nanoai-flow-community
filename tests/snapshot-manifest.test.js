@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { runGates } from '../src/core/gates.js';
 import { startFlow } from '../src/core/flow.js';
@@ -42,7 +43,8 @@ test('setupFiles do jest no package.json apontando para um arquivo de teste novo
   const gate = await snapshotGate(root);
   assert.equal(gate.status, 'failed');
   assert.deepEqual(gate.changed, ['package.json']);
-  assert.deepEqual(gate.addedTests, ['tests/setup.test.js']);
+  assert.deepEqual(gate.added, ['tests/setup.test.js'], 'arquivo apontado pela config não é teste novo isento');
+  assert.deepEqual(gate.addedTests, []);
   assert.ok(gate.fix.some((line) => /package\.json.*config de teste/.test(line)), 'o fix diz que só a config de teste é oráculo');
 });
 
@@ -77,15 +79,30 @@ test('pyproject.toml e setup.cfg: seções de pytest e coverage são oráculo, o
   assert.deepEqual(changedFiles(gate).sort(), ['pyproject.toml', 'setup.cfg']);
 });
 
-test('snapshot gravado por engine anterior (sem manifests) não reprova o package.json que já existia', async () => {
-  const root = await started({ 'package.json': json(PKG) });
+// Turns the issue's snapshot into one written by an engine before manifests
+// and the mirror: only whole-file entries, no version, an empty mirror dir.
+async function toLegacy(root) {
+  process.env.NANO_INTEGRITY_DIR = await mkdtemp(path.join(tmpdir(), 'nano-mirror-'));
   const file = path.join(root, '.nano', 'state', 'integrity.json');
   const state = JSON.parse(await readFile(file, 'utf8'));
   const entry = state.issues[ISSUE];
-  delete entry.manifests;
-  delete entry.files['package.json'];
+  for (const key of ['version', 'mirrored', 'manifests']) delete entry[key];
+  entry.files = Object.fromEntries(Object.entries(entry.files).filter(([, hash]) => !hash.includes(':')));
   await writeFile(file, JSON.stringify(state));
+  return file;
+}
+
+test('snapshot de engine anterior: tipos que ele não cobria reprovam até o humano confirmar uma vez', async () => {
+  const root = await started({ 'package.json': json(PKG), 'packages/web/package.json': json({ name: 'web' }) });
+  await toLegacy(root);
+  const gate = await snapshotGate(root);
+  assert.equal(gate.status, 'failed', 'o snapshot antigo não viu a fatia: não fica cego');
+  assert.deepEqual(gate.added, ['package.json']);
+  assert.match(gate.fix.at(-1), /engine anterior/);
+  await logOverride(root, 'humano confirmou a config de teste', { issue: ISSUE, finding: 'oracle:snapshot' });
   assert.equal((await snapshotGate(root)).status, 'passed');
+  await put(root, 'packages/web/package.json', json({ name: 'web', jest: { setupFiles: ['./x.js'] } }));
+  assert.deepEqual((await snapshotGate(root)).added, ['packages/web/package.json'], 'a confirmação vale só para o que ela viu');
 });
 
 test('testConfigSlice: só a fatia de teste, nula sem ela', () => {
@@ -104,7 +121,7 @@ test('scripts que o de teste roda por nome entram na fatia, transitivamente', ()
   assert.equal(slice('package.json', pkg('jest')), slice('package.json', pkg('jest', 'eslint src')), 'script fora da cadeia segue livre');
   const smoke = (body) => json({ scripts: { test: 'run-s e2e', e2e: 'yarn run smoke', smoke: body } });
   assert.notEqual(slice('package.json', smoke('node smoke.js')), slice('package.json', smoke('true')), 'run-s e yarn run, dois níveis');
-  assert.equal(slice('package.json', `﻿${json(PKG)}`), slice('package.json', json(PKG)), 'BOM não vira manifesto ilegível');
+  assert.equal(slice('package.json', `\uFEFF${json(PKG)}`), slice('package.json', json(PKG)), 'BOM não vira manifesto ilegível');
 });
 
 test('pyproject: chave pontilhada, tabela inline, cabeçalho com espaço ou aspas e arrays não escondem a config', () => {
@@ -136,19 +153,14 @@ test('vitest.workspace novo reprova; fix lista o arquivo antes da nota do manife
   assert.match(gate.fix.at(-1), /config de teste/);
 });
 
-test('snapshot antigo reescrito depois de override humano continua sem fatias', async () => {
+test('snapshot de engine anterior confirmado pelo humano: o start regrava completo', async () => {
   const root = await started({ 'package.json': json(PKG) });
-  const file = path.join(root, '.nano', 'state', 'integrity.json');
-  const state = JSON.parse(await readFile(file, 'utf8'));
-  delete state.issues[ISSUE].manifests;
-  delete state.issues[ISSUE].files['package.json'];
-  await writeFile(file, JSON.stringify(state));
-  await put(root, 'package.json', json({ ...PKG, jest: { setupFiles: ['./x.js'] } }));
-  await put(root, '.nano/policies/quality.yml', 'schema_version: 1.0\nrules: {}\n');
-  await logOverride(root, 'revisado', { issue: ISSUE, finding: 'oracle:snapshot:.nano/policies/quality.yml' });
+  const file = await toLegacy(root);
+  assert.deepEqual((await snapshotGate(root)).added, ['package.json']);
+  await logOverride(root, 'revisado', { issue: ISSUE, finding: 'oracle:snapshot:package.json' });
   const again = await startFlow(root, { issueId: ISSUE });
   assert.equal(again.integrity.status, 'rewritten');
   const entry = JSON.parse(await readFile(file, 'utf8')).issues[ISSUE];
-  assert.equal(entry.manifests, false);
-  assert.equal(entry.files['package.json'], undefined, 'fatia nunca comparada não vira linha de base');
+  assert.equal(entry.version, 3);
+  assert.match(entry.files['package.json'], /^slice:/, 'linha de base nova já cobre o manifesto');
 });
