@@ -135,4 +135,6 @@ Depois do merge da oferta por comprador (Community #13, ADR 0008), a Community e
 
 Pendente fora desta pilha: catálogo `eng.*` no umbrella (visão Enterprise), stop-gate repassando o transcript ao `receipt` (hoje o host chama `receipt --usage-from`), dogfood com adapter de uso ativo (o fluxo completo foi exercitado sem adapter; ver Progresso), `nano_overview` read-only por padrão.
 
+(2026-11-27, antes da 1.9.4) Fechados dois pendentes: o hook Stop grava o `transcript_path` do host em `.nano/state/transcript.json` (só quando muda) e o `receipt` com `usage.adapter: transcript-jsonl` o usa sem `--usage-from`; sem ponteiro, o receipt sai sem uso e com `usageReason`. `nano_overview` passou a ser read-only por padrão (`write: true` grava); a CLI segue gravando o `OVERVIEW.md` (sem `--json`).
+
 Fechamento (2026-11-21): o dogfood mostrou o valor das faixas e do `accept`: a própria issue de fechamento foi declarada `standard` e o gate exigiu `complex` pelo tamanho do diff e pelo path sensível. Lição para quem usa: declarar a faixa depois de estimar o diff, não antes. O `next` encadeou `start` → `check` → `accept` → `receipt` sem passo fora de ordem e terminou vazio.
