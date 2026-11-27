@@ -108,19 +108,19 @@ function withGuard(ctx, build) {
   return finish(warning && steps.length ? [progressStep(warning), ...steps] : steps, ctx);
 }
 
-const AGENT_FIXES_DOR = new Set(['no-criteria']);
-// Said once, where the coding starts (the emitted rules are at their size cap):
-// less code written is less output and less context every later turn re-reads.
-const CRAFT = 'código enxuto: o mínimo que resolve a issue, uma responsabilidade por função, reuso antes de criar, sem abstração especulativa (SOLID)';
+// Template placeholders the agent itself left; a missing criterion is the
+// project's oracle and stays a human call, like ambiguity and refinement.
+const AGENT_FIXES_DOR = new Set(['placeholder']);
+// Said once per task beside the coding step (the emitted defaults sit at the CA-22
+// size budget): less code written is less output and less context re-read later.
+const CRAFT = 'código enxuto: o mínimo que resolve a issue, uma responsabilidade por função, reuso antes de criar, abstração só com segunda implementação real (SOLID sem especulação)';
 
 export function nextForStart(report, ctx = {}) {
   return withGuard(ctx, () => {
     const issue = report.issue?.id ?? ctx.issue;
     if (!report.ready) {
       const blocker = (report.gaps ?? []).find((gap) => gap.severity === 'blocker');
-      // Missing criteria the agent writes from the task;
-      // ambiguity, refinement and a done issue stay human calls.
-      if (AGENT_FIXES_DOR.has(blocker?.kind)) return [tag(call('nano_start', { issue }, `${blocker.message}; corrija e repita o start`, blocker.fix), 'plan')];
+      if (AGENT_FIXES_DOR.has(blocker?.kind)) return [tag(call('nano_start', { issue }, `${blocker.message} Preencha a partir da tarefa e repita o start`), 'plan')];
       return [human(`issue não pronta: ${blocker?.message ?? 'resolva os bloqueios do DoR'}`, blocker?.fix)];
     }
     const check = tag(call('nano_run_check', { issue }, 'issue pronta; validar antes de aceitar', [CRAFT]), ctx.tier === 'complex' ? 'plan' : 'implement', 'patch_code');

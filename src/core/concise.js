@@ -83,12 +83,20 @@ export function stableOrder(value) {
 // receipt (cache, gates, in-toto, its own decisions echoed) is ~6 KB and was
 // written into the context of every task; the agent needs the verdict, what
 // failed and where the receipt lives. `detail: "full"` keeps everything.
-const RECEIPT_KEYS = ['status', 'issue', 'tier', 'receiptId', 'headSha', 'exitCode', 'projectCommandsRun', 'usage', 'usageReason'];
+// Dropped here (kept by `detail: "full"`): cache entries, capabilities, the
+// harness manifest, in-toto digests, the checkpoint and the decisions the
+// agent itself sent (only their count stays).
+const RECEIPT_KEYS = ['schemaVersion', 'status', 'issue', 'tier', 'receiptId', 'headSha', 'exitCode', 'projectCommandsRun', 'usage', 'usageReason'];
+const FIX_LINES = 3;
+const FIX_MAX = 160;
+const clipFix = (fix) => fix?.slice(0, FIX_LINES).map((line) => (line.length > FIX_MAX ? `${line.slice(0, FIX_MAX - 1)}…` : line));
 
 export function conciseReceipt(result) {
   const summary = result.summary;
   const kept = Object.fromEntries(RECEIPT_KEYS.filter((key) => summary[key] !== undefined && summary[key] !== null).map((key) => [key, summary[key]]));
-  const failed = (summary.checks ?? []).filter((check) => check.status === 'failed').map(failedEntry);
-  const autonomy = summary.autonomy ? { checks: summary.autonomy.checks, humanSteps: summary.autonomy.humanSteps } : undefined;
-  return { dir: result.dir, summary: { ...kept, failed, ...(autonomy ? { autonomy } : {}), decisions: (summary.decisions ?? []).length }, ...(result.next ? { next: result.next } : {}) };
+  const failed = (summary.checks ?? []).filter((check) => check.status === 'failed').map((check) => failedEntry({ ...check, fix: clipFix(check.fix) }));
+  const { checks, humanSteps, gateFailures } = summary.autonomy ?? {};
+  const autonomy = summary.autonomy ? { autonomy: { checks, humanSteps, ...(gateFailures ? { gateFailures } : {}) } } : {};
+  const signature = result.signature ? { signature: result.signature } : {};
+  return { dir: result.dir, ...signature, summary: { ...kept, failed, ...autonomy, decisions: (summary.decisions ?? []).length }, ...(result.next ? { next: result.next } : {}) };
 }

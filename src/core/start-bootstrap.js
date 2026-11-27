@@ -1,21 +1,20 @@
-import path from 'node:path';
 import { TRACE_SCHEMA_VERSION } from './trace-input.js';
 
 // `start` without a trace input, or for an issue it does not list, used to
 // throw a bare error. In the k=5 eval the agent then spent 3–8 calls before a
 // start passed: it probed inspect/plan, created specs and work items the gate
-// never reads, and finally wrote `.nano/trace-input.json` by guessing its
-// shape. Now start answers with the exact file to write — the issue in the
-// shape the DoR accepts — so one write and one start replace the detour.
+// never reads, and finally wrote the trace input by guessing its shape. Now
+// the error says what to write. Placeholders (`<...>`) fail the DoR until
+// replaced (start.js), so an unfilled template never passes as ready.
 
-const FILE = path.join('.nano', 'trace-input.json');
+export const PLACEHOLDER = /^<.*>$/;
 
-/** An issue entry the DoR accepts; the agent fills title and criteria from the task. */
+/** An issue entry in the shape the DoR reads; every `<...>` must be replaced. */
 export function issueTemplate(id) {
   return {
     id, title: '<título da tarefa>', state: 'open', column: 'Ready', labels: ['<feat|fix|chore>'],
     requirementIds: [], files: ['<arquivos que a issue muda, inclusive testes existentes a atualizar>'],
-    acceptanceCriteria: [{ id: 'CA-1', text: '<critério verificável>', checked: false, testCommandRef: 'test' }]
+    acceptanceCriteria: [{ id: 'CA-1', text: '<critério verificável>', checked: false, testCommandRef: '<comando do catálogo: nano_inspect commands>' }]
   };
 }
 
@@ -24,17 +23,17 @@ const traceTemplate = (id) => ({
   workflow: { sequence: ['Backlog', 'Ready', 'Doing', 'Done'], doingStates: ['doing'] }
 });
 
-const MESSAGES = {
-  'trace-input-missing': `sem ${FILE}: crie o arquivo com o template abaixo e rode o start de novo`,
-  'issue-missing': `a issue não está em ${FILE}: acrescente a entrada do template em issues e rode o start de novo`
-};
+const HINT = 'troque cada <...> pelo que a tarefa pede; spec e work item não são exigidos pelo start';
 
 /**
- * Operational error (exit 2, not a failed gate) that carries the fix: the file
- * to write, as JSON the agent fills from the task.
+ * Operational error (exit 2, not a failed gate) that carries the fix. A
+ * missing file gets the whole template; a missing issue gets the ids already
+ * listed (copy the shape of one) — kept short, a typo retry repeats it.
  */
-export function missingIssueError(kind, id) {
-  const template = kind === 'trace-input-missing' ? traceTemplate(id) : issueTemplate(id);
-  const hint = 'preencha título, files e critérios a partir da tarefa; spec e work item não são exigidos pelo start';
-  return new Error(`${id}: ${MESSAGES[kind]}. ${hint}. Template: ${JSON.stringify(template)}`);
+export function missingIssueError(kind, id, file, knownIds = []) {
+  if (kind === 'issue-missing') {
+    const known = knownIds.length ? ` Issues no arquivo: ${knownIds.slice(0, 10).join(', ')}${knownIds.length > 10 ? '…' : ''}.` : '';
+    return new Error(`${id}: a issue não está em ${file}; acrescente-a em issues, no formato das existentes, e rode o start de novo.${known}`);
+  }
+  return new Error(`${id}: sem ${file}; crie o arquivo com o template e rode o start de novo. ${HINT}. Template: ${JSON.stringify(traceTemplate(id))}`);
 }
