@@ -6,6 +6,22 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Added
+- **SCM remoto na Community, habilitado por credencial** (decisão humana de 2026-11-27, ADR 0012 do umbrella, que substitui a ADR 0008 §4 nessa parte). GitHub (com GHES), GitLab (com self-managed), Bitbucket Cloud (Bearer ou app password) e Azure DevOps (novo).
+  - **Provedor:** `--provider` > `scm.provider` em `.nano/project.yml` > host do remote `origin`; hosts próprios em `scm.hosts`. O `local` gravado pelo `init` não bloqueia a detecção.
+  - **Credencial:** `process.env`, depois o `.env` do projeto (só leitura), depois o login do CLI (`gh auth token`, `glab config get token`, `az account get-access-token`). Sem credencial, o provedor fica desligado, o change request vai para o registro local e a saída diz qual variável ou login habilita. Nenhum segredo é impresso.
+  - **Leitura:** `nanoctl scm status --json` (contrato único dos 4 provedores: `providers[]`, `changeRequests[]` com `issueIds` pelo trace-input e pela branch, `reviewDecision` e `reviews[]`, `ci` com o histórico de execuções por branch), `change-request status`, `ci status [--logs]` e `review comments`. No MCP: `nano_inspect { target: "scm" }`, sem parâmetro novo no `tools/list`.
+  - **Reparo de CI:** em `check --ci-round`, cada job remoto que falhou na head entra como gate com o fim do log, e o fluxo de reparo da spec 007 (B7) o lê como uma falha local.
+  - `change-request create` é idempotente: reusa o PR/MR aberto da branch.
+
+### Changed
+- `providerCapabilities` diz a verdade: `pipelines`, `reviews` e `status` só com o provedor habilitado; `pipelineLogs` falso no Bitbucket.
+- Templates de CI instalam `@nanoai-tecnologia/nano-flow` e rodam o check completo do projeto (antes: `npm install -g . || true` e `--skip-project-commands`). Novo `azure-pipelines`.
+- Orçamento de rede (`tests/network-egress.test.js`): sai `remote-adapters.js`, entram `scm-http.js` (único ponto de rede do SCM, travado no host do SCM do projeto) e `scm-credentials.js`; `gh`, `glab` e `az` passam a contar como saída via processo.
+
+### Fixed
+- Normalização de change requests do host: GitLab `opened` vira `open`; Azure DevOps `active`/`completed`/`abandoned` viram `open`/`merged`/`closed`, com `refs/heads/` removido.
+
 ### Fixed
 - **Config de teste dentro de manifesto entra no `oracle:snapshot`.** O snapshot cobria `jest.config.js`, `pytest.ini` e afins, mas não a mesma config guardada no `package.json` (`jest`, `mocha`, `ava`, `c8`, `nyc`, `vitest`… e os scripts `test*`, `pretest`, `coverage*`), no `pyproject.toml` (`[tool.pytest…]`, `[tool.coverage…]`) ou no `setup.cfg` (`[tool:pytest]`, `[coverage:*]`). Como teste novo não reprova o gate, um arquivo novo em `tests/` ligado por `jest.setupFiles` mudava como todos os testes existentes rodam sem ninguém ver.
   - Agora só essa fatia do manifesto é oráculo; dependência, versão e os outros scripts seguem livres.

@@ -3,7 +3,7 @@ const array = (value) => (Array.isArray(value) ? value : []);
 function entityId(value) {
   if (value === null || value === undefined) return null;
   if (typeof value !== 'object') return String(value);
-  return String(value.id ?? value.iid ?? value.number ?? value.key ?? value.title ?? value.name ?? '');
+  return String(value.id ?? value.iid ?? value.number ?? value.pullRequestId ?? value.key ?? value.title ?? value.name ?? '');
 }
 
 function personId(value) {
@@ -20,22 +20,28 @@ function providerChanges(provider, issue) {
   if (issue.changeRequests || issue.change_requests) return issue.changeRequests ?? issue.change_requests;
   if (provider === 'gitlab') return issue.mergeRequests ?? issue.merge_requests ?? issue.mrs;
   if (provider === 'github') return issue.pullRequests ?? issue.pull_requests ?? issue.prs;
-  if (provider === 'bitbucket') return issue.pullRequests ?? issue.pull_requests ?? issue.prs;
+  if (provider === 'bitbucket' || provider === 'azure') return issue.pullRequests ?? issue.pull_requests ?? issue.prs;
   return issue.mrs ?? issue.prs;
 }
 
-function changeState(value) {
+// Provider states → open | merged | closed: GitLab `opened`, Bitbucket
+// `fulfilled`/`declined`, Azure DevOps `active`/`completed`/`abandoned`.
+const STATES = { opened: 'open', active: 'open', fulfilled: 'merged', completed: 'merged', declined: 'closed', abandoned: 'closed', superseded: 'closed' };
+
+export function changeState(value) {
   const state = String(value.state ?? value.status ?? 'open').toLowerCase();
-  if (value.merged === true || value.merged_at || state === 'merged' || state === 'fulfilled') return 'merged';
-  return state;
+  if (value.merged === true || value.merged_at || state === 'merged') return 'merged';
+  return STATES[state] ?? state;
 }
+
+const branchOf = (ref) => (typeof ref === 'string' ? ref.replace(/^refs\/heads\//, '') : ref);
 
 function adaptChangeRequest(value = {}) {
   return {
     ...value,
     id: entityId(value),
-    sourceBranch: value.sourceBranch ?? value.source_branch ?? value.head?.ref ?? value.source?.branch?.name ?? value.from,
-    targetBranch: value.targetBranch ?? value.target_branch ?? value.base?.ref ?? value.destination?.branch?.name ?? value.to,
+    sourceBranch: value.sourceBranch ?? value.source_branch ?? value.head?.ref ?? value.source?.branch?.name ?? branchOf(value.sourceRefName) ?? value.from,
+    targetBranch: value.targetBranch ?? value.target_branch ?? value.base?.ref ?? value.destination?.branch?.name ?? branchOf(value.targetRefName) ?? value.to,
     state: changeState(value),
     commits: array(value.commits),
     files: array(value.files ?? value.diff_files)

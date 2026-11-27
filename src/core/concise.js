@@ -30,6 +30,8 @@ export function conciseCheck(result) {
     ...(result.affected ? { affected: result.affected } : {}),
     // Spec 007, B1: a reused result must not read as a fresh run.
     ...(result.cached ? { cached: result.cached.map((item) => ({ command: item.command, at: item.at })) } : {}),
+    // CI round with a remote SCM: which provider answered, or what would enable it.
+    ...(result.remoteCi ? { remoteCi: result.remoteCi } : {}),
     summary: { total: checks.length, failed: failed.length, warnings: warnings.length },
     failed: failed.map(failedEntry),
     ...(warnings.length ? { warnings } : {})

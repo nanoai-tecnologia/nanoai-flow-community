@@ -3,15 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { githubChangeRequest, validateChangeRequestInput } from '../src/core/remote-adapters.js';
-import { createChangeRequest } from '../src/core/scm.js';
-
-test('github adapter retorna null sem credenciais', async () => {
-  delete process.env.NANO_GITHUB_REPO;
-  delete process.env.NANO_GITHUB_TOKEN;
-  delete process.env.NANO_SCM_TOKEN;
-  assert.equal(await githubChangeRequest({ title: 't', from: 'a', to: 'b' }), null);
-});
+import { createChangeRequest, validateChangeRequestInput } from '../src/core/scm.js';
 
 test('validateChangeRequestInput exige title, from e to', () => {
   assert.throws(() => validateChangeRequestInput({ title: 'x' }), /from, to/);

@@ -58,12 +58,12 @@ test('createWorkItem aceita assinatura legada com string', async () => {
 
 test('createChangeRequest local guarda providerFallback', async () => {
   const root = await dir();
-  const cr = await createChangeRequest(root, 'github', { title: 't', from: 'a', to: 'b' });
+  const cr = await createChangeRequest(root, 'github', { title: 't', from: 'a', to: 'b' }, { remote: null, env: {} });
   assert.equal(cr.providerFallback, 'github');
   assert.equal(cr.status, 'open');
 });
 
-test('providerCapabilities remoto habilita pipelines', () => {
-  assert.equal(providerCapabilities('gitlab').pipelines, true);
-  assert.equal(providerCapabilities('bitbucket').mode, 'remote-with-local-fallback');
+test('providerCapabilities remoto habilita pipelines só com credencial', () => {
+  assert.equal(providerCapabilities('gitlab', true).pipelines, true);
+  assert.equal(providerCapabilities('bitbucket').mode, 'local');
 });

@@ -99,7 +99,12 @@ nanoctl sync      nanoctl mcp         nanoctl trace
 nanoctl spec      nanoctl adr         nanoctl work-item
 nanoctl overview  nanoctl assess      nanoctl onboarding
 nanoctl bench     nanoctl worktree    nanoctl change-request
+nanoctl scm status  nanoctl ci status  nanoctl review comments
 ```
+
+### Remote SCM (GitHub, GitLab, Bitbucket, Azure DevOps)
+
+The provider comes from `--provider`, `scm.provider` in `.nano/project.yml`, or the `origin` remote host (self-hosted hosts in `scm.hosts`). Each provider turns on when a credential is found — `process.env`, then the project's `.env` (read-only), then the CLI login (`gh`, `glab`, `az`); without one, the change request stays local and the output names the variable or login that enables it. Variables in [`.env.example`](.env.example). `change-request create` is idempotent (reuses the branch's open PR); `scm status --json` aggregates PRs, CI and reviews in one shape; `check --ci-round` reads the failing remote job and feeds CI repair. `ci generate --provider github-actions|gitlab-ci|bitbucket-pipelines|azure-pipelines` writes the pipeline, which then belongs to the project.
 
 **Exit codes:** `0` success · `1` gate failed · `2` operational error.
 
@@ -114,7 +119,7 @@ nanoctl bench     nanoctl worktree    nanoctl change-request
 The Community is the whole core for the developer and the repository. **Enterprise** adds the **company view** — what only makes sense above a single repository — installed on top of the Community, no fork:
 
 - **Aggregated data:** many repositories and teams in one place, through telemetry hosted by Nano AI and a multi-tenant query API. The Community never sends anything.
-- **Teams:** squads, specialized roles, **organizational policies**, advanced stack packs (Next.js, NestJS, Spring, .NET, Go, Rust, monorepos, security and compliance…), remote change requests (GitHub/GitLab/Bitbucket) and overrides at scale.
+- **Teams:** squads, specialized roles, **organizational policies**, advanced stack packs (Next.js, NestJS, Spring, .NET, Go, Rust, monorepos, security and compliance…) and overrides at scale.
 - **Learning and evolution:** organizational memory across repositories, company skills, maturity per team over time.
 - **Delivery speed:** lead time, cycle time, throughput, cost per accepted task by team and by model.
 - **Ranking of teams, never of people:** teams, squads, repositories, models and task types.
