@@ -108,8 +108,7 @@ function withGuard(ctx, build) {
   return finish(warning && steps.length ? [progressStep(warning), ...steps] : steps, ctx);
 }
 
-// Template placeholders the agent itself left; a missing criterion is the
-// project's oracle and stays a human call, like ambiguity and refinement.
+// Placeholders the agent left are its to fill; a missing criterion (the oracle) stays human.
 const AGENT_FIXES_DOR = new Set(['placeholder']);
 // Said once per task beside the coding step (the emitted defaults sit at the CA-22
 // size budget): less code written is less output and less context re-read later.
