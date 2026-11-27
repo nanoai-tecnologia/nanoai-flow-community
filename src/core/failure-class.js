@@ -4,7 +4,7 @@
 // Everything else is `code`. Infra failures do not count toward
 // `escalate_after`: a bigger model does not fix a full disk.
 // A failed test named in the tail by a test runner (TAP `not ok N`, go's
-// `--- FAIL:`, the "Testes que falharam" summary) is a code signal that wins
+// `--- FAIL:`, the engine's own pt-BR failed-tests summary) is a code signal that wins
 // over the infra regex: a real test failure may print ECONNREFUSED. Generic
 // words (`✖`, `FAIL`, `FAILED`) are not, since infra errors print them too.
 
