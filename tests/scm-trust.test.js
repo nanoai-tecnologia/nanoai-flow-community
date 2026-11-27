@@ -68,14 +68,14 @@ test('redirect 3xx com credencial é erro; download assinado segue sem credencia
   const { fetch, calls } = fakeFetch({
     'GET pulls': reply(301, {}, 'https://evil.example/pulls'),
     'GET /check-runs': { check_runs: [{ id: 1, name: 'test', status: 'completed', conclusion: 'failure' }] },
-    'GET /actions/jobs/1/logs': reply(302, {}, 'https://blob.example/log?sig=1'),
-    'GET blob.example/log': `falhou com ${TOKEN} e Bearer abc.def.ghi.jkl`
+    'GET /actions/jobs/1/logs': reply(302, {}, 'https://productionresultssa1.blob.core.windows.net/log?sig=1'),
+    'GET blob.core.windows.net/log': `falhou com ${TOKEN} e Bearer abc.def.ghi.jkl`
   });
   const d = deps('https://github.com/acme/app', { GITHUB_TOKEN: TOKEN }, fetch);
   const status = await changeRequestStatus(await tmpRoot(), {}, d);
   assert.match(status.changeRequests.error, /redirecionamento HTTP 301 recusado/);
   const ci = await ciStatus(await tmpRoot(), { logs: true }, d);
-  const download = calls.find((call) => call.url.startsWith('https://blob.example'));
+  const download = calls.find((call) => call.url.includes('blob.core.windows.net'));
   assert.equal(download.headers, undefined, 'o download redirecionado não leva credencial');
   assert.equal(ci.ci.failed[0].untrusted, true);
   assert.doesNotMatch(ci.ci.failed[0].log, /ghp_|abc\.def/);

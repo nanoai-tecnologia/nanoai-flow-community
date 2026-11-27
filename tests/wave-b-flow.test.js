@@ -30,7 +30,7 @@ test('CA-B7-9: fluxo real — falha no arquivo editado vira passo de reparo; for
   await writeFile(path.join(root, 'src/app.js'), 'export const answer = 41;\n');
   const local = await checkFlow(root, { issue: 'ISSUE-1' });
   assert.equal(local.next[0].tool, 'nano_run_check', JSON.stringify(local.next));
-  assert.match(local.next[0].why, /reparo: soma dois números falhou em src\/app\.js:1/);
+  assert.match(local.next[0].why, /reparo: «soma dois números» falhou em src\/app\.js:1/);
 
   const outside = await failingProject(failAt('src/other.js:1:1'));
   await writeFile(path.join(outside, 'src/app.js'), 'export const answer = 41;\n');

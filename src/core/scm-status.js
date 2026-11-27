@@ -2,11 +2,14 @@ import { currentBranch } from './git.js';
 import { ADAPTERS, scmContext } from './scm.js';
 import { projectEnv, discoverCredential, credentialHint } from './scm-credentials.js';
 import { traceIssues, issueIds } from './scm-issues.js';
+import { untrusted, clipText } from './cite.js';
 
 // `nanoctl scm status --json` / `nano_inspect { target: "scm" }`: one
 // read-only contract for the four providers, read by hosts and UIs. It never
 // carries a credential value, only where it came from (`via`). The other
 // providers' readiness comes from env/.env only: no CLI is spawned for them.
+// Issues and milestones are public input (anyone opens an issue): cut and
+// marked `untrusted`.
 
 const MAX_BRANCHES = 10;
 const noCli = async () => null;
@@ -33,7 +36,8 @@ async function listed(ctx, branch) {
 async function board(ctx) {
   const [issues, milestones] = await Promise.all([ctx.adapter.issues(ctx.client, ctx.repo), ctx.adapter.milestones(ctx.client, ctx.repo)]);
   const hint = issues.hint ?? milestones.hint ?? null;
-  return { issues: issues.items, milestones: milestones.items, truncated: { issues: issues.truncated, milestones: milestones.truncated }, boardHint: hint };
+  const issueItems = issues.items.map((item) => ({ ...untrusted(item, ['title', 'milestone']), labels: item.labels.map((label) => clipText(label, 50)) }));
+  return { issues: issueItems, milestones: milestones.items.map((item) => untrusted(item, ['title'])), truncated: { issues: issues.truncated, milestones: milestones.truncated }, boardHint: hint };
 }
 
 async function projectData(ctx, root, deps) {

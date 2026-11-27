@@ -106,7 +106,7 @@ export async function checkFlow(root, args = {}) {
   const tier = await issueTier(root, issue, { inputPath: args.inputPath, state: before });
   const raw = await withRemoteCi(root, await runCheck(root, { ...args, issue, tiers: tiersFor(issue, tier) }), args);
   const result = { ...raw, checks: withFixes(raw.checks) };
-  const state = await recordCheck(root, issue, result, { ciRound: Boolean(args.ciRound) });
+  const state = await recordCheck(root, issue, result, { ciRound: Boolean(args.ciRound) && result.remoteCi?.state !== 'pending' }); // waiting on CI is not a round
   // Spec 007, B5: a green check is the new checkpoint; a worse one offers the way back.
   await recordCheckpoint(root, issue, result);
   await recordFailures(root, issue, result, state);

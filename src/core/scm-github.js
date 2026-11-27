@@ -1,11 +1,10 @@
 import { changeState } from './provider-input-adapters.js';
+import { paged, firstPage } from './scm-pages.js';
 
 // GitHub REST v3 (github.com, or GHES at the user's NANO_GITHUB_API_URL).
 // Check runs and reviews are paginated; review thread resolution is
 // GraphQL-only, so `resolved` stays null. Issues and milestones: first page.
 
-const PER_PAGE = 100;
-const MAX_PAGES = 5;
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 const PASSED = new Set(['success', 'neutral', 'skipped']);
 const CONCLUSION = { success: 'success', neutral: 'success', skipped: 'success', timed_out: 'timed_out', cancelled: 'cancelled' };
@@ -19,24 +18,11 @@ const decision = (raw) => ({ author: raw.user?.login, state: raw.state, submitte
 const review = (raw) => ({ id: `review-${raw.id}`, thread: `review-${raw.id}`, author: raw.user?.login, body: raw.body, state: String(raw.state).toLowerCase(), path: null, line: null, resolved: null });
 const issue = (raw) => ({ provider: 'github', number: raw.number, title: raw.title, url: raw.html_url, state: 'OPEN', labels: (raw.labels ?? []).map((label) => label.name ?? label), milestone: raw.milestone?.title ?? null, assignees: (raw.assignees ?? []).map((user) => user.login) });
 const milestone = (raw) => ({ provider: 'github', number: raw.number, title: raw.title, state: 'OPEN', dueOn: raw.due_on ?? null, openIssues: raw.open_issues ?? null, closedIssues: raw.closed_issues ?? null });
-const join = (path) => (path.includes('?') ? '&' : '?');
-
-async function paged(client, path, pick = (data) => data) {
-  const items = [];
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const batch = pick(await client.get(`${path}${join(path)}per_page=${PER_PAGE}&page=${page}`));
-    items.push(...batch);
-    if (batch.length < PER_PAGE) return { items, truncated: false };
-  }
-  return { items, truncated: true };
-}
-
-async function firstPage(client, path, map) {
-  const raw = await client.get(`${path}${join(path)}per_page=${PER_PAGE}`);
-  return { items: raw.filter((item) => !item.pull_request).map(map), truncated: raw.length === PER_PAGE };
-}
+const notPull = (item) => !item.pull_request;
 
 export const github = {
+  // Hosts of the signed log download the API redirects to (followed without the credential).
+  downloadHosts: ['.actions.githubusercontent.com', '.blob.core.windows.net'],
   repo: (get, remote) => validRepo(get('NANO_GITHUB_REPO') ?? remote?.path),
   async list(client, repo, branch) {
     const query = branch ? `state=all&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}` : 'state=open';
@@ -54,6 +40,6 @@ export const github = {
     const [reviews, comments] = await Promise.all([paged(client, `/repos/${repo}/pulls/${id}/reviews`), paged(client, `/repos/${repo}/pulls/${id}/comments`)]);
     return [...reviews.items.filter((item) => item.body).map(review), ...comments.items.map(comment)];
   },
-  issues: (client, repo) => firstPage(client, `/repos/${repo}/issues?state=open`, issue),
+  issues: (client, repo) => firstPage(client, `/repos/${repo}/issues?state=open`, issue, notPull),
   milestones: (client, repo) => firstPage(client, `/repos/${repo}/milestones?state=open`, milestone)
 };

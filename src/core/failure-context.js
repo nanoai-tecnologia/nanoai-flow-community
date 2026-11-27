@@ -34,5 +34,5 @@ export async function failureContext(root, { issue, result, previous, base, esca
   const scope = located ? await scopeOf(root, base) : { changed: null, reaching: [] };
   const repair = command ? repairPlan(command, { root, ...scope, flaky: flakyOn(previous, result) }) : null;
   const history = await priorFailures(root, { issue, result, escalateAfter });
-  return { ...(repair ? { repair: { ...repair, gate: command.name } } : {}), ...(history ? { history } : {}) };
+  return { ...(repair ? { repair: { ...repair, gate: command.name, ...(command.untrusted ? { untrusted: true } : {}) } } : {}), ...(history ? { history } : {}) };
 }

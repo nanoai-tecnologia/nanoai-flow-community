@@ -1,6 +1,7 @@
 import { currentBranch, headSha } from './git.js';
 import { scmContext, publicView } from './scm.js';
 import { redact } from './redact.js';
+import { untrusted } from './cite.js';
 
 // Granular reads of the remote SCM: CLI `change-request status`, `ci status`
 // (head-commit jobs, with log tails on --logs; the CI-round repair reads it)
@@ -37,7 +38,7 @@ function threadsOf(comments) {
   const threads = new Map();
   for (const { thread: id, ...comment } of comments) {
     const thread = threads.get(id) ?? { id, path: comment.path, line: comment.line, resolved: comment.resolved, comments: [] };
-    thread.comments.push(comment);
+    thread.comments.push(untrusted(comment, ['body'], 500));
     threads.set(id, thread);
   }
   return [...threads.values()];
@@ -58,7 +59,7 @@ async function report(root, opts, deps, build) {
 }
 
 export const changeRequestStatus = (root, opts = {}, deps = {}) => report(root, opts, deps, async (ctx, ref) => ({
-  changeRequests: await section(() => ctx.adapter.list(ctx.client, ctx.repo, ref.branch))
+  changeRequests: await section(async () => (await ctx.adapter.list(ctx.client, ctx.repo, ref.branch)).map((cr) => untrusted(cr, ['title'])))
 }));
 
 export const ciStatus = (root, opts = {}, deps = {}) => report(root, opts, deps, async (ctx, ref) => ({

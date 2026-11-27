@@ -8,9 +8,10 @@ import { changeState } from './provider-input-adapters.js';
 
 const API = 'api-version=7.1';
 const TOP = 100;
-const RESULT = { succeeded: 'passed', partiallySucceeded: 'passed', skipped: 'passed', failed: 'failed', canceled: 'failed' };
+// partiallySucceeded = some task failed with continueOnError: not a pass for the CI round.
+const RESULT = { succeeded: 'passed', skipped: 'passed', partiallySucceeded: 'failed', failed: 'failed', canceled: 'failed' };
 const OPEN_THREADS = new Set(['active', 'pending']);
-const BUILD = { succeeded: 'success', partiallySucceeded: 'success', failed: 'failure', canceled: 'cancelled' };
+const BUILD = { succeeded: 'success', partiallySucceeded: 'failure', failed: 'failure', canceled: 'cancelled' };
 const VOTES = { 10: 'APPROVED', 5: 'APPROVED', '-5': 'CHANGES_REQUESTED', '-10': 'CHANGES_REQUESTED' };
 const OPEN_ITEMS = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.State] NOT IN ('Closed', 'Done', 'Removed', 'Resolved', 'Completed') ORDER BY [System.ChangedDate] DESC";
 const enc = encodeURIComponent;
@@ -21,7 +22,8 @@ const valid = (repo) => (repo && [repo.org, repo.project, repo.name].every(safe)
 
 /** `{ org, project, name }` from dev.azure.com, ssh.dev.azure.com or *.visualstudio.com remotes. */
 export function azureRepo(remote) {
-  const parts = String(remote?.path ?? '').split('/').map(decodeURIComponent);
+  let parts;
+  try { parts = String(remote?.path ?? '').split('/').map(decodeURIComponent); } catch { return null; }
   if (remote?.host.startsWith('ssh.')) return parts[0] === 'v3' && parts[3] ? { org: parts[1], project: parts[2], name: parts[3] } : null;
   const at = parts.indexOf('_git');
   if (at < 1 || !parts[at + 1]) return null;

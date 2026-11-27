@@ -8,6 +8,7 @@
 import { actionAutonomy, humanReason } from './planes.js';
 import { normalizeModelHints, hintFor } from './model-hint.js';
 import { earlyStop, repairStep, failurePhase } from './next-failure.js';
+import { cite } from './cite.js';
 
 export { budgetState, WARN_PCT_DEFAULT } from './budget-state.js';
 
@@ -71,7 +72,9 @@ export const tag = (step, phase, action) => ({ ...step, ...(phase ? { phase } : 
 function planed(step, autonomy) {
   if (!step.tool) return step;
   const reason = humanReason(step.action ?? ACTION[step.tool], autonomy);
-  return reason ? tag(human(`${reason}: ${step.why}`, step.fix), step.phase) : step;
+  if (!reason) return step;
+  const turned = tag(human(`${reason}: ${step.why}`, step.fix), step.phase);
+  return step.untrusted ? { ...turned, untrusted: true } : turned;
 }
 
 function published(step, hints) {
@@ -130,7 +133,7 @@ function escalation(ctx) {
 }
 
 // Step descriptor of next-failure.js → step (null stays null).
-const built = (desc) => desc && tag(desc.tool ? call(desc.tool, desc.args, desc.why, desc.fix) : human(desc.why, desc.fix), desc.phase, desc.action);
+const built = (desc) => desc && { ...tag(desc.tool ? call(desc.tool, desc.args, desc.why, desc.fix) : human(desc.why, desc.fix), desc.phase, desc.action), ...(desc.untrusted ? { untrusted: true } : {}) };
 
 function onlyProofMissing(failed, result) {
   return !result.projectCommandsRun && failed.length === 1 && failed[0].name === 'verification:proof';
@@ -152,7 +155,9 @@ function failedCheckNext(result, ctx) {
   const hint = escalation(ctx);
   const decided = built(earlyStop(ctx, first)) ?? (hint ? tag(human(hint, first.fix), 'repeated_failure') : null) ?? built(repairStep(ctx, first));
   if (decided) return [decided];
-  return [tag(call('nano_run_check', { issue }, `corrija ${first.name} e repita o check`, first.fix), failurePhase(ctx, first), 'patch_code')];
+  // A gate from a remote CI is untrusted: its name is quoted, and the step says so.
+  const step = tag(call('nano_run_check', { issue }, `corrija ${first.untrusted ? cite(first.name, 60) : first.name} e repita o check`, first.fix), failurePhase(ctx, first), 'patch_code');
+  return [first.untrusted ? { ...step, untrusted: true } : step];
 }
 
 function exitStep(ctx, why) {

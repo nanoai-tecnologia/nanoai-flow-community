@@ -20,8 +20,8 @@ test('github: issues abertas sem PRs e milestones', async () => {
     ],
     'GET /milestones?state=open': [{ number: 1, title: 'M1', due_on: '2026-12-01', open_issues: 2, closed_issues: 5 }]
   }).fetch));
-  assert.deepEqual(report.issues, [{ provider: 'github', number: 3, title: 'Bug', url: 'u3', state: 'OPEN', labels: ['bug'], milestone: 'M1', assignees: ['ana'] }]);
-  assert.deepEqual(report.milestones, [{ provider: 'github', number: 1, title: 'M1', state: 'OPEN', dueOn: '2026-12-01', openIssues: 2, closedIssues: 5 }]);
+  assert.deepEqual(report.issues, [{ provider: 'github', number: 3, title: 'Bug', url: 'u3', state: 'OPEN', labels: ['bug'], milestone: 'M1', assignees: ['ana'], untrusted: true }]);
+  assert.deepEqual(report.milestones, [{ provider: 'github', number: 1, title: 'M1', state: 'OPEN', dueOn: '2026-12-01', openIssues: 2, closedIssues: 5, untrusted: true }]);
   assert.deepEqual([report.truncated, report.boardHint], [{ issues: false, milestones: false }, null]);
 });
 
@@ -33,7 +33,7 @@ test('gitlab: issues opened e milestones active; página cheia marca truncated',
   }).fetch));
   assert.deepEqual(shape(report.issues[0]), ['gitlab', 0, 'I0', 'OPEN']);
   assert.deepEqual(report.truncated, { issues: true, milestones: false });
-  assert.deepEqual(report.milestones[0], { provider: 'gitlab', number: 2, title: 'Sprint', state: 'OPEN', dueOn: '2026-12-10', openIssues: null, closedIssues: null });
+  assert.deepEqual(report.milestones[0], { provider: 'gitlab', number: 2, title: 'Sprint', state: 'OPEN', dueOn: '2026-12-10', openIssues: null, closedIssues: null, untrusted: true });
 });
 
 test('bitbucket: tracker desligado devolve vazio com hint', async () => {
@@ -62,7 +62,7 @@ test('azure: work items abertos por WIQL e iterações atuais/futuras', async ()
     'GET /teamsettings/iterations': { value: [{ id: 'i1', name: 'S1', attributes: { timeFrame: 'current', finishDate: '2026-12-05' } }, { id: 'i0', name: 'S0', attributes: { timeFrame: 'past' } }] }
   });
   const report = await scmStatus(await tmpRoot(), {}, deps('https://org@dev.azure.com/org/P/_git/repo', { NANO_AZURE_DEVOPS_PAT: 'pat' }, fetch));
-  assert.deepEqual(report.issues[0], { provider: 'azure', number: 11, title: 'WI', url: 'w11', state: 'OPEN', labels: ['a', 'b'], milestone: 'P\\S1', assignees: ['Ana'] });
+  assert.deepEqual(report.issues[0], { provider: 'azure', number: 11, title: 'WI', url: 'w11', state: 'OPEN', labels: ['a', 'b'], milestone: 'P\\S1', assignees: ['Ana'], untrusted: true });
   assert.deepEqual(report.milestones.map(shape), [['azure', 'i1', 'S1', 'OPEN']]);
   assert.ok(calls.every((call) => new URL(call.url).host === 'dev.azure.com'));
 });

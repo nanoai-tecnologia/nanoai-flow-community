@@ -42,7 +42,7 @@ test('gitlab: opened vira open, self-managed na allowlist do usuário, pipeline 
     'GET /jobs/21/trace': 'linha 1\nnot ok 1 - quebra',
     'GET /merge_requests/3/discussions': [{ id: 'd1', notes: [{ id: 1, body: 'x', author: { username: 'ana' }, resolvable: true, resolved: true, position: { new_path: 'a.js', new_line: 4 } }, { id: 2, body: 'sys', system: true }] }]
   });
-  const d = deps('git@gitlab.acme.com:grupo/app.git', { GITLAB_TOKEN: 't', NANO_GITLAB_URL: 'https://gitlab.acme.com' }, fetch);
+  const d = deps('git@gitlab.acme.com:grupo/app.git', { GITLAB_TOKEN: 'tok-gitlab-test', NANO_GITLAB_URL: 'https://gitlab.acme.com' }, fetch);
   const status = await changeRequestStatus(await tmpRoot(), {}, d);
   assert.equal(status.changeRequests[0].state, 'open');
   assert.ok(calls[0].url.startsWith('https://gitlab.acme.com/api/v4/projects/grupo%2Fapp/merge_requests'));

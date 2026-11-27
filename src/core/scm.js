@@ -39,10 +39,11 @@ async function connect(root, provider, own, repo, { deps, trust }) {
   const env = await projectEnv(root, deps.env);
   const credential = await discoverCredential(provider, env, { host: own?.host, cli: deps.cli });
   if (!credential) return { hint: `${provider} sem credencial: ${credentialHint(provider)}` };
-  const secrets = [credential.secret, ...knownSecrets(env)];
+  const basic = credential.user !== undefined ? [Buffer.from(`${credential.user}:${credential.secret}`).toString('base64')] : [];
+  const secrets = [credential.secret, ...basic, ...knownSecrets(env)];
   const allow = (url) => assertTrusted(provider, url, trust);
   try {
-    const client = httpClient({ provider, baseUrl: apiBase(provider, trust, own, repo), credential, allow, secrets, fetchImpl: deps.fetch });
+    const client = httpClient({ provider, baseUrl: apiBase(provider, trust, own, repo), credential, allow, secrets, downloadHosts: ADAPTERS[provider].downloadHosts, fetchImpl: deps.fetch });
     return { credential: credential.source, client, secrets };
   } catch (error) {
     return { hint: error.message };
@@ -50,12 +51,18 @@ async function connect(root, provider, own, repo, { deps, trust }) {
 }
 
 /**
- * Resolved SCM: `{ provider, source, enabled, hint?, credential?, capabilities, repo? }`
- * plus `adapter`, `client` and `secrets` when enabled. `deps` (tests): env, home, trust, remote, cli, fetch.
+ * Resolved SCM: `{ provider, source, enabled, origin, hint?, credential?, capabilities, repo? }`
+ * plus `adapter`, `client` and `secrets` when enabled. `source: 'user'` = the
+ * user opted out. `deps` (tests): env, home, trust, remote, cli, fetch.
  */
 export async function scmContext(root, flag, deps = {}, { detect = true } = {}) {
   const trust = deps.trust ?? await userTrust(deps.env, deps.home);
   const remote = 'remote' in deps ? deps.remote : await originRemote(root);
+  const ctx = trust.remote ? await resolve(root, flag, deps, { detect, trust, remote }) : view('local', 'user');
+  return { ...ctx, origin: remote?.host ?? null };
+}
+
+async function resolve(root, flag, deps, { detect, trust, remote }) {
   const { provider, source } = pickProvider(flag, (await readProject(root))?.scm ?? {}, remote, { detect, trust });
   const adapter = ADAPTERS[provider];
   if (!adapter) return view(provider, source, provider === 'local' ? {} : { hint: credentialHint(provider) });
@@ -97,14 +104,18 @@ async function openOrReuse(ctx, input) {
   return { provider: ctx.provider, status: 'open', reused: Boolean(existing), changeRequest: existing ?? await ctx.adapter.create(ctx.client, ctx.repo, input) };
 }
 
+const AGENT_NEEDS_OPT_IN = 'PR remoto pedido pelo agente exige o opt-in do usuário (remoteChangeRequests em ~/.nano/scm.json ou NANO_SCM_REMOTE_CHANGE_REQUESTS=1)';
+
 /**
- * Remote only with an explicit provider or the user's opt-in
- * (remoteChangeRequests in ~/.nano/scm.json); otherwise the local record.
+ * Remote only with an explicit provider (CLI, a human) or the user's opt-in
+ * (remoteChangeRequests in ~/.nano/scm.json); a provider passed by the agent
+ * (MCP, `deps.fromAgent`) needs the opt-in too. Otherwise the local record.
  * Idempotent: an open change request of the same branch and target is reused.
  */
 export async function createChangeRequest(root, provider, input, deps = {}) {
   validateChangeRequestInput(input);
   const trust = deps.trust ?? await userTrust(deps.env, deps.home);
+  if (deps.fromAgent && !trust.remoteChangeRequests && provider && provider !== 'local') return localFallback(root, { provider, hint: AGENT_NEEDS_OPT_IN }, input);
   const ctx = await scmContext(root, provider, { ...deps, trust }, { detect: trust.remoteChangeRequests });
   if (!ctx.enabled) return localFallback(root, ctx, input);
   const result = await openOrReuse(ctx, input);

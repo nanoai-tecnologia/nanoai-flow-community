@@ -14,12 +14,18 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
   - **Reparo de CI:** em `check --ci-round`, cada job remoto que falhou na head entra como gate com o fim do log, e o fluxo de reparo da spec 007 (B7) o lê como uma falha local.
   - `change-request create` é idempotente: reusa o PR/MR aberto da branch com o mesmo destino (destino diferente é erro). Sem `--provider` ou sem o opt-in do usuário (`remoteChangeRequests` em `~/.nano/scm.json` ou `NANO_SCM_REMOTE_CHANGE_REQUESTS=1`), fica local: abrir PR é publicação. A publicação entra no receipt (`autonomy.published`).
   - `scm status --json` traz também `issues[]` e `milestones[]` abertos (primeira página, `truncated` quando há mais; Bitbucket sem tracker e quadro sem permissão devolvem `boardHint`). Só leitura.
-- **Segurança do SCM remoto: o destino do token nunca vem de arquivo que o agente escreve.**
+- **Segurança do SCM remoto: o destino do token nunca vem dos arquivos do projeto.** Modelo de ameaça igual ao do `integrity-mirror.js`: barra o agente cujas escritas ficam dentro do projeto; um agente com shell irrestrito do mesmo usuário alcança `~/.nano`, e a garantia final é o CI num checkout limpo.
   - Hosts públicos fixos; GHES, GitLab self-managed, Bitbucket próprio e Azure DevOps Server só pela allowlist do usuário (`NANO_*_URL` no ambiente ou `~/.nano/scm.json`). `.nano/project.yml`, o `.env` do projeto e o remote git escolhem entre hosts liberados, nunca acrescentam um. Repositório só do remote (host liberado) ou do ambiente, com formato validado.
   - Toda requisição autenticada confere host e https (localhost só com `NANO_SCM_ALLOW_LOCALHOST=1`); redirect é erro, e o download assinado de log segue sem credencial.
   - Corpo de erro e log de CI passam por redação (tokens conhecidos e formatos `ghp_`, `github_pat_`, `glpat-`, Bearer/Basic); o log de CI é marcado `untrusted`.
   - `scm.provider: local` desliga o remoto no projeto; o `init` passa a gravar `auto`. `scm status` não abre o CLI dos outros provedores.
-  - CI sem veredito (erro de leitura, nenhum job, lista truncada, pendente) reprova a rodada de CI como infra; nunca fica verde. Check-runs e reviews do GitHub paginados; Azure casa o build do PR (`refs/pull/N/merge`).
+  - CI sem veredito (erro de leitura, nenhum job, lista truncada) reprova a rodada de CI como infra; nunca fica verde. Com `origin`, também reprova quando o remoto não é legível (host fora da allowlist, sem credencial, `scm.provider: local` no projeto); só o opt-out do usuário (`NANO_SCM_REMOTE=off` ou `"remote": false` em `~/.nano/scm.json`) pula. CI pendente pede para aguardar sem alterar código e não conta rodada.
+  - Check-runs e reviews do GitHub e jobs do GitLab paginados (todos os pipelines do sha; o job mais novo vence). Azure casa o build do PR (`refs/pull/N/merge`) e trata `partiallySucceeded` como falha.
+  - Texto vindo de fora (nome e log de job, issues, milestones, títulos de PR, corpos de review, assinaturas de falha) sai cortado, citado («…») e marcado `untrusted` no check, no `next` e no `scm status`.
+  - PR remoto pedido pelo agente (MCP) exige o opt-in do usuário; a flag do agente sozinha não publica.
+  - Redação sem tamanho mínimo para credenciais conhecidas, nas formas crua, JSON escapada e base64 (Basic); padrões `gldt-`, `glrt-`, `ATBB` e JWT. O erro HTTP é redigido antes do corte.
+  - O download de log sem credencial só segue para hosts de download assinado do provedor (GitHub: `*.actions.githubusercontent.com`, `*.blob.core.windows.net`), nunca IP literal, com corpo limitado. Toda requisição tem timeout.
+  - `*.visualstudio.com` saiu dos hosts públicos: o legado só vale com a URL da org na allowlist do usuário.
 
 ### Changed
 - `providerCapabilities` diz a verdade: `pipelines`, `reviews` e `status` só com o provedor habilitado; `pipelineLogs` falso no Bitbucket.

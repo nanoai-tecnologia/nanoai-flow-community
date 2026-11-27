@@ -14,13 +14,13 @@ const failingCi = () => fakeFetch({
 
 test('fora de rodada de CI o check não consulta o SCM', async () => {
   const { fetch, calls } = failingCi();
-  assert.equal(await withRemoteCi(await tmpRoot(), green, {}, deps('https://github.com/acme/app', { GH_TOKEN: 't' }, fetch)), green);
+  assert.equal(await withRemoteCi(await tmpRoot(), green, {}, deps('https://github.com/acme/app', { GH_TOKEN: 'tok-ci-test-1' }, fetch)), green);
   assert.equal(calls.length, 0);
 });
 
 test('rodada de CI: job remoto falho vira gate com o log, e o reparo lê o job', async () => {
   const { fetch } = failingCi();
-  const result = await withRemoteCi(await tmpRoot(), green, { ciRound: true }, deps('https://github.com/acme/app', { GH_TOKEN: 't' }, fetch));
+  const result = await withRemoteCi(await tmpRoot(), green, { ciRound: true }, deps('https://github.com/acme/app', { GH_TOKEN: 'tok-ci-test-1' }, fetch));
   assert.equal(result.status, 'failed');
   assert.deepEqual(result.remoteCi, { provider: 'github', enabled: true, state: 'failed', sha: 'abc123' });
   const gate = result.checks.at(-1);
@@ -29,11 +29,12 @@ test('rodada de CI: job remoto falho vira gate com o log, e o reparo lê o job',
   assert.deepEqual([plan.eligible, plan.test, plan.at], [true, 'soma', 'src/soma.js:3']);
 });
 
-test('rodada de CI sem credencial mantém o resultado e diz o que habilita', async () => {
+test('rodada de CI sem credencial reprova como infra e diz o que habilita', async () => {
   const result = await withRemoteCi(await tmpRoot(), green, { ciRound: true }, deps('https://github.com/acme/app', {}, null));
-  assert.equal(result.status, 'passed');
+  assert.equal(result.status, 'failed');
   assert.equal(result.remoteCi.enabled, false);
-  assert.match(result.remoteCi.hint, /NANO_GITHUB_TOKEN/);
+  assert.deepEqual([result.checks.at(-1).name, result.checks.at(-1).failureClass], ['ci:remote', 'infra']);
+  assert.match(result.checks.at(-1).message, /NANO_GITHUB_TOKEN/);
 });
 
 test('templates de CI instalam o engine publicado e rodam o check completo', () => {
@@ -48,21 +49,21 @@ test('templates de CI instalam o engine publicado e rodam o check completo', () 
 });
 
 test('rodada de CI sem veredito remoto (erro ou nenhum job) nunca fica verde', async () => {
-  const broken = await withRemoteCi(await tmpRoot(), green, { ciRound: true }, deps('https://github.com/acme/app', { GH_TOKEN: 't' }, fakeFetch().fetch));
+  const broken = await withRemoteCi(await tmpRoot(), green, { ciRound: true }, deps('https://github.com/acme/app', { GH_TOKEN: 'tok-ci-test-1' }, fakeFetch().fetch));
   assert.equal(broken.status, 'failed');
   assert.deepEqual([broken.checks.at(-1).name, broken.checks.at(-1).failureClass], ['ci:remote', 'infra']);
   const empty = fakeFetch({ 'GET /check-runs': { check_runs: [] } });
-  const silent = await withRemoteCi(await tmpRoot(), green, { ciRound: true }, deps('https://github.com/acme/app', { GH_TOKEN: 't' }, empty.fetch));
+  const silent = await withRemoteCi(await tmpRoot(), green, { ciRound: true }, deps('https://github.com/acme/app', { GH_TOKEN: 'tok-ci-test-1' }, empty.fetch));
   assert.deepEqual([silent.status, silent.remoteCi.state], ['failed', 'unknown']);
 });
 
 test('check-runs do GitHub são paginados; lista truncada não é verde', async () => {
   const run = (id) => ({ id, name: `j${id}`, status: 'completed', conclusion: 'success' });
   const two = fakeFetch({ 'GET &page=1': { check_runs: Array.from({ length: 100 }, (_, i) => run(i)) }, 'GET &page=2': { check_runs: [run(100)] } });
-  const full = await ciStatus(await tmpRoot(), {}, deps('https://github.com/acme/app', { GH_TOKEN: 't' }, two.fetch));
+  const full = await ciStatus(await tmpRoot(), {}, deps('https://github.com/acme/app', { GH_TOKEN: 'tok-ci-test-1' }, two.fetch));
   assert.deepEqual([full.ci.jobs.length, full.ci.truncated, full.ci.state], [101, false, 'passed']);
   const endless = fakeFetch({ 'GET /check-runs': { check_runs: Array.from({ length: 100 }, (_, i) => run(i)) } });
-  const cut = await ciStatus(await tmpRoot(), {}, deps('https://github.com/acme/app', { GH_TOKEN: 't' }, endless.fetch));
+  const cut = await ciStatus(await tmpRoot(), {}, deps('https://github.com/acme/app', { GH_TOKEN: 'tok-ci-test-1' }, endless.fetch));
   assert.deepEqual([cut.ci.truncated, cut.ci.state], [true, 'unknown']);
 });
 
