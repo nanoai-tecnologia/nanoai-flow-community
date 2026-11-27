@@ -114,9 +114,11 @@ export function renderOverview(data, options = {}) {
   return `${head}\n${renderSections(data)}\n${protocol}`;
 }
 
+// Read-only unless `write: true` (spec 005): an MCP read must not leave a file
+// in the tree. The CLI passes write: true (no --json) and keeps OVERVIEW.md.
 export async function overview(root, options = {}) {
   const data = await buildOverview(root);
-  const markdown = renderOverview(data, options);
-  if (options.write !== false) await writeText(path.join(root, 'OVERVIEW.md'), markdown);
-  return { ...data, file: options.write === false ? null : path.join(root, 'OVERVIEW.md'), deep: Boolean(options.deep) };
+  const file = options.write === true ? path.join(root, 'OVERVIEW.md') : null;
+  if (file) await writeText(file, renderOverview(data, options));
+  return { ...data, file, deep: Boolean(options.deep) };
 }

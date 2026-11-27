@@ -62,7 +62,7 @@ test('onboarding-score: contexto conta ONBOARDING.md — projeto full chega a 10
   await initProject(root, {});
   await installHooks(root);
   await scaffoldRepo(root);
-  await overview(root);
+  await overview(root, { write: true });
   await onboardingGuide(root);
   await generateReceipt(root, { check: GREEN });
   const result = await onboardingScore(root);

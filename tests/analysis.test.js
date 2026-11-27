@@ -89,7 +89,7 @@ test('overview gera OVERVIEW.md com resumo, tree e stamp', async () => {
   const root = await dir();
   await gitRun(root, ['init', '-b', 'main']);
   await writeFile(path.join(root, 'package.json'), '{"scripts":{"test":"node --test"}}');
-  const report = await overview(root);
+  const report = await overview(root, { write: true });
   const md = await readFile(path.join(root, 'OVERVIEW.md'), 'utf8');
   assert.match(md, /## Resumo/);
   assert.match(md, /## Estrutura/);
@@ -97,9 +97,17 @@ test('overview gera OVERVIEW.md com resumo, tree e stamp', async () => {
   assert.ok(report.scripts.includes('test'));
 });
 
+test('overview é read-only por padrão (nano_overview): só grava com write: true', async () => {
+  const root = await dir();
+  const report = await overview(root);
+  assert.equal(report.file, null);
+  await assert.rejects(readFile(path.join(root, 'OVERVIEW.md'), 'utf8'), { code: 'ENOENT' });
+  assert.equal((await overview(root, { write: false })).file, null);
+});
+
 test('overview --deep anexa protocolo de camada 2', async () => {
   const root = await dir();
-  await overview(root, { deep: true });
+  await overview(root, { deep: true, write: true });
   const md = await readFile(path.join(root, 'OVERVIEW.md'), 'utf8');
   assert.match(md, /Protocolo para o agent host/);
 });
@@ -130,7 +138,7 @@ test('onboardingScore: projeto completo ≥ 90 e targets configurados cobertos',
   await initProject(root, {});
   await installHooks(root);
   await scaffoldRepo(root);
-  await overview(root);
+  await overview(root, { write: true });
   const { onboardingGuide } = await import('../src/core/onboarding-guide.js');
   await onboardingGuide(root);
   const result = await onboardingScore(root);
