@@ -12,8 +12,14 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
   - Os scripts que um script de teste roda por nome também contam, transitivamente: `npm run`, `yarn`, `pnpm`, `run-s`, `run-p`.
   - No TOML, a fatia pega chave pontilhada, tabela inline e cabeçalho com espaço ou aspas. Array de várias linhas e string `"""` não encerram a seção.
   - Manifesto sem config de teste fica fora do snapshot. Acrescentar config de teste nele depois do `start` reprova.
-  - Issues começadas num engine anterior não reprovam pelo `package.json` que já existia. Um snapshot antigo reescrito por override humano continua sem fatias.
   - `vitest.workspace.*`, `wdio.conf.*` e `karma.conf.ts` entram como config de teste.
+- **Limites do `oracle:snapshot` fechados.**
+  - **Snapshot à prova de edição.** O `.nano/state/integrity.json` fica na área do agente. Agora cada snapshot tem um espelho fora do projeto (`~/.nano/integrity`, ou `NANO_INTEGRITY_DIR`). Snapshot apagado, editado ou com o espelho sumido reprova. O `start` só regrava a linha de base depois de override humano.
+  - **Arquivos apontados pela config.** O que a config de teste aponta (`setupFiles`, `globalSetup`, `require` do mocha, `-p` do pytest, `pytest_plugins`, `-c`/`--config`) é oráculo inteiro, onde quer que esteja. O mesmo vale para o script dos comandos de teste dentro de `build/` ou `dist/`.
+  - **Configs lidas pelo runner em uso.** `babel.config.*`/`.babelrc*` sob jest, `tsconfig.json` sob ts-jest ou ts-node e `vite.config.*` com bloco `test` do vitest.
+  - **Runner instalado.** Impressão digital por conteúdo dos pacotes do runner em `node_modules` (jest, vitest, mocha, ava, c8, nyc, tap, `@playwright/test`…) e no venv (`pytest`, `_pytest`, `pluggy`, `coverage`). `npm ci` da mesma versão não reprova.
+  - **Versão do runner.** A versão declarada (`package.json`, `pyproject.toml`, `requirements*.txt`) e a travada (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`) entram na fatia. Helper como `pytest-mock` segue livre.
+  - **Issues começadas em engine anterior.** Os tipos que o snapshot antigo não tinha são reconstruídos pelo git no instante do snapshot. O que bate com hoje passa; o que o git não confirma, como o runner instalado, reprova até override humano.
 - **Regra do `oracle:snapshot` dita no `start`.** Na matriz k=5 da 1.9.3, todas as execuções de T4 e T6 acrescentaram um teste num arquivo de teste existente, reprovaram no gate e refizeram o teste num arquivo novo. O `start` agora devolve `integrity.rule`: testes, configs e scripts de teste e o contrato ficam congelados até o fechamento, e teste novo vai em arquivo novo. Quando o gate reprova por arquivo de teste existente alterado, a segunda linha do `fix` traz a mesma orientação, curta o bastante para não ser cortada. O gate não muda: liberar segue só por override humano.
 - **Nomes de tool da superfície atual nos textos ao agente.** Citavam `nano_run_check`, `nano_generate_receipt`, `nano_list_commands`, `nano_run_command`, `nano_trace` e `nano_init`, que ficaram fora do `tools/list` desde a superfície consolidada:
   - o `fix` do `verification:state` e o do `nano:project`;

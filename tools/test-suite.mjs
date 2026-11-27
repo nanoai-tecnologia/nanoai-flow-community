@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
-import { availableParallelism, cpus } from 'node:os';
+import { readdirSync, mkdtempSync } from 'node:fs';
+import { availableParallelism, cpus, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sanitizedCommandEnvironment } from '../src/core/runner.js';
@@ -94,7 +94,10 @@ function spawnTests(args) {
   let result;
   // The suite is itself one heavy run: commands its tests spawn must not queue
   // behind it for a slot of the cross-session semaphore (spec 006).
-  const env = { ...sanitizedCommandEnvironment(), NANO_SLOT_HELD: process.env.NANO_SLOT_HELD || 'test-suite' };
+  // Snapshot mirrors of the thousands of temp projects the tests start stay in
+  // a temp dir of this run, not in the user's ~/.nano/integrity.
+  const integrity = process.env.NANO_INTEGRITY_DIR || mkdtempSync(path.join(tmpdir(), 'nano-integrity-suite-'));
+  const env = { ...sanitizedCommandEnvironment(), NANO_SLOT_HELD: process.env.NANO_SLOT_HELD || 'test-suite', NANO_INTEGRITY_DIR: integrity };
   for (let attempt = 0; attempt < 3; attempt += 1) {
     result = spawnSync(process.execPath, args, { cwd: ROOT, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
     const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
