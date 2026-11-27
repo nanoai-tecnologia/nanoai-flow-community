@@ -4,14 +4,17 @@
 // how every existing test runs; a test helper such as pytest-mock does not
 // and stays a free dependency.
 
-// Runners, the packages they load on every run (snapshot, mocks, environments,
-// reporters, transforms) and assertion/hook libraries the tests import.
+// Runners and the packages they load on every run (snapshot, mocks,
+// environments, reporters, transforms): version in the slice, copy fingerprinted.
 export const NPM_RUNNERS = [
   'jest', 'jest-cli', 'jest-circus', 'jest-runner', 'jest-runtime', 'jest-config', 'jest-snapshot', 'jest-mock',
-  'jest-environment-node', 'jest-environment-jsdom', '@jest/core', '@jest/expect', '@jest/globals', '@jest/reporters', '@jest/transform',
-  'expect', 'babel-jest', 'ts-jest', '@swc/jest', 'vitest', '@vitest/runner', '@vitest/expect', '@vitest/snapshot', '@vitest/spy',
-  'mocha', 'chai', 'sinon', 'ava', 'c8', 'nyc', 'tap', '@playwright/test', 'ts-node', 'tsx', '@babel/register'
+  'jest-environment-node', 'jest-environment-jsdom', '@jest/core', '@jest/expect', '@jest/reporters', '@jest/transform',
+  'expect', 'babel-jest', 'ts-jest', 'vitest', '@vitest/runner', '@vitest/expect', '@vitest/snapshot', '@vitest/spy',
+  'mocha', 'ava', 'c8', 'nyc', 'tap', '@playwright/test'
 ];
+// Helpers a test imports or a loader flag names: installing one is free (a
+// new test file uses it), but patching a copy present at start fails the gate.
+export const NPM_HELPERS = ['chai', 'sinon', '@jest/globals', '@swc/jest', 'ts-node', 'tsx', '@babel/register'];
 export const PY_RUNNERS = ['pytest', 'coverage', 'pytest-cov'];
 export const PY_RUNNER_MODULES = ['pytest', '_pytest', 'pluggy', 'coverage', 'pytest_cov'];
 

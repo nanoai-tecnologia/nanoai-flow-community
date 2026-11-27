@@ -6,7 +6,9 @@ const FILE = (root) => path.join(root, '.nano', 'history.jsonl');
 export async function appendHistory(root, entry) {
   const line = JSON.stringify({ at: new Date().toISOString(), ...entry });
   const current = (await exists(FILE(root))) ? await readText(FILE(root)) : '';
-  await writeText(FILE(root), `${current}${line}\n`);
+  // A file cut short mid-line must not swallow the next entry (a human release).
+  const separator = current && !current.endsWith('\n') ? '\n' : '';
+  await writeText(FILE(root), `${current}${separator}${line}\n`);
   return { file: FILE(root) };
 }
 

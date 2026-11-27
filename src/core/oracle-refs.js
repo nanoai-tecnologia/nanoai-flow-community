@@ -21,46 +21,56 @@ const RELATIVE = /(?:^|[\s"'`=,:([])(\.{1,2}\/[^\s"'`,)\]}*?]+)/g;
 const PLUGIN = /(?:^|[\s"'[,])-p\s*["']?([A-Za-z_][\w.]*)/g;
 const PYTEST_PLUGINS = /pytest_plugins\s*=\s*([^\n]+)/g;
 const FLAG = /(?:^|[\s"'])(?:-c|--config|--rootdir|--require|-r|--import|--loader|--experimental-loader|-P|--plugin)[=\s]+["']?([^\s"']+)/g;
-const QUOTED = /["'`]([^"'`\s]+)["'`]/g;
 const PACKAGE = /^(?:@[\w.-]+\/)?[\w][\w.-]*$/;
-const ENVIRONMENT = /["']?testEnvironment["']?\s*:\s*["']([\w-]+)["']/g;
+// Only keys that load code into the run: a reporter or a moduleNameMapper
+// target (identity-obj-proxy) is a helper and stays a free dependency.
+const LOADER_KEY = /["']?(?:preset|runner|testRunner|testEnvironment|require)["']?\s*:\s*(\[[^\]]*\]|["'][^"']+["'])/g;
+const TRANSFORM = /["']?transform["']?\s*:\s*\{([^}]*)\}/g;
+const NAMES = /["']([^"'\s]+)["']/g;
 const COMMAND_WORD = /^[\w./-]+\.\w+$/;
-const EXTENSIONS = ['', '.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.json', '.py', '/index.js', '/index.ts', '/__init__.py'];
+const FILE_EXTENSIONS = ['', '.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.json', '.py'];
+// A pytest plugin may be a package; a path never resolves to a directory's index.
+const MODULE_EXTENSIONS = ['.py', '/__init__.py'];
 const BABEL = ['babel.config.js', 'babel.config.cjs', 'babel.config.mjs', 'babel.config.json', 'babel.config.cts', '.babelrc', '.babelrc.json', '.babelrc.js', '.babelrc.cjs', '.babelrc.mjs'];
 const VITE = ['vite.config.js', 'vite.config.ts', 'vite.config.mjs', 'vite.config.mts', 'vite.config.cjs', 'vite.config.cts'];
-const VITEST = /\btest\s*:|\bvitest\b/;
+// A vitest config block (`test: {`) or the vitest config import; not any `test:` or comment.
+const VITEST = /\btest\s*:\s*\{|from\s+["']vitest(?:\/config)?["']/;
 
 const read = (root, rel) => fs.readFile(path.join(root, rel), 'utf8').catch(() => null);
 const isFile = (file) => fs.stat(file).then((stat) => stat.isFile(), () => false);
 const join = (dir, name) => (dir ? `${dir}/${name}` : name);
 
 // Root-relative POSIX path of `spec` seen from `dir`, or null outside the root.
+// A directory spec (trailing slash) names no file.
 function inside(dir, spec) {
+  if (spec.endsWith('/')) return null;
   const rel = path.posix.normalize(spec.startsWith('<rootDir>/') ? path.posix.join(dir, spec.slice(10)) : path.posix.join(dir, spec));
   return rel.startsWith('..') || path.posix.isAbsolute(rel) ? null : rel.replace(/^\.\//, '');
 }
 
-async function resolveFile(root, rel) {
-  if (!rel) return null;
-  for (const ext of EXTENSIONS) if (await isFile(path.join(root, rel + ext))) return rel + ext;
+async function resolveFile(root, spec) {
+  if (!spec?.rel) return null;
+  for (const ext of spec.module ? MODULE_EXTENSIONS : FILE_EXTENSIONS) if (await isFile(path.join(root, spec.rel + ext))) return spec.rel + ext;
   return null;
 }
 
+const file = (rel) => ({ rel, module: false });
 // `a.b` (pytest module) → its path under the root.
-const modulePath = (name) => name.split('.').join('/');
+const moduleSpec = (name) => ({ rel: name.split('.').join('/'), module: true });
 
 function specsOf(text, dir) {
-  const specs = [...text.matchAll(ROOT_DIR), ...text.matchAll(RELATIVE)].map((match) => inside(dir, match[1]));
-  for (const match of text.matchAll(FLAG)) specs.push(inside(dir, match[1]));
-  for (const match of text.matchAll(PLUGIN)) specs.push(modulePath(match[1]));
-  for (const match of text.matchAll(PYTEST_PLUGINS)) specs.push(...[...match[1].matchAll(/["']([\w.]+)["']/g)].map((name) => modulePath(name[1])));
+  const specs = [...text.matchAll(ROOT_DIR), ...text.matchAll(RELATIVE)].map((match) => file(inside(dir, match[1])));
+  for (const match of text.matchAll(FLAG)) specs.push(file(inside(dir, match[1])));
+  for (const match of text.matchAll(PLUGIN)) specs.push(moduleSpec(match[1]));
+  for (const match of text.matchAll(PYTEST_PLUGINS)) specs.push(...[...match[1].matchAll(/["']([\w.]+)["']/g)].map((name) => moduleSpec(name[1])));
   return specs;
 }
 
 function packagesOf(text) {
-  const names = [...text.matchAll(QUOTED), ...text.matchAll(FLAG)].map((match) => match[1]).filter((name) => PACKAGE.test(name));
-  for (const match of text.matchAll(ENVIRONMENT)) names.push(`jest-environment-${match[1]}`);
-  return names;
+  const names = [...text.matchAll(FLAG)].map((match) => match[1]);
+  for (const match of [...text.matchAll(LOADER_KEY), ...text.matchAll(TRANSFORM)]) names.push(...[...match[1].matchAll(NAMES)].map((name) => name[1]));
+  const environments = [...text.matchAll(/["']?testEnvironment["']?\s*:\s*["']([\w-]+)["']/g)].map((match) => `jest-environment-${match[1]}`);
+  return [...names.filter((name) => PACKAGE.test(name)), ...environments];
 }
 
 // [{ dir, text }] the paths are read from: configs whole, manifests by slice.
@@ -90,8 +100,8 @@ export async function referencedFiles(root, walked, commandText) {
   const all = await sources(root, walked.filter((rel) => !rel.startsWith('.nano/')), commandText);
   const text = all.map((source) => source.text).join('\n');
   const words = commandText.split(/\s+/).map((word) => word.replace(/^['"]|['"]$/g, '')).filter((word) => COMMAND_WORD.test(word));
-  const specs = [...all.flatMap((source) => specsOf(source.text, source.dir)), ...words.map((word) => inside('', word))];
-  specs.push(...await conditional(root, text, new Set(['', ...all.map((source) => source.dir)])));
+  const specs = [...all.flatMap((source) => specsOf(source.text, source.dir)), ...words.map((word) => file(inside('', word)))];
+  specs.push(...(await conditional(root, text, new Set(['', ...all.map((source) => source.dir)]))).map(file));
   const found = new Set();
   for (const spec of specs) {
     const rel = await resolveFile(root, spec);

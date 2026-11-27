@@ -59,14 +59,18 @@ export async function plainTestMatcher(root) {
   return (rel) => isTestFile(rel) && !isConfig(rel) && !isHiddenPath(rel, hidden);
 }
 
-async function walk(root, rel, isOracle, out) {
+async function walk(root, rel, isOracle, out, venvs) {
   const entries = await fs.readdir(path.join(root, rel), { withFileTypes: true }).catch(() => []);
-  // A repository or worktree nested inside this one has its own oracles; a
-  // virtualenv of any name (pyvenv.cfg) is fingerprinted as runner, not walked.
-  if (rel && entries.some((entry) => entry.name === '.git' || entry.name === 'pyvenv.cfg')) return;
-  await Promise.all(entries.map((entry) => {
+  // A virtualenv of any name and depth (pyvenv.cfg) is fingerprinted as
+  // runner (oracle-runners.js), not walked; a repository or worktree nested
+  // inside this one has its own oracles.
+  if (rel && entries.some((entry) => entry.name === 'pyvenv.cfg')) return venvs.push(rel);
+  if (rel && entries.some((entry) => entry.name === '.git')) return null;
+  const skippedVenv = (child) => fs.stat(path.join(root, child, 'pyvenv.cfg')).then(() => venvs.push(child), () => null);
+  return Promise.all(entries.map((entry) => {
     const child = rel ? `${rel}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) return SKIP_DIRS.has(entry.name) || SKIP_PATHS.has(child) ? null : walk(root, child, isOracle, out);
+    if (entry.isDirectory() && SKIP_DIRS.has(entry.name)) return skippedVenv(child);
+    if (entry.isDirectory()) return SKIP_PATHS.has(child) ? null : walk(root, child, isOracle, out, venvs);
     if (entry.isFile() && isOracle(child)) out.push(child);
     return null;
   }));
@@ -92,21 +96,22 @@ async function hashAll(rels, hash) {
   return Object.fromEntries(rels.map((rel, index) => [rel, out[index]]).filter(([, value]) => value !== null));
 }
 
-// Walked entries: whole oracle files and manifest slices.
+// Walked entries: whole oracle files and manifest slices, plus the venvs met.
 async function walked(root, whole) {
   const files = [];
-  await walk(root, '', (rel) => whole(rel) || isManifest(rel), files);
+  const venvs = [];
+  await walk(root, '', (rel) => whole(rel) || isManifest(rel), files, venvs);
   const text = (rel) => fs.readFile(path.join(root, rel), 'utf8').catch(() => null);
-  return hashAll(files, async (rel) => (whole(rel) ? hashWhole(root, rel) : sliceHash(rel, (await text(rel)) ?? '')));
+  return { venvs, base: await hashAll(files, async (rel) => (whole(rel) ? hashWhole(root, rel) : sliceHash(rel, (await text(rel)) ?? ''))) };
 }
 
 /** `{ files: { rel: hash } sorted by path, refs: Set }` — refs: what the test setup points to. */
 export async function collectOracles(root) {
   const catalog = await readText(path.join(root, '.nano', 'commands.yml'), '');
-  const base = await walked(root, await oracleMatcher(root, commandScripts(catalog)));
+  const { base, venvs } = await walked(root, await oracleMatcher(root, commandScripts(catalog)));
   const { files: refs, packages } = await referencedFiles(root, Object.keys(base), testCommandText(catalog));
   const refHashes = await hashAll(refs.filter((rel) => !(rel in base)), async (rel) => `${REF}${await hashWhole(root, rel)}`);
-  const all = { ...base, ...refHashes, ...(await runnerEntries(root, packages, Object.keys(base))) };
+  const all = { ...base, ...refHashes, ...(await runnerEntries(root, packages, Object.keys(base), venvs)) };
   return { files: Object.fromEntries(Object.keys(all).sort().map((rel) => [rel, all[rel]])), refs: new Set(refs) };
 }
 

@@ -38,13 +38,17 @@ export function entryDigest(entry) {
   return sha(JSON.stringify({ createdAt, version: version ?? null, files: files ?? {} }));
 }
 
-// The record, null when absent, 'unreadable' when it exists but cannot be read.
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The record, null when absent, 'unreadable' when it exists but stays
+// unreadable (a lock or a half-written file is retried with a short delay).
 async function readRecord(file) {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       return JSON.parse(await fs.readFile(file, 'utf8'));
     } catch (error) {
       if (error?.code === 'ENOENT') return null;
+      await pause(50 * (attempt + 1));
     }
   }
   return 'unreadable';
@@ -71,13 +75,20 @@ async function prune(dir) {
   }
 }
 
-/** Records the entry's digest; false when the directory cannot be written. */
+/**
+ * Records the entry's digest (temp file + rename: a reader never sees half a
+ * record); false when the directory cannot be written. A failed write removes
+ * the issue's older record, which would otherwise read as an edited snapshot.
+ */
 export async function writeMirror(root, issue, entry) {
+  const file = path.join(mirrorDir(), await recordName(root, issue));
   try {
     await fs.mkdir(mirrorDir(), { recursive: true });
     const record = { root: path.resolve(root), issue: String(issue), createdAt: entry.createdAt, digest: entryDigest(entry) };
-    await fs.writeFile(path.join(mirrorDir(), await recordName(root, issue)), `${JSON.stringify(record)}\n`);
+    await fs.writeFile(`${file}.tmp`, `${JSON.stringify(record)}\n`);
+    await fs.rename(`${file}.tmp`, file);
   } catch {
+    await fs.rm(file, { force: true }).catch(() => {});
     return false;
   }
   await prune(mirrorDir());

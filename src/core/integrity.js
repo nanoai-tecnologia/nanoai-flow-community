@@ -3,6 +3,7 @@ import { readText, writeText, exists } from './fs.js';
 import { readHistory } from './history.js';
 import { snapshotOracles, collectOracles, plainTestMatcher } from './oracle-files.js';
 import { isManifest } from './test-manifest.js';
+import { isHelperEntry } from './oracle-runners.js';
 import { writeMirror, mirrorBreach } from './integrity-mirror.js';
 
 // Version 1 hashed whole files only, version 2 (#69) added manifest slices,
@@ -93,9 +94,10 @@ const listed = (open) => [...(open.tampered ?? []), ...open.changed, ...open.rem
 // existing tests run or what they mean.
 // A file the test config points to, or one under __mocks__ (jest applies
 // those by name), runs inside every existing test: never exempt as a new test.
+// A test helper package installed after start (chai, tsx) is: only a new test uses it.
 async function splitNewTests(root, diff, refs) {
   const plain = await plainTestMatcher(root);
-  const newTest = (rel) => plain(rel) && !refs.has(rel) && !/(^|\/)__mocks__\//.test(rel);
+  const newTest = (rel) => (plain(rel) && !refs.has(rel) && !/(^|\/)__mocks__\//.test(rel)) || isHelperEntry(rel);
   return { diff: { ...diff, added: diff.added.filter((rel) => !newTest(rel)) }, addedTests: diff.added.filter(newTest) };
 }
 

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
-import { NPM_RUNNERS, PY_RUNNER_MODULES } from './test-runners.js';
+import { NPM_RUNNERS, NPM_HELPERS, PY_RUNNER_MODULES } from './test-runners.js';
 
 // The installed test runner is an oracle too: patching jest-circus inside
 // node_modules or _pytest inside a venv turns every red test green without
@@ -56,20 +56,21 @@ async function fingerprint(dir, files) {
   return `runner:${hash.digest('hex')}`;
 }
 
-const isVenv = (root, rel) => fs.stat(path.join(root, rel, 'pyvenv.cfg')).then(() => true, () => false);
+const exists = (file) => fs.stat(file).then(() => true, () => false);
 
-// Virtualenvs: root children and .tox/.nox environments holding pyvenv.cfg.
-async function venvs(root) {
-  const children = async (rel) => (await fs.readdir(path.join(root, rel), { withFileTypes: true }).catch(() => [])).filter((entry) => entry.isDirectory()).map((entry) => (rel ? `${rel}/${entry.name}` : entry.name));
-  const candidates = [...await children(''), ...await children('.tox'), ...await children('.nox')];
-  const out = [];
-  for (const rel of candidates) if (await isVenv(root, rel)) out.push(rel);
+// Virtualenvs: those the walk met at any depth (pyvenv.cfg, oracle-files.js)
+// plus .tox/.nox environments, which the walk skips.
+async function venvs(root, found) {
+  const children = async (rel) => (await fs.readdir(path.join(root, rel), { withFileTypes: true }).catch(() => [])).filter((entry) => entry.isDirectory()).map((entry) => `${rel}/${entry.name}`);
+  const out = [...found];
+  const seen = new Set(out);
+  for (const rel of [...await children('.tox'), ...await children('.nox')]) if (!seen.has(rel) && await exists(path.join(root, rel, 'pyvenv.cfg'))) out.push(rel);
   return out;
 }
 
-async function sitePackages(root) {
+async function sitePackages(root, found) {
   const out = [];
-  for (const venv of await venvs(root)) {
+  for (const venv of await venvs(root, found)) {
     out.push(`${venv}/Lib/site-packages`);
     const lib = await fs.readdir(path.join(root, venv, 'lib')).catch(() => []);
     out.push(...lib.filter((name) => name.startsWith('python')).map((name) => `${venv}/lib/${name}/site-packages`));
@@ -77,35 +78,46 @@ async function sitePackages(root) {
   return out;
 }
 
-// What a site-packages runs without being imported by name.
+// What a site-packages runs without being imported by name. Every plugin
+// registered under [pytest11] loads into every existing test, so installing
+// one mid-issue (pytest-mock included) asks a human.
 async function bootFiles(root, site) {
   const entries = await fs.readdir(path.join(root, site), { withFileTypes: true }).catch(() => []);
   const files = entries.filter((entry) => entry.isFile() && BOOT.test(entry.name)).map((entry) => entry.name);
-  for (const entry of entries.filter((item) => item.isDirectory() && /\.(?:dist|egg)-info$/.test(item.name))) {
-    const points = await fs.readFile(path.join(root, site, entry.name, 'entry_points.txt'), 'utf8').catch(() => '');
-    if (/^\s*\[pytest11\]/m.test(points)) files.push(`${entry.name}/entry_points.txt`);
-  }
+  const infos = entries.filter((item) => item.isDirectory() && /\.(?:dist|egg)-info$/.test(item.name)).map((item) => `${item.name}/entry_points.txt`);
+  const points = await Promise.all(infos.map((rel) => fs.readFile(path.join(root, site, rel), 'utf8').catch(() => '')));
+  files.push(...infos.filter((rel, index) => /^\s*\[pytest11\]/m.test(points[index])));
   return files.sort();
 }
 
-// node_modules of the root and of each directory holding a manifest (workspaces).
-function npmCandidates(packages, walked) {
-  const dirs = new Set(['', ...walked.filter((rel) => path.posix.basename(rel) === 'package.json').map((rel) => path.posix.dirname(rel)).filter((dir) => dir !== '.')]);
-  const names = [...new Set([...NPM_RUNNERS, ...packages])];
-  return [...dirs].flatMap((dir) => names.map((name) => (dir ? `${dir}/node_modules/${name}` : `node_modules/${name}`)));
+/** A helper package entry: installing it is free, editing its copy is not. */
+export const isHelperEntry = (rel) => NPM_HELPERS.some((name) => rel === `node_modules/${name}` || rel.endsWith(`/node_modules/${name}`));
+
+// node_modules of the root and of each directory holding a manifest (workspaces), present only.
+async function npmCandidates(root, packages, walked) {
+  const manifestDirs = walked.filter((rel) => path.posix.basename(rel) === 'package.json').map((rel) => path.posix.dirname(rel)).filter((dir) => dir !== '.');
+  const dirs = [];
+  for (const dir of new Set(['', ...manifestDirs])) if (await exists(path.join(root, dir, 'node_modules'))) dirs.push(dir);
+  const names = [...new Set([...NPM_RUNNERS, ...NPM_HELPERS, ...packages])];
+  return dirs.flatMap((dir) => names.map((name) => (dir ? `${dir}/node_modules/${name}` : `node_modules/${name}`)));
+}
+
+async function pool(items, work) {
+  for (let start = 0; start < items.length; start += 16) await Promise.all(items.slice(start, start + 16).map(work));
 }
 
 /** { 'node_modules/jest': 'runner:…', '.venv/lib/python3.12/site-packages/_pytest': … } for runners present. */
-export async function runnerEntries(root, packages = [], walked = []) {
+export async function runnerEntries(root, packages = [], walked = [], found = []) {
   const out = {};
-  const add = async (rel, dir, files) => {
-    const value = await fingerprint(path.join(root, dir), files);
+  const add = async ({ rel, dir, files }) => {
+    const value = await fingerprint(path.join(root, dir), await files());
     if (value) out[rel] = value;
   };
-  for (const rel of npmCandidates(packages, walked)) await add(rel, rel, await filesUnder(path.join(root, rel)));
-  for (const site of await sitePackages(root)) {
-    for (const name of PY_RUNNER_MODULES) await add(`${site}/${name}`, `${site}/${name}`, await filesUnder(path.join(root, site, name)));
-    await add(`${site}/(boot)`, site, await bootFiles(root, site));
+  const jobs = (await npmCandidates(root, packages, walked)).map((rel) => ({ rel, dir: rel, files: () => filesUnder(path.join(root, rel)) }));
+  for (const site of await sitePackages(root, found)) {
+    jobs.push(...PY_RUNNER_MODULES.map((name) => ({ rel: `${site}/${name}`, dir: `${site}/${name}`, files: () => filesUnder(path.join(root, site, name)) })));
+    jobs.push({ rel: `${site}/(boot)`, dir: site, files: () => bootFiles(root, site) });
   }
+  await pool(jobs, add);
   return out;
 }

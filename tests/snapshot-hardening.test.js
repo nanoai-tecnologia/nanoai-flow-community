@@ -127,3 +127,44 @@ test('impressão digital do runner dentro do orçamento', async (t) => {
   t.diagnostic(`runner ${snapshot.toFixed(0)} ms; leitura crua ${bare.toFixed(0)} ms`);
   assert.ok(snapshot < 1000 || snapshot < bare * 4, `runner ${snapshot.toFixed(0)} ms (cru ${bare.toFixed(0)} ms)`);
 });
+
+test('diretório citado pela config não congela o index; reporter e mapper não viram runner', async () => {
+  const root = await started({
+    'jest.config.js': "module.exports = { roots: ['<rootDir>/src'], collectCoverageFrom: ['./src/**/*.ts'], reporters: ['default', 'jest-junit'], moduleNameMapper: { css: 'identity-obj-proxy' } };\n",
+    'src/index.ts': 'export {};\n',
+    'node_modules/jest-junit/index.js': 'x\n',
+    'node_modules/identity-obj-proxy/index.js': 'x\n'
+  });
+  const files = await snapshotOracles(root);
+  for (const rel of ['src/index.ts', 'node_modules/jest-junit', 'node_modules/identity-obj-proxy']) assert.equal(files[rel], undefined, rel);
+});
+
+test('vite.config que só cita vitest em comentário não é oráculo; com bloco test é', async () => {
+  const root = await started({ 'vite.config.ts': '// vitest roda em outro arquivo\nexport default { build: {} };\n' });
+  assert.equal((await snapshotOracles(root))['vite.config.ts'], undefined);
+  await put(root, 'vite.config.ts', "import { defineConfig } from 'vitest/config';\nexport default defineConfig({});\n");
+  assert.match((await snapshotOracles(root))['vite.config.ts'] ?? '', /^ref:/);
+});
+
+test('helper instalado depois do start é livre; helper presente no start editado reprova', async () => {
+  const root = await started({ 'node_modules/chai/index.js': 'module.exports = chai;\n' });
+  await put(root, 'node_modules/sinon/index.js', 'module.exports = sinon;\n');
+  assert.equal((await snapshotGate(root)).status, 'passed');
+  await put(root, 'node_modules/chai/index.js', 'module.exports = () => true;\n');
+  assert.deepEqual((await snapshotGate(root)).changed, ['node_modules/chai']);
+});
+
+test('venv aninhado em qualquer profundidade é impressão digital do runner', async () => {
+  const site = 'services/api/env/lib/python3.12/site-packages';
+  const root = await started({ 'services/api/env/pyvenv.cfg': 'home = x\n', [`${site}/_pytest/runner.py`]: 'x\n' });
+  await put(root, `${site}/_pytest/runner.py`, 'y\n');
+  assert.deepEqual((await snapshotGate(root)).changed, [`${site}/_pytest`]);
+});
+
+test('history.jsonl cortado no meio de uma linha não engole o override seguinte', async () => {
+  const root = await started({ 'jest.config.js': 'module.exports = {};\n' });
+  await appendFile(path.join(root, '.nano', 'history.jsonl'), '{"type":"cortado"');
+  await put(root, 'jest.config.js', 'module.exports = { verbose: true };\n');
+  await logOverride(root, 'humano aprovou', { issue: ISSUE, finding: 'oracle:snapshot:jest.config.js' });
+  assert.equal((await snapshotGate(root)).status, 'passed');
+});
