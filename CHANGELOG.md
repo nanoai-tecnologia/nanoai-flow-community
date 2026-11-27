@@ -7,17 +7,19 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 ## [Unreleased]
 
 ### Added
-- **Uso real chega ao receipt sem `--usage-from`.** O hook Stop grava o `transcript_path` do host em `.nano/state/transcript.json`, só quando o caminho muda. Com `usage.adapter: transcript-jsonl`, o `receipt` lê esse transcript: tokens, turnos e custo alimentam o orçamento por faixa, o aviso de 70% e o custo faturado. Sem ponteiro, o receipt sai sem uso e com `usageReason`; o caminho nunca entra no receipt.
-- **Fila do semáforo em ordem de chegada.** Quem espera vaga deixa um ticket, e a vaga liberada vai para o mais antigo. Ticket de PID morto ou parado há 15 s não segura ninguém. Fail-open mantido.
+- **Uso real chega ao receipt sem `--usage-from`.** O hook Stop grava `transcript_path`, `session_id` e a hora em `.nano/state/transcript.json`, na raiz do projeto (`CLAUDE_PROJECT_DIR`, senão a raiz do git), só quando caminho ou sessão mudam. Com `usage.adapter: transcript-jsonl`, o `receipt` lê esse transcript: tokens, turnos e custo alimentam o orçamento por faixa, o aviso de 70% e o custo faturado.
+  - O ponteiro fica na área do agente, então é validado: só vale um `.jsonl` com o nome da sessão, dentro da raiz de transcripts do host (`~/.claude/projects`, ou `CLAUDE_CONFIG_DIR`; `~/.codex/sessions`) e da sessão atual quando o host a exporta (`CLAUDE_CODE_SESSION_ID`). Fora disso, o receipt sai sem uso e com `usageReason`, sem ler o arquivo.
+  - O receipt registra a proveniência (`usage.provenance`: `stop-hook` com sessão e hora, ou `usage-from`). O caminho nunca entra no receipt.
+- **Fila do semáforo em ordem de chegada.** Quem espera vaga deixa um ticket com o seu peso, e a vaga liberada vai para o mais antigo que cabe agora. Um pedido leve passa à frente de um pesado que não caberia (backfill). Ticket de PID morto, parado há 15 s ou com JSON inválido parado há 15 s não segura ninguém. Fail-open mantido.
 - **`doctor` sugere assinar os receipts.** Quando o último receipt não tem assinatura, o aviso `receipt-unsigned` mostra os passos (chave SSH, `allowed_signers`, `receipt.sign`, `require_signature`). `require_signature` continua desligado por padrão: ligar é decisão humana. Passos também no README.
 - **RNF-04 medido.** `tests/graph-budget.test.js`: grafo incremental com 1 arquivo tocado em 5 mil arquivos, < 1 s ou até 4× a listagem crua.
 
 ### Changed
-- **`nano_overview` é read-only por padrão.** Só grava o `OVERVIEW.md` com `write: true`. A CLI `nanoctl overview` segue gravando (sem `--json`).
+- **`nano_overview` é read-only por padrão.** Só grava o `OVERVIEW.md` com `write: true`. A CLI `nanoctl overview` segue gravando (sem `--json`). Com `deep`, o protocolo de camada 2 volta no retorno, com ou sem arquivo. O `onboarding-score` não exige mais o `OVERVIEW.md`.
 
 ### Fixed
-- **Falha de teste real não sai mais como `infra`.** Um teste nomeado como falho no fim da saída (TAP `not ok`, `✖`, "Testes que falharam", `--- FAIL:`, `FAILED`, `FAIL`) vence a regex de rede/disco: um teste que imprime `ECONNREFUSED` volta a contar para o `escalate_after`.
-- **Linha de evidência no `acceptance-criteria.md` não vence o check.** Uma linha `Evidência:` (nunca checkbox) depois do check verde vale como nota; mudar o texto de um critério continua exigindo outro check.
+- **Falha de teste real não sai mais como `infra`.** Um marcador de runner no fim da saída (TAP `not ok N`, `--- FAIL:` do go, resumo "Testes que falharam") vence a regex de rede/disco: um teste que imprime `ECONNREFUSED` volta a contar para o `escalate_after`. Palavras genéricas (`✖`, `FAIL`, `FAILED`) não contam, porque erro de infra também as imprime.
+- **Linha de evidência no `acceptance-criteria.md` não vence o check.** Uma linha `Evidência:` sem recuo, fora de um item checkbox (depois de linha em branco), vale como nota depois do check verde. Linha que continua um `- [ ]` (recuada, ou colada sem linha em branco) é texto do critério, e mudar critério continua exigindo outro check.
 - **Config de teste dentro de manifesto entra no `oracle:snapshot`.** O snapshot cobria `jest.config.js`, `pytest.ini` e afins, mas não a mesma config guardada no `package.json` (`jest`, `mocha`, `ava`, `c8`, `nyc`, `vitest`… e os scripts `test*`, `pretest`, `coverage*`), no `pyproject.toml` (`[tool.pytest…]`, `[tool.coverage…]`) ou no `setup.cfg` (`[tool:pytest]`, `[coverage:*]`). Como teste novo não reprova o gate, um arquivo novo em `tests/` ligado por `jest.setupFiles` mudava como todos os testes existentes rodam sem ninguém ver.
   - Agora só essa fatia do manifesto é oráculo; dependência, versão e os outros scripts seguem livres.
   - Os scripts que um script de teste roda por nome também contam, transitivamente: `npm run`, `yarn`, `pnpm`, `run-s`, `run-p`.

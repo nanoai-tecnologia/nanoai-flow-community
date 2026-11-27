@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { loadGraph } from '../src/core/graph.js';
@@ -43,11 +43,14 @@ async function best(runs, measure) {
 
 test('RNF-04: grafo incremental com 1 arquivo alterado em 5 mil arquivos dentro do orçamento', async (t) => {
   const root = await bigTree();
+  t.after(() => rm(root, { recursive: true, force: true }));
   assert.equal((await loadGraph(root)).reread, FILES, 'primeira carga lê tudo');
   let round = 0;
   const incremental = await best(3, async () => {
     round += 1;
-    await writeFile(path.join(root, rel(7)), `${source(7)}// ${round}\n`);
+    // A new size every round: the refresh does not hinge on the file system's
+    // mtime granularity.
+    await writeFile(path.join(root, rel(7)), `${source(7)}// ${'x'.repeat(round)}\n`);
     const started = performance.now();
     const graph = await loadGraph(root);
     const elapsed = performance.now() - started;

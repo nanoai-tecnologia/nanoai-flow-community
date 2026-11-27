@@ -15,19 +15,23 @@ writeFileSync(process.env.FAKE_MARK, 'ran');
 process.exit(Number(process.env.FAKE_EXIT));
 `;
 
-function runStopGate(input, checkExit, { stdinIgnored = false, nano = false } = {}) {
+function runStopGate(input, checkExit, { stdinIgnored = false, nano = false, fromSubdir = false } = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'nano-stop-gate-'));
   try {
     if (nano) mkdirSync(path.join(dir, '.nano'));
+    const cwd = fromSubdir ? path.join(dir, 'sub') : dir;
+    if (fromSubdir) mkdirSync(cwd);
     const gate = path.join(dir, 'stop-gate.mjs');
     const fake = path.join(dir, 'fake-cli.mjs');
     const mark = path.join(dir, 'check-ran');
     writeFileSync(gate, gateScriptTargets()[0].content);
     writeFileSync(fake, FAKE_CLI);
     const env = { ...process.env, NANO_CLI: `"${process.execPath}" "${fake}"`, FAKE_MARK: mark, FAKE_EXIT: String(checkExit) };
+    delete env.CLAUDE_PROJECT_DIR;
+    if (fromSubdir) env.CLAUDE_PROJECT_DIR = dir;
     const options = stdinIgnored
-      ? { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
-      : { cwd: dir, input, env, encoding: 'utf8' };
+      ? { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+      : { cwd, input, env, encoding: 'utf8' };
     const result = spawnSync(process.execPath, [gate], options);
     const pointer = path.join(dir, '.nano', 'state', 'transcript.json');
     return { status: result.status, stderr: result.stderr, checkRan: existsSync(mark), pointer: existsSync(pointer) ? JSON.parse(readFileSync(pointer, 'utf8')) : null };
@@ -72,18 +76,27 @@ test('stop-gate sem stdin (ignorado) não libera a parada e preserva o bloqueio'
   assert.equal(result.checkRan, true);
 });
 
-test('stop-gate grava o transcript_path do host para o receipt, sem mudar o veredito', () => {
-  const transcript = path.join(os.tmpdir(), 'sessao.jsonl');
-  const green = runStopGate(JSON.stringify({ stop_hook_active: false, transcript_path: transcript }), 0, { nano: true });
+test('stop-gate grava transcript_path e session_id do host para o receipt, sem mudar o veredito', () => {
+  const transcript = path.join(os.tmpdir(), 'sessao-0000aaaa.jsonl');
+  const payload = (extra) => JSON.stringify({ transcript_path: transcript, session_id: '0000aaaa', ...extra });
+  const green = runStopGate(payload({ stop_hook_active: false }), 0, { nano: true });
   assert.equal(green.status, 0);
-  assert.deepEqual(green.pointer, { path: transcript });
-  const released = runStopGate(JSON.stringify({ stop_hook_active: true, transcript_path: transcript }), 1, { nano: true });
+  assert.equal(green.pointer.path, transcript);
+  assert.equal(green.pointer.session, '0000aaaa');
+  assert.ok(!Number.isNaN(Date.parse(green.pointer.at)), 'hora do registro');
+  const released = runStopGate(payload({ stop_hook_active: true }), 1, { nano: true });
   assert.equal(released.status, 0);
-  assert.deepEqual(released.pointer, { path: transcript }, 'parada liberada também registra');
-  assert.equal(runStopGate(JSON.stringify({ transcript_path: transcript }), 1).pointer, null, 'sem .nano/ não cria nada');
-  const red = runStopGate(JSON.stringify({ transcript_path: 42 }), 1, { nano: true });
+  assert.equal(released.pointer.session, '0000aaaa', 'parada liberada também registra');
+  assert.equal(runStopGate(payload(), 1).pointer, null, 'sem .nano/ não cria nada');
+  const red = runStopGate(payload({ transcript_path: 42 }), 1, { nano: true });
   assert.equal(red.status, 2);
   assert.equal(red.pointer, null, 'caminho inválido é ignorado');
+  assert.equal(runStopGate(JSON.stringify({ transcript_path: transcript }), 1, { nano: true }).pointer, null, 'sem session_id não registra');
+});
+
+test('stop-gate grava o ponteiro na raiz do projeto (CLAUDE_PROJECT_DIR), não no cwd do hook', () => {
+  const result = runStopGate(JSON.stringify({ transcript_path: 'x-0000bbbb.jsonl', session_id: '0000bbbb' }), 0, { nano: true, fromSubdir: true });
+  assert.equal(result.pointer.session, '0000bbbb');
 });
 
 test('stop-gate emitido em .nano/hooks é idêntico ao template do gerador (sem drift, independente de CRLF/LF)', () => {

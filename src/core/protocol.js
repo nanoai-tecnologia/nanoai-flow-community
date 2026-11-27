@@ -8,7 +8,7 @@ const PROTOCOLS = {
     'Leia os entry points listados acima e descreva em 3-5 frases o que o sistema faz.',
     'Identifique os 3 fluxos de negócio mais importantes e onde vivem no código.',
     'Aponte acoplamentos ou riscos que um dev novo precisa saber antes de mexer.',
-    'Acrescente a seção "## Análise semântica" ao final do OVERVIEW.md com o resultado.'
+    'Entregue o resultado como seção "## Análise semântica": no fim do OVERVIEW.md quando ele foi gravado (write=true), senão na sua resposta.'
   ],
   assess: [
     'Para cada gap BLOCKER/HIGH do MIGRATION.md, avalie esforço (S/M/L) lendo o código afetado.',

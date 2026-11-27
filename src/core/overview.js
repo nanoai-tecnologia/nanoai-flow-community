@@ -116,9 +116,10 @@ export function renderOverview(data, options = {}) {
 
 // Read-only unless `write: true` (spec 005): an MCP read must not leave a file
 // in the tree. The CLI passes write: true (no --json) and keeps OVERVIEW.md.
+// With deep, the layer-2 protocol comes back in the result, file or not.
 export async function overview(root, options = {}) {
   const data = await buildOverview(root);
   const file = options.write === true ? path.join(root, 'OVERVIEW.md') : null;
   if (file) await writeText(file, renderOverview(data, options));
-  return { ...data, file, deep: Boolean(options.deep) };
+  return { ...data, file, deep: Boolean(options.deep), ...(options.deep ? { protocol: renderProtocol('overview') } : {}) };
 }

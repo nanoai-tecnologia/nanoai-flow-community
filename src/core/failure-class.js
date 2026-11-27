@@ -3,15 +3,16 @@
 // disk, the network, or a heavy-command queue that expired before a slot freed.
 // Everything else is `code`. Infra failures do not count toward
 // `escalate_after`: a bigger model does not fix a full disk.
-// A failed test named in the tail (TAP `not ok`, node's `✖`, the runner's
-// "Testes que falharam" summary, go/pytest/jest markers) is a code signal that
-// wins over the infra regex: a real test failure may print ECONNREFUSED.
+// A failed test named in the tail by a test runner (TAP `not ok N`, go's
+// `--- FAIL:`, the "Testes que falharam" summary) is a code signal that wins
+// over the infra regex: a real test failure may print ECONNREFUSED. Generic
+// words (`✖`, `FAIL`, `FAILED`) are not, since infra errors print them too.
 
 const SPAWN = /\bspawn\b[^\n]*\b(?:ENOENT|EACCES|EPERM|EBUSY|EAGAIN|EMFILE|ENFILE)\b|spawn retry esgotado/i;
 const DISK = /\bENOSPC\b|no space left on device/i;
 const NETWORK = /\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)\b|socket hang up/i;
 const QUEUE = /fila de comandos pesados esgotada/;
-const FAILED_TEST = /^\s*(?:not ok \d+\b|✖ \S|Testes que falharam \(\d+\)|--- FAIL:|FAILED\s+\S|FAIL\s+\S)/m;
+const FAILED_TEST = /^\s*(?:not ok \d+\b|--- FAIL:|Testes que falharam \(\d+\))/m;
 const TAIL_LINES = 20;
 
 const tailOf = (text) => String(text ?? '').split(/\r?\n/).slice(-TAIL_LINES).join('\n');

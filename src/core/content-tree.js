@@ -65,11 +65,13 @@ const MARKING_PATHS = [
   /^specs\/[^/]+\/(acceptance-criteria\.md|trace-input\.json)$/
 ];
 const CHECKBOX = /^(\s*[-*+]\s+)\[[ xX]\]/gm;
-// In acceptance-criteria.md, an "Evidência:" line (never a checkbox) is a note
-// about a criterion, not its text: no check reads that file (criteria come from
-// trace-input), and every other line, the criteria included, still has to
-// match exactly (spec 007 eval, 1.9.3: one of the four stale accepts).
-const EVIDENCE = /^[ \t]*(?:[-*+>][ \t]+)?(?:\*\*|__|\*|_)?(?:evid[eê]ncias?|evidences?)(?:\*\*|__|\*|_)?[ \t]*:[^\r\n]*(?:\r?\n|$)/gim;
+// In acceptance-criteria.md, an unindented "Evidência:" line outside any
+// checkbox item is a note about a criterion, not its text: no check reads that
+// file (criteria come from trace-input). A line that continues a `- [ ]` item
+// (indented, or lazy until a blank line) is the criterion's text and still has
+// to match, like every other line (spec 007, 1.9.3: one of four stale accepts).
+const EVIDENCE = /^(?:[-*+>][ \t]+)?(?:\*\*|__|\*|_)?(?:evid[eê]ncias?|evidences?)(?:\*\*|__|\*|_)?[ \t]*:/i;
+const ITEM = /^\s*[-*+]\s+\[[ xX]\]/;
 // The keys trace-input reads as a criterion mark (trace-input.js).
 const MARK_KEYS = ['checked', 'done', 'completed'];
 
@@ -120,11 +122,27 @@ function unmarkJson(value) {
   }));
 }
 
+// Drops evidence lines (EVIDENCE) and the blank lines right before them.
+function withoutEvidence(text) {
+  const kept = [];
+  let inItem = false;
+  for (const line of text.split(/(?<=\n)/)) {
+    const blank = !line.trim();
+    if (!blank && !inItem && EVIDENCE.test(line)) {
+      while (kept.length && !kept.at(-1).trim()) kept.pop();
+      continue;
+    }
+    inItem = !blank && (inItem || ITEM.test(line));
+    kept.push(line);
+  }
+  return kept.join('');
+}
+
 /** Content with every criterion mark, evidence line and card position cleared;
  * null when it cannot be read.
  * Line endings are kept: a line-ending change is a change. */
 export function unmarked(rel, text) {
-  if (!rel.endsWith('.json')) return (CRITERIA.test(rel) ? text.replace(EVIDENCE, '') : text).replace(CHECKBOX, '$1[ ]');
+  if (!rel.endsWith('.json')) return (CRITERIA.test(rel) ? withoutEvidence(text) : text).replace(CHECKBOX, '$1[ ]');
   try { return JSON.stringify(unmarkJson(JSON.parse(text))); } catch { return null; }
 }
 

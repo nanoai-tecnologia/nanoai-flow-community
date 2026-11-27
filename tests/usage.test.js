@@ -33,22 +33,6 @@ test('CA-08 (core): adapter transcript-jsonl soma tokens, turnos e tool calls se
   assert.ok(!JSON.stringify(result).includes('session.jsonl'), 'caminho do transcript vazou para o usage');
 });
 
-test('transcript-jsonl sem --usage-from usa o transcript gravado pelo hook Stop; ponteiro ausente degrada com motivo', async () => {
-  const root = await flowProject({ git: false });
-  await put(root, '.nano/project.yml', 'name: x\nusage:\n  adapter: transcript-jsonl\n');
-  const missing = await collectUsage(root, {});
-  assert.equal(missing.usage, null);
-  assert.match(missing.usageReason, /hook Stop/);
-  await put(root, 'tmp/session.jsonl', transcriptLines());
-  await put(root, '.nano/state/transcript.json', JSON.stringify({ path: path.join(root, 'tmp/session.jsonl') }));
-  const { usage } = await collectUsage(root, {});
-  assert.equal(usage.source, 'transcript-jsonl');
-  assert.equal(usage.turns, 2);
-  assert.ok(!JSON.stringify(usage).includes('session.jsonl'), 'caminho do transcript vazou para o usage');
-  await put(root, '.nano/state/transcript.json', '{quebrado');
-  assert.equal((await collectUsage(root, {})).usage, null);
-});
-
 test('CA-09 (core): sem adapter → usage null com usageReason', async () => {
   const root = await flowProject({ git: false });
   const result = await collectUsage(root, {});

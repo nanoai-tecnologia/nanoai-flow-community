@@ -52,16 +52,17 @@ test('RF-A7-1: teste nomeado como falho no fim da saída é code mesmo com ECONN
   const tails = [
     `${network}\n\nTestes que falharam (1):\n  ✖ grava pedido`,
     `${network}\nnot ok 7 - grava pedido`,
-    `${network}\n✖ grava pedido (12ms)`,
-    `${network}\n--- FAIL: TestPedido (0.01s)`,
-    `${network}\nFAILED tests/test_pedido.py::test_grava - ConnectionRefusedError`,
-    `${network}\nFAIL src/pedido.test.js`
+    `${network}\n--- FAIL: TestPedido (0.01s)`
   ];
   for (const stderr of tails) {
     assert.equal(infraReason({ ...base, stderr }), null, stderr);
     assert.equal(classifyRun('test', { ...base, stderr }).failureClass, 'code', stderr);
   }
   assert.equal(infraReason({ ...base, stderr: network }), 'erro de rede', 'sem teste nomeado continua infra');
+  // Generic words are no runner marker: infra errors print them too.
+  for (const word of ['✖ npm install (12ms)', 'FAILED to fetch registry', 'FAIL ENOTFOUND registry.npmjs.org']) {
+    assert.equal(infraReason({ ...base, stderr: `${network}\n${word}` }), 'erro de rede', word);
+  }
   assert.equal(infraReason({ ...base, stdout: 'not ok 1 - x', stderr: 'Error: ENOSPC: no space left on device' }), null);
 });
 

@@ -105,7 +105,7 @@ nanoctl bench     nanoctl worktree    nanoctl change-request
 
 ### Real usage and signed receipts (optional)
 
-- **Usage in the receipt:** with `usage.adapter: transcript-jsonl` in `.nano/project.yml`, the Claude Code Stop hook records where the session transcript is and `receipt` sums tokens, turns and cost without `--usage-from`. Only numbers and model ids reach the receipt.
+- **Usage in the receipt:** with `usage.adapter: transcript-jsonl` in `.nano/project.yml`, the Claude Code Stop hook records where the session transcript is and `receipt` sums tokens, turns and cost without `--usage-from`. Only a transcript of the running session inside `~/.claude/projects` (or `CLAUDE_CONFIG_DIR`) counts. Only numbers, model ids and the provenance reach the receipt.
 - **Signature (human decision, off by default):** an unsigned receipt is a file any agent with repository access can forge; `doctor` warns and shows the steps.
   1. `ssh-keygen -t ed25519 -f ~/.ssh/nano_receipt` (no passphrase, or use `ssh-agent`).
   2. In `.nano/policies/allowed_signers`, the line `<email> namespaces="nano-receipt" <contents of ~/.ssh/nano_receipt.pub>`.

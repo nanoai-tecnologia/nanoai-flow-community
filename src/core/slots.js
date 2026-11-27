@@ -107,7 +107,7 @@ async function writeSlot(dir, request) {
 
 // One attempt under the lock. A weight above the total still runs alone, so a
 // big command is never starved by a small machine. Room goes to the oldest
-// waiter (slot-tickets.js); a caller that must wait takes a ticket.
+// waiter that fits now (slot-tickets.js); a caller that must wait takes a ticket.
 async function tryAcquire(dir, request, ticket) {
   const unlock = await takeLock(dir);
   if (!unlock) return { granted: null, ticket, holders: [], busy: 0, total: 1 };
@@ -115,9 +115,10 @@ async function tryAcquire(dir, request, ticket) {
     const live = await liveSlots(dir);
     const busy = live.reduce((sum, slot) => sum + (slot.weight ?? 1), 0);
     const total = Math.max(1, await request.total(busy));
-    const fits = (busy === 0 || busy + request.weight <= total) && !(await ticketsAhead(dir, ticket?.name, isOrphan));
+    const room = (weight) => busy === 0 || busy + weight <= total;
+    const fits = room(request.weight) && !(await ticketsAhead(dir, ticket?.name, isOrphan)).some(room);
     const granted = fits ? await writeSlot(dir, request) : null;
-    const queued = granted || ticket ? ticket : await writeTicket(dir).catch(() => null);
+    const queued = granted || ticket ? ticket : await writeTicket(dir, request.weight).catch(() => null);
     return { granted, ticket: queued, holders: live.map((slot) => holderView(slot)), busy, total };
   } finally {
     await unlock();

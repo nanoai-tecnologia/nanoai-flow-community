@@ -59,19 +59,25 @@ test('marcar critérios (checkbox e checked) depois do check não vence o accept
 // Measured on 1.9.3 (spec 007): an "Evidência:" line after a green check made accept stale.
 test('linha de evidência no acceptance-criteria.md depois do check não vence o accept', async () => {
   const root = await checkedProject();
-  await put(root, spec, '# Critérios\n\n- [x] CA-1: texto ajustado\n  Evidência: tests/app.test.js (verde)\n');
+  await put(root, spec, '# Critérios\n\n- [x] CA-1: texto ajustado\n\nEvidência: tests/app.test.js (verde)\n');
   assert.equal(stale(await acceptFlow(root, { issue: ISSUE, write: false })), false);
   commitAll(root, 'evidência');
   assert.equal(stale(await acceptFlow(root, { issue: ISSUE, write: false })), false, 'commitada também vale');
-  await put(root, spec, '# Critérios\n\n- [x] CA-1: texto ajustado sem prova\n  Evidência: tests/app.test.js (verde)\n');
+  await put(root, spec, '# Critérios\n\n- [x] CA-1: texto ajustado sem prova\n\nEvidência: tests/app.test.js (verde)\n');
   assert.equal(stale(await acceptFlow(root, { issue: ISSUE, write: false })), true, 'texto do critério continua conteúdo');
 });
 
-test('unmarked: só linha de evidência (nunca checkbox) sai, e só no acceptance-criteria.md', () => {
+test('unmarked: só linha de evidência fora de item checkbox sai, e só no acceptance-criteria.md', () => {
   const criteria = 'specs/1/acceptance-criteria.md';
   const base = unmarked(criteria, '- [ ] CA-1: A\n');
-  for (const line of ['Evidência: x', '  - evidencia: y', '**Evidência:** z', '> _Evidence_: w']) assert.equal(unmarked(criteria, `- [x] CA-1: A\n${line}\n`), base, line);
-  assert.notEqual(unmarked(criteria, '- [ ] CA-1: A\n- [ ] Evidência: nova\n'), base, 'checkbox é critério');
+  for (const line of ['Evidência: x', '- evidencia: y', '**Evidência:** z', '> _Evidence_: w']) assert.equal(unmarked(criteria, `- [x] CA-1: A\n\n${line}\n`), base, line);
+  assert.equal(unmarked(criteria, '- [x] CA-1: A\n\nEvidência: x\n\n- [ ] CA-2: B\n'), unmarked(criteria, '- [ ] CA-1: A\n\n- [ ] CA-2: B\n'));
+  // A line that continues a checkbox item is the criterion's text: editing it is a change.
+  const continued = (proof) => unmarked(criteria, `- [x] CA-1: A\n  Evidência: ${proof}\n`);
+  assert.notEqual(continued('x'), continued('y'), 'continuação indentada');
+  assert.notEqual(unmarked(criteria, '- [x] CA-1: A\nEvidência: x\n'), unmarked(criteria, '- [x] CA-1: A\nEvidência: y\n'), 'continuação preguiçosa');
+  assert.notEqual(unmarked(criteria, '- [x] CA-1: A\n\n  Evidência: x\n'), unmarked(criteria, '- [x] CA-1: A\n\n  Evidência: y\n'), 'parágrafo do item');
+  assert.notEqual(unmarked(criteria, '- [ ] CA-1: A\n\n- [ ] Evidência: nova\n'), base, 'checkbox é critério');
   assert.notEqual(unmarked(criteria, 'Evidência: CA-1: A\n'), base, 'critério virar evidência é mudança');
   assert.notEqual(unmarked(criteria, '- [ ] CA-1: A\nVer evidência: x\n'), base);
   const item = '.nano/work-items/WI-1.md';

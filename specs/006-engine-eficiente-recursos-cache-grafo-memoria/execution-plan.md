@@ -87,7 +87,7 @@ Quatro PRs empilhados, um por marco, sem a frente 5 (formato), que fica para dep
 
 - Alcance por arquivo de `src/core` (95 arquivos): mínimo 10, p25 18, mediana 32, p75 35, máximo 52 dos 58 arquivos de teste.
 - **CA-15 (−60%) não foi atingido neste repo.** O grafo está certo; o repo é que concentra o custo em testes que alcançam tudo: `cli-help`, `cli`, `contracts-exit` e afins sobem `bin/nanoctl.js`, cujo `main.js` importa todos os módulos, e só o `cli-help` leva ≈150 s (103 invocações da CLI). Qualquer mudança em `src/core` alcança esses testes. Caminhos para a meta, fora deste marco: imports preguiçosos por subcomando no `main.js` (o teste de help deixa de depender de todo o core) e dividir o `cli-help` por subcomando.
-- RNF-04: `capacity` 514 ms (meta < 700 ms, inclui a amostra de 500 ms); vaga livre 9 ms (meta < 50 ms); grafo incremental com 1 arquivo tocado 225 ms e 1 arquivo relido (164 nós; meta < 1 s em 5.000 arquivos — não medido nesse tamanho). Medido em 2026-11-27 (`tests/graph-budget.test.js`): 5.000 arquivos, 1 tocado, 1 relido, 863 ms sem git na máquina de desenvolvimento e 1.150 ms com um eval rodando ao lado; o teste aceita < 1 s ou até 4× a listagem + stat crua dos mesmos arquivos.
+- RNF-04: `capacity` 514 ms (meta < 700 ms, inclui a amostra de 500 ms); vaga livre 9 ms (meta < 50 ms); grafo incremental com 1 arquivo tocado 225 ms e 1 arquivo relido (164 nós; meta < 1 s em 5.000 arquivos — não medido nesse tamanho). Medido em 2026-11-27 (`tests/graph-budget.test.js`): 5.000 arquivos, 1 tocado, 1 relido, 863 ms sem git na máquina de desenvolvimento e 950–1.150 ms com um eval rodando ao lado; o teste aceita < 1 s ou até 4× a listagem + stat crua dos mesmos arquivos.
 
 ### Marco 4 — entregue
 
@@ -177,7 +177,7 @@ Nenhum teste alcançado deixou de rodar e nenhuma asserção saiu: 680 testes, 6
 
 - (M1) `avgSessionMb` padrão 250 MB (contrato). O blueprint P6 fala em 0,3–0,5 GB por sessão somando servidores MCP; com `agent_processes` declarado, o valor medido substitui o padrão.
 - (M1) Sem FIFO estrito na fila: polling com backoff limitado pelo timeout. Ordem justa exigiria tickets de espera; fica como evolução se o dogfood mostrar inanição.
-- (2026-11-27) FIFO entregue (`src/core/slot-tickets.js`): quem espera deixa um ticket nomeado pela chegada e a vaga só vai para quem não tem ticket vivo à frente. Ticket parado há 15 s ou de PID morto é órfão. Fail-open mantido: erro nos tickets vira fila sem ordem, nunca bloqueio.
+- (2026-11-27) FIFO entregue (`src/core/slot-tickets.js`): quem espera deixa um ticket nomeado pela chegada, com o peso, e a vaga só vai para quem não tem à frente ticket vivo que caiba agora (backfill: o leve não espera atrás de um pesado que não cabe). Ticket parado há 15 s, de PID morto ou com JSON inválido parado há 15 s é órfão; arquivo ocupado é relido, não apagado. Fail-open mantido: erro nos tickets vira fila sem ordem, nunca bloqueio.
 - (M1) `inspect` entrou como apelido de `detect` na CLI (`detect | stacks | inspect`), sem capability nova; o MCP ganhou só o parâmetro `resources`.
 
 - Repo de destino: `nanoai-flow-community`, core canônico (ADR 0008 §7 do umbrella).

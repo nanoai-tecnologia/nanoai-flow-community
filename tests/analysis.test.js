@@ -105,6 +105,15 @@ test('overview é read-only por padrão (nano_overview): só grava com write: tr
   assert.equal((await overview(root, { write: false })).file, null);
 });
 
+test('overview deep sem write devolve o protocolo de camada 2 no retorno', async () => {
+  const root = await dir();
+  const report = await overview(root, { deep: true });
+  assert.equal(report.file, null);
+  assert.match(report.protocol, /Protocolo para o agent host/);
+  assert.match(report.protocol, /senão na sua resposta/);
+  assert.equal((await overview(root)).protocol, undefined, 'sem deep não há protocolo');
+});
+
 test('overview --deep anexa protocolo de camada 2', async () => {
   const root = await dir();
   await overview(root, { deep: true, write: true });
@@ -138,7 +147,7 @@ test('onboardingScore: projeto completo ≥ 90 e targets configurados cobertos',
   await initProject(root, {});
   await installHooks(root);
   await scaffoldRepo(root);
-  await overview(root, { write: true });
+  await overview(root);
   const { onboardingGuide } = await import('../src/core/onboarding-guide.js');
   await onboardingGuide(root);
   const result = await onboardingScore(root);

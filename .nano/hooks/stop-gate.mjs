@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 let input = null;
 try {
@@ -9,12 +9,27 @@ try {
   input = null;
 }
 const active = input?.stop_hook_active === true;
-const transcript = typeof input?.transcript_path === 'string' ? JSON.stringify({ path: input.transcript_path }) : '';
-const pointer = '.nano/state/transcript.json';
+const transcript = typeof input?.transcript_path === 'string' && typeof input?.session_id === 'string'
+  ? { path: input.transcript_path, session: input.session_id } : null;
+function projectRoot() {
+  if (process.env.CLAUDE_PROJECT_DIR) return process.env.CLAUDE_PROJECT_DIR;
+  const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  return top.status === 0 ? top.stdout.trim() : process.cwd();
+}
+function recorded(pointer) {
+  try {
+    return JSON.parse(readFileSync(pointer, 'utf8'));
+  } catch {
+    return null;
+  }
+}
 try {
-  if (transcript && existsSync('.nano') && (!existsSync(pointer) || readFileSync(pointer, 'utf8') !== transcript)) {
+  const root = transcript ? projectRoot() : '';
+  const pointer = join(root, '.nano/state/transcript.json');
+  const old = root ? recorded(pointer) : null;
+  if (root && existsSync(join(root, '.nano')) && (old?.path !== transcript.path || old?.session !== transcript.session)) {
     mkdirSync(dirname(pointer), { recursive: true });
-    writeFileSync(pointer, transcript);
+    writeFileSync(pointer, JSON.stringify({ ...transcript, at: new Date().toISOString() }));
   }
 } catch {
   // Usage is best effort: the gate never fails because of it.
