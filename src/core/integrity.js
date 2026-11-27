@@ -5,6 +5,7 @@ import { snapshotOracles, collectOracles, plainTestMatcher } from './oracle-file
 import { isManifest } from './test-manifest.js';
 import { isHelperEntry } from './oracle-runners.js';
 import { writeMirror, mirrorBreach } from './integrity-mirror.js';
+import { scopedTests, resolveStartScope } from './oracle-scope.js';
 
 // Version 1 hashed whole files only, version 2 (#69) added manifest slices,
 // version 3 added referenced files and runner packages (oracle-files.js). An
@@ -54,8 +55,8 @@ export async function readIntegrity(root) {
 
 // Local file first, mirror after: a failed local write leaves the mirror as it
 // was; a failed mirror write is recorded as `mirrored: false`.
-async function saveSnapshot(root, state, issue, files) {
-  const entry = { createdAt: new Date().toISOString(), version: SNAPSHOT_VERSION, files };
+async function saveSnapshot(root, state, issue, files, scope = []) {
+  const entry = { createdAt: new Date().toISOString(), version: SNAPSHOT_VERSION, files, ...(scope.length ? { scope } : {}) };
   const write = (mirrored) => {
     state.issues[issue] = { ...entry, mirrored };
     return writeText(path.join(root, FILE), `${JSON.stringify(state)}\n`);
@@ -111,7 +112,7 @@ async function breachDrift(root, issue, breach) {
 }
 
 /** Oracle differences of the issue since its start, released ones apart. Null without a snapshot. */
-export async function oracleDrift(root, issue) {
+export async function oracleDrift(root, issue, options = {}) {
   const stored = (await readIntegrity(root)).issues[issue];
   const breach = await mirrorBreach(root, issue, stored);
   if (breach) return breachDrift(root, issue, breach);
@@ -119,9 +120,21 @@ export async function oracleDrift(root, issue) {
   const { files: current, refs } = await collectOracles(root);
   const legacy = storedVersion(stored) < SNAPSHOT_VERSION;
   const { diff, addedTests } = await splitNewTests(root, compareSnapshots(stored.files, current), refs);
+  // An unmirrored entry could have had its scope edited: its scope counts for nothing.
+  const scope = stored.mirrored === false ? [] : stored.scope ?? [];
+  const { tests: scoped, reason } = await issueScoped(root, diff.changed, refs, scope, options);
   const free = releasedBy(await releases(root, issue, stored.createdAt), current);
-  const open = Object.fromEntries(Object.entries(diff).map(([key, list]) => [key, list.filter((rel) => !free(rel))]));
-  return { open, addedTests, released: count(diff) - count(open), current, createdAt: stored.createdAt, legacy };
+  const open = Object.fromEntries(Object.entries(diff).map(([key, list]) => [key, list.filter((rel) => !free(rel) && !scoped.includes(rel))]));
+  const released = count(diff) - count(open) - scoped.length;
+  return { open, addedTests, scopedTests: scoped, scopeNote: reason, released, current, createdAt: stored.createdAt, legacy, scope: stored.scope ?? [] };
+}
+
+// Changed existing plain tests the issue may update (oracle-scope.js); a file
+// the config points to or a __mocks__ file never counts as a plain test.
+async function issueScoped(root, changed, refs, scope, options) {
+  const plain = await plainTestMatcher(root);
+  const candidates = changed.filter((rel) => plain(rel) && !refs.has(rel) && !/(^|\/)__mocks__\//.test(rel));
+  return scopedTests(root, candidates, scope, options);
 }
 
 /** Content an oracle:snapshot override approves: what it releases, as it is now. */
@@ -135,21 +148,29 @@ export async function snapshotApproval(root, issue, finding) {
 
 // Said at start, not only once the gate fails: measuring 1.9.3 with k=5, every
 // T4 and T6 run appended a test to an existing file, failed and redid it in a new one.
-const FROZEN_RULE = 'testes, config de teste (também no package.json/pyproject), arquivos que ela aponta, o runner instalado, .nano/policies, permissions.yml e commands.yml ficam congelados até o fechamento; teste novo vai em arquivo novo';
+const FROZEN_RULE = 'pode atualizar teste existente ligado à issue (listado em files ou que cobre o código que você mudou), sem afrouxar; o resto dos testes, a config de teste, arquivos que ela aponta, o runner e o contrato (.nano/policies, permissions.yml, commands.yml) ficam congelados; teste novo vai em arquivo novo';
 
-/** At start: first snapshot of the issue, or a rewrite once a human released every difference. */
-export async function recordSnapshot(root, issue) {
-  return { ...(await takeSnapshot(root, issue)), rule: FROZEN_RULE };
+/** At start: first snapshot of the issue (with its `files` tests as scope), or a rewrite once a human released every difference. */
+export async function recordSnapshot(root, issue, issueFiles = []) {
+  return { ...(await takeSnapshot(root, issue, issueFiles)), rule: FROZEN_RULE };
 }
 
-async function takeSnapshot(root, issue) {
+// `scopeDropped`: `files` entries that name no tracked test, said at start.
+async function freshSnapshot(root, state, issue, issueFiles) {
+  const oracles = await snapshotOracles(root);
+  const { scope, dropped } = await resolveStartScope(root, issueFiles, Object.keys(oracles));
+  return { status: 'written', ...(await saveSnapshot(root, state, issue, oracles, scope)), ...(dropped.length ? { scopeDropped: dropped } : {}) };
+}
+
+async function takeSnapshot(root, issue, issueFiles) {
   const state = await readIntegrity(root);
   const drift = await oracleDrift(root, issue);
-  if (!drift) return { status: 'written', ...(await saveSnapshot(root, state, issue, await snapshotOracles(root))) };
+  if (!drift) return freshSnapshot(root, state, issue, issueFiles);
   const pending = count(drift.open);
   const files = Object.keys(state.issues[issue]?.files ?? {}).length;
   if (pending || !drift.released) return { status: 'kept', createdAt: drift.createdAt, files, ...(pending ? { pending } : {}) };
-  return { status: 'rewritten', released: drift.released, ...(await saveSnapshot(root, state, issue, drift.current)) };
+  // The scope of the first start stands: a later start cannot widen it.
+  return { status: 'rewritten', released: drift.released, ...(await saveSnapshot(root, state, issue, drift.current, drift.scope ?? [])) };
 }
 
 // An existing test file that changed usually means a test appended to it. The
@@ -159,25 +180,29 @@ const APPENDED_TEST = 'arquivo de teste existente mudou: reverta-o e escreva o t
 const MANIFEST_SLICE = 'package.json, pyproject.toml, setup.cfg e lockfiles: só a config de teste e a versão do runner são oráculo; outras dependências não';
 const LEGACY = 'snapshot de engine anterior não cobria manifesto, arquivo apontado pela config nem runner: humano confirma uma vez com oracle:snapshot';
 
-// Notes that explain go after the file list; the list says what to revert.
+// What the agent does on its own comes first (revert, move the test); a human
+// override is the last line, for a change that is intended and outside the
+// issue's scope — the agent is never sent to ask first.
 function snapshotFix(issue, drift, hints) {
   const files = listed(drift.open);
   const command = `nanoctl override add --issue ${issue} --finding ${SNAPSHOT}`;
+  const notes = drift.breach ? [drift.breach] : hints.appended ? [APPENDED_TEST] : drift.legacy ? [LEGACY] : files.some(isManifest) ? [MANIFEST_SLICE] : [];
   return [
-    `oráculo mudou depois do start; só override humano libera: ${command} "<motivo>"`,
-    ...(drift.breach ? [drift.breach] : hints.appended ? [APPENDED_TEST] : []),
-    `${files.slice(0, 3).join(', ')}${files.length > 3 ? ` (+${files.length - 3})` : ''}: reverta, ou libere um arquivo: ${command}:<arquivo>`,
-    ...(drift.legacy ? [LEGACY] : files.some(isManifest) ? [MANIFEST_SLICE] : [])
+    `reverta ${files.slice(0, 3).join(', ')}${files.length > 3 ? ` (+${files.length - 3})` : ''} e repita o check: fora do escopo da issue`,
+    ...notes,
+    `só se a mudança for intencional fora do escopo, um humano libera: ${command}:<arquivo> "<motivo>"`
   ];
 }
 
 /** Gate of `check --issue`: [] without an issue, a passed entry without a snapshot. */
-export async function snapshotChecks(root, issue) {
+// `options.base`/`memo`: the same task diff oracle:tamper judges (gates.js).
+export async function snapshotChecks(root, issue, options = {}) {
   if (!issue) return [];
-  const drift = await oracleDrift(root, issue);
+  const drift = await oracleDrift(root, issue, options);
   if (!drift) return [{ name: SNAPSHOT, status: 'passed', issue, message: 'sem snapshot do start para esta issue: nada a comparar' }];
   const pending = count(drift.open);
-  const gate = { name: SNAPSHOT, status: pending ? 'failed' : 'passed', issue, ...drift.open, addedTests: drift.addedTests, released: drift.released };
+  const note = drift.scopeNote ? { scopeNote: drift.scopeNote } : {};
+  const gate = { name: SNAPSHOT, status: pending ? 'failed' : 'passed', issue, ...drift.open, addedTests: drift.addedTests, scopedTests: drift.scopedTests ?? [], ...note, released: drift.released };
   if (!pending) return [gate];
   const fix = snapshotFix(issue, drift, { appended: drift.open.changed.some(await plainTestMatcher(root)) });
   return [{ ...gate, message: drift.breach ?? `${pending} arquivo(s) de oráculo mudaram depois do start`, fix }];

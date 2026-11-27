@@ -19,6 +19,7 @@ import { autonomyOf } from './autonomy.js';
 import { recordFailures } from './failure-log.js';
 import { failureContext } from './failure-context.js';
 import { recordSnapshot } from './integrity.js';
+import { issueFiles } from './oracle-scope.js';
 import { recordCheckpoint, rollbackStep, withRollback } from './checkpoint.js';
 import { withFixes, fixFor } from './fixes.js';
 import { nextForStart, nextForCheck, nextForAccept, nextForReceipt, budgetState, finish } from './next.js';
@@ -133,8 +134,8 @@ export async function startFlow(root, args = {}) {
   const issue = issueOf(args);
   const chosen = await startTier(root, args, issue);
   const report = await start(root, { issueId: issue, inputPath: args.inputPath, write: args.write !== false, tier: chosen.tier });
-  // Spec 007 RF-A5-1: oracles are fingerprinted once the issue is ready, whatever `write` says.
-  const integrity = report.ready ? await recordSnapshot(root, report.issue.id) : undefined;
+  // RF-A5-1/A5-4: oracles fingerprinted once ready (whatever `write` says); `files` now = test scope.
+  const integrity = report.ready ? await recordSnapshot(root, report.issue.id, await issueFiles(root, report.issue.id, args.inputPath)) : undefined;
   await recordQuestions(root, issue, report.questions);
   const ctx = await flowContext(root, issue, { inputPath: args.inputPath });
   const tail = await planned(root, issue, ctx, nextForStart(report, ctx));
