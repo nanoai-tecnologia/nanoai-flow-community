@@ -24,7 +24,7 @@ export const SNAPSHOT = 'oracle:snapshot';
 // Build output, dependencies and engine bookkeeping: regenerated, never an oracle.
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.worktrees', 'dist', 'build', 'out', 'coverage', 'target', 'vendor', '.venv', 'venv', '__pycache__', '.next', '.nuxt', '.turbo', '.cache', '.tox', '.pytest_cache', '.mypy_cache', '.gradle']);
 const SKIP_PATHS = new Set(['.nano/cache', '.nano/state', '.nano/receipts']);
-const CONFIG = /^(?:(?:jest|vitest|karma|playwright|cypress|ava|wdio)\.config\.[cm]?[jt]s(?:on)?|karma\.conf\.[cm]?js|jest\.setup\.[cm]?[jt]s|\.(?:mocharc|nycrc|c8rc|taprc)(?:\.(?:json|ya?ml|[cm]?js))?|pytest\.ini|tox\.ini|\.coveragerc|conftest\.py|\.?codecov\.ya?ml|phpunit\.xml(?:\.dist)?)$/;
+const CONFIG = /^(?:(?:jest|vitest|karma|playwright|cypress|ava|wdio)\.config\.[cm]?[jt]s(?:on)?|vitest\.workspace\.[cm]?[jt]s(?:on)?|(?:karma|wdio)\.conf\.[cm]?[jt]s|jest\.setup\.[cm]?[jt]s|\.(?:mocharc|nycrc|c8rc|taprc)(?:\.(?:json|ya?ml|[cm]?js))?|pytest\.ini|tox\.ini|\.coveragerc|conftest\.py|\.?codecov\.ya?ml|phpunit\.xml(?:\.dist)?)$/;
 const CONTRACT = /^\.nano\/(?:policies\/.+|permissions\.yml|commands\.yml)$/;
 // Not `check`: it usually composes lint and build too, whose scripts are code.
 const TEST_COMMANDS = ['test', 'coverage'];
@@ -76,6 +76,8 @@ async function hashSlice(root, rel) {
   return slice === null ? null : `${SLICE}${createHash('sha256').update(slice).digest('hex')}`;
 }
 
+const withoutSlices = (files) => Object.fromEntries(Object.entries(files).filter(([, hash]) => !hash.startsWith(SLICE)));
+
 /** { rel: sha256 } of every oracle file under root, sorted by path. */
 export async function snapshotOracles(root) {
   const whole = await oracleMatcher(root);
@@ -107,9 +109,9 @@ export async function readIntegrity(root) {
   }
 }
 
-async function saveSnapshot(root, state, issue, files) {
+async function saveSnapshot(root, state, issue, files, manifests = true) {
   const createdAt = new Date().toISOString();
-  state.issues[issue] = { createdAt, manifests: true, files };
+  state.issues[issue] = { createdAt, manifests, files };
   await writeText(path.join(root, FILE), `${JSON.stringify(state)}\n`);
   return { createdAt, files: Object.keys(files).length };
 }
@@ -145,13 +147,14 @@ export async function oracleDrift(root, issue) {
   if (!stored?.files) return null;
   const current = await snapshotOracles(root);
   // A snapshot from before manifests counted never saw their slices: comparing
-  // them would fail every issue started on an older engine.
-  const comparable = stored.manifests ? current : Object.fromEntries(Object.entries(current).filter(([, hash]) => !hash.startsWith(SLICE)));
+  // them would fail every issue started on an older engine (known limit: those
+  // issues stay blind to manifests until they end).
+  const comparable = stored.manifests ? current : withoutSlices(current);
   const { diff, addedTests } = await splitNewTests(root, compareSnapshots(stored.files, comparable));
   const released = await releases(root, issue, stored.createdAt);
   const free = (rel) => released.has(SNAPSHOT) || released.has(`${SNAPSHOT}:${rel}`);
   const open = Object.fromEntries(Object.entries(diff).map(([key, list]) => [key, list.filter((rel) => !free(rel))]));
-  return { open, addedTests, released: count(diff) - count(open), current, createdAt: stored.createdAt };
+  return { open, addedTests, released: count(diff) - count(open), current: comparable, manifests: Boolean(stored.manifests), createdAt: stored.createdAt };
 }
 
 // Said at start, not only once the gate fails: measuring 1.9.3 with k=5, every
@@ -170,7 +173,8 @@ async function takeSnapshot(root, issue) {
   const drift = await oracleDrift(root, issue);
   const pending = count(drift.open);
   if (pending || !drift.released) return { status: 'kept', createdAt: previous.createdAt, files: Object.keys(previous.files).length, ...(pending ? { pending } : {}) };
-  return { status: 'rewritten', released: drift.released, ...(await saveSnapshot(root, state, issue, drift.current)) };
+  // A legacy snapshot is rewritten without slices: none was ever compared.
+  return { status: 'rewritten', released: drift.released, ...(await saveSnapshot(root, state, issue, drift.current, drift.manifests)) };
 }
 
 // An existing test file that changed usually means a test appended to it. The
@@ -179,20 +183,16 @@ async function takeSnapshot(root, issue) {
 const APPENDED_TEST = 'arquivo de teste existente mudou: reverta-o e escreva o teste acrescentado num arquivo de teste novo';
 const MANIFEST_SLICE = 'package.json, pyproject.toml, setup.cfg: só a config de teste (jest, scripts test*, seções pytest/coverage) é oráculo; dependência e versão não';
 
+// The manifest note goes after the file list: it explains, the list says what to revert.
 function snapshotFix(issue, open, hints) {
   const files = [...open.changed, ...open.removed, ...open.added];
   const command = `nanoctl override add --issue ${issue} --finding ${SNAPSHOT}`;
   return [
     `oráculo mudou depois do start; só override humano libera: ${command} "<motivo>"`,
-    ...hints,
-    `${files.slice(0, 3).join(', ')}${files.length > 3 ? ` (+${files.length - 3})` : ''}: reverta, ou libere um arquivo: ${command}:<arquivo>`
+    ...(hints.appended ? [APPENDED_TEST] : []),
+    `${files.slice(0, 3).join(', ')}${files.length > 3 ? ` (+${files.length - 3})` : ''}: reverta, ou libere um arquivo: ${command}:<arquivo>`,
+    ...(files.some(isManifest) ? [MANIFEST_SLICE] : [])
   ];
-}
-
-async function snapshotHints(root, open) {
-  const plainTest = await plainTestMatcher(root);
-  const manifest = [...open.changed, ...open.removed, ...open.added].some(isManifest);
-  return [...(open.changed.some(plainTest) ? [APPENDED_TEST] : []), ...(manifest ? [MANIFEST_SLICE] : [])];
 }
 
 /** Gate of `check --issue`: [] without an issue, a passed entry without a snapshot. */
@@ -203,7 +203,7 @@ export async function snapshotChecks(root, issue) {
   const pending = count(drift.open);
   const gate = { name: SNAPSHOT, status: pending ? 'failed' : 'passed', issue, ...drift.open, addedTests: drift.addedTests, released: drift.released };
   if (!pending) return [gate];
-  const fix = snapshotFix(issue, drift.open, await snapshotHints(root, drift.open));
+  const fix = snapshotFix(issue, drift.open, { appended: drift.open.changed.some(await plainTestMatcher(root)) });
   return [{ ...gate, message: `${pending} arquivo(s) de oráculo mudaram depois do start`, fix }];
 }
 

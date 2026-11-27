@@ -5,40 +5,91 @@ import path from 'node:path';
 // change how the existing tests run as much as a jest.config.js or pytest.ini
 // does, so that slice is an oracle. Dependencies, version and the other
 // scripts stay code: an agent adds a dependency without asking a human.
+// Known limit: files the slice points to (setupFiles, plugins) are followed
+// only when they are oracles on their own (test files, configs).
 
 const PACKAGE_KEYS = ['jest', 'mocha', 'ava', 'c8', 'nyc', 'vitest', 'tap', 'jasmine', 'karma', 'playwright', 'cypress'];
 // `npm test` also runs pretest and posttest.
 const TEST_SCRIPT = /^(pre|post)?(test|coverage)(:|$)/;
+// Scripts a test script runs by name: `npm run unit`, `yarn unit`, `run-s a b`.
+const RUN_SCRIPT = /\b(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+)?([\w:.-]+)/g;
+const RUN_ALL = /\b(?:run-s|run-p|npm-run-all)\s+([^&|;]+)/g;
 const SECTIONS = {
-  'pyproject.toml': /^\[tool\.(pytest|coverage)(\.|\])/,
-  'setup.cfg': /^\[(tool:pytest|pytest|coverage:[^\]]+)\]/
+  'pyproject.toml': /^tool\.(pytest|coverage)(\.|$)/,
+  'setup.cfg': /^(tool:pytest|pytest|coverage:.+)$/
+};
+// Outside a matching section, any line naming the runner still counts: TOML
+// dotted keys (`pytest.ini_options.addopts` under [tool]) and inline tables.
+// A dependency such as `"pytest-mock>=3"` is not a key and stays free.
+const MENTION = /^(?:tool\s*\.\s*)?["']?(?:pytest|coverage)["']?\s*[.=]|^tool\s*=\s*\{.*\b(?:pytest|coverage)\b/;
+
+export const isManifest = (rel) => {
+  const name = path.posix.basename(rel);
+  return name === 'package.json' || Object.hasOwn(SECTIONS, name);
 };
 
-export const isManifest = (rel) => path.posix.basename(rel) === 'package.json' || path.posix.basename(rel) in SECTIONS;
+function scriptsRun(body) {
+  const names = [...body.matchAll(RUN_SCRIPT)].map((match) => match[1]);
+  for (const match of body.matchAll(RUN_ALL)) names.push(...match[1].trim().split(/\s+/).filter((word) => !word.startsWith('-')));
+  return names;
+}
+
+// Test scripts plus every script they run by name, transitively.
+function testScripts(scripts) {
+  const picked = new Set(Object.keys(scripts).filter((name) => TEST_SCRIPT.test(name)));
+  const queue = [...picked];
+  while (queue.length) {
+    for (const name of scriptsRun(String(scripts[queue.shift()] ?? ''))) {
+      if (!Object.hasOwn(scripts, name) || picked.has(name)) continue;
+      picked.add(name);
+      queue.push(name);
+    }
+  }
+  return [...picked].sort().map((name) => [name, scripts[name]]);
+}
 
 function packageSlice(text) {
   let pkg;
   try {
-    pkg = JSON.parse(text);
+    pkg = JSON.parse(text.replace(/^﻿/, ''));
   } catch {
     // Unreadable as JSON: no way to tell the slices apart, so all of it counts.
     return text.trim() ? { unparsable: text } : null;
   }
   const slice = Object.fromEntries(PACKAGE_KEYS.filter((key) => pkg?.[key] !== undefined).map((key) => [key, pkg[key]]));
-  const scripts = Object.entries(pkg?.scripts ?? {}).filter(([name]) => TEST_SCRIPT.test(name)).sort(([a], [b]) => a.localeCompare(b));
+  const scripts = pkg?.scripts && typeof pkg.scripts === 'object' ? testScripts(pkg.scripts) : [];
   if (scripts.length) slice.scripts = Object.fromEntries(scripts);
   return Object.keys(slice).length ? slice : null;
 }
 
-// Lines of the matching sections, comments and blank lines dropped: editing a
-// comment does not change how the tests run.
+// `[ tool."pytest".ini_options ]` → `tool.pytest.ini_options`; null when not a header.
+function headerName(line) {
+  const match = line.match(/^\[\[?([^[\]]+)\]\]?\s*(?:[#;].*)?$/);
+  return match ? match[1].replace(/["'\s]/g, '') : null;
+}
+
+// Brackets and multi-line strings of the value lines, so a line inside them
+// never reads as a header or a comment.
+function nextState(state, line) {
+  const quotes = (line.match(/"""|'''/g) ?? []).length;
+  const bare = line.replace(/"[^"]*"|'[^']*'/g, '');
+  const depth = state.string ? state.depth : Math.max(0, state.depth + (bare.match(/\[/g) ?? []).length - (bare.match(/\]/g) ?? []).length);
+  return { depth, string: quotes % 2 ? !state.string : state.string };
+}
+
+// Lines of the matching sections and lines naming the runner elsewhere;
+// comments and blank lines dropped: editing a comment changes no test run.
 function sectionSlice(text, header) {
   const lines = [];
   let inside = false;
-  for (const raw of text.split(/\r?\n/)) {
+  let state = { depth: 0, string: false };
+  for (const raw of text.replace(/^﻿/, '').split(/\r?\n/)) {
     const line = raw.trim();
-    if (line.startsWith('[')) inside = header.test(line);
-    if (inside && line && !/^[#;]/.test(line)) lines.push(line);
+    const name = state.depth || state.string ? null : headerName(line);
+    if (name !== null) inside = header.test(name);
+    else state = nextState(state, line);
+    const comment = !state.string && /^[#;]/.test(line);
+    if (line && !comment && (inside || MENTION.test(line))) lines.push(name !== null ? `[${name}]` : line);
   }
   return lines.length ? lines : null;
 }
