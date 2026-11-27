@@ -104,10 +104,18 @@ test('next: accept com tier-underdeclared → nano_start na faixa mínima', () =
   assert.deepEqual(steps[0].args, { issue: 'I-1', tier: 'standard' });
 });
 
-test('next: accept com oracle:tamper → humano (override ou reverter)', () => {
+test('next: accept com oracle:tamper → o agente reverte e repete o check, sem pedir humano de cara', () => {
   const steps = nextForAccept({ status: 'failed', gaps: [{ kind: 'oracle:tamper', severity: 'blocker', message: 'x', fix: ['tests/a.test.js: teste apagado'] }] }, {});
-  assert.equal(steps[0].tool, null);
+  assert.equal(steps[0].tool, 'nano_run_check');
+  assert.match(steps[0].why, /oracle:tamper: reverta/);
   assert.deepEqual(steps[0].fix, ['tests/a.test.js: teste apagado']);
+});
+
+test('next: oracle reprovando de novo e de novo no accept escala para humano', () => {
+  const failures = { gate: 'oracle:snapshot', count: 3, escalateAfter: 3 };
+  const steps = nextForAccept({ status: 'failed', gaps: [{ kind: 'oracle:snapshot', severity: 'blocker', message: 'x', fix: ['reverta tests/a.test.js'] }] }, { failures });
+  assert.equal(steps[0].tool, null);
+  assert.match(steps[0].why, /falhou 3x seguidas/);
 });
 
 test('next: accept com outro gap → repetir aceite com fix do gap', () => {

@@ -42,6 +42,11 @@ Onda A detalhada; ondas B e C ganham requisitos ao abrir cada marco (ver `execut
 - **RF-A5-1** `start` grava em `.nano/state/integrity.json` (fora do git) o hash de cada arquivo dos oráculos: globs de teste do catálogo, configs de teste/coverage, `.nano/policies/**`, `.nano/permissions.yml`, `.nano/commands.yml`. Por issue.
 - **RF-A5-2** `check` e `accept` com `--issue` comparam o snapshot e reportam `oracle:snapshot` com a lista de arquivos alterados, removidos ou criados nos globs, inclusive fora do git e em arquivo ignorado.
 - **RF-A5-3** O achado só é liberado por override humano por achado e issue (mesmo mecanismo do `oracle:tamper`); o MCP não libera.
+- **RF-A5-4** (2026-11-27, decisão humana pela autonomia) Teste existente no escopo da issue pode mudar sem humano e não é achado do `oracle:snapshot`. Está no escopo o teste que:
+  - aparece no diff da tarefa, para o `oracle:tamper` julgar afrouxamento;
+  - e foi listado em `files` da issue no `start`, ou alcança pelo grafo de imports o código que o diff muda.
+
+  O escopo do `start` fica no snapshot, coberto pelo espelho; um `files` acrescentado depois não o amplia. Teste ignorado pelo git, config de teste, runner e contrato seguem congelados. Diante de `oracle:snapshot` ou `oracle:tamper`, o `next` manda o agente reverter, nunca pedir humano primeiro; o override humano fica para mudança intencional fora do escopo.
 
 ### A6 — orçamento antes de estourar
 

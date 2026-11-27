@@ -15,23 +15,27 @@ writeFileSync(process.env.FAKE_MARK, 'ran');
 process.exit(Number(process.env.FAKE_EXIT));
 `;
 
+// Gate script, fake CLI and the env pointing at them, inside `dir`.
+function stopGateFixture(dir, checkExit, { nano, fromSubdir }) {
+  if (nano) mkdirSync(path.join(dir, '.nano'));
+  const cwd = fromSubdir ? path.join(dir, 'sub') : dir;
+  if (fromSubdir) mkdirSync(cwd);
+  const gate = path.join(dir, 'stop-gate.mjs');
+  const fake = path.join(dir, 'fake-cli.mjs');
+  const mark = path.join(dir, 'check-ran');
+  writeFileSync(gate, gateScriptTargets()[0].content);
+  writeFileSync(fake, FAKE_CLI);
+  const env = { ...process.env, NANO_CLI: `"${process.execPath}" "${fake}"`, FAKE_MARK: mark, FAKE_EXIT: String(checkExit) };
+  delete env.CLAUDE_PROJECT_DIR;
+  if (fromSubdir) env.CLAUDE_PROJECT_DIR = dir;
+  return { cwd, gate, mark, env };
+}
+
 function runStopGate(input, checkExit, { stdinIgnored = false, nano = false, fromSubdir = false } = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'nano-stop-gate-'));
   try {
-    if (nano) mkdirSync(path.join(dir, '.nano'));
-    const cwd = fromSubdir ? path.join(dir, 'sub') : dir;
-    if (fromSubdir) mkdirSync(cwd);
-    const gate = path.join(dir, 'stop-gate.mjs');
-    const fake = path.join(dir, 'fake-cli.mjs');
-    const mark = path.join(dir, 'check-ran');
-    writeFileSync(gate, gateScriptTargets()[0].content);
-    writeFileSync(fake, FAKE_CLI);
-    const env = { ...process.env, NANO_CLI: `"${process.execPath}" "${fake}"`, FAKE_MARK: mark, FAKE_EXIT: String(checkExit) };
-    delete env.CLAUDE_PROJECT_DIR;
-    if (fromSubdir) env.CLAUDE_PROJECT_DIR = dir;
-    const options = stdinIgnored
-      ? { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
-      : { cwd, input, env, encoding: 'utf8' };
+    const { cwd, gate, mark, env } = stopGateFixture(dir, checkExit, { nano, fromSubdir });
+    const options = stdinIgnored ? { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] } : { cwd, input, env, encoding: 'utf8' };
     const result = spawnSync(process.execPath, [gate], options);
     const pointer = path.join(dir, '.nano', 'state', 'transcript.json');
     return { status: result.status, stderr: result.stderr, checkRan: existsSync(mark), pointer: existsSync(pointer) ? JSON.parse(readFileSync(pointer, 'utf8')) : null };

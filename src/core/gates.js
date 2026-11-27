@@ -165,7 +165,7 @@ async function appendExecutionGates(root, quality, options, checks) {
   await scopeGate(root, options, checks);
   await verificationProofGate(root, quality, checks, options);
   checks.push(await tamperGate(root, { issue: options.issue, base: options.base, memo: options.memo }));
-  checks.push(...await snapshotChecks(root, options.issue));
+  checks.push(...await snapshotChecks(root, options.issue, { base: options.base, memo: options.memo }));
   if (!options.skipProjectCommands && projectReady) await runProjectCommand(root, options, checks);
   await coverageGate(root, quality, options, checks);
   await catalogGate(root, options, 'audit', 'security:dependencies', checks);

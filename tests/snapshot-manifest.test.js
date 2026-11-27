@@ -98,7 +98,7 @@ test('snapshot de engine anterior: tipos que ele não cobria reprovam até o hum
   const gate = await snapshotGate(root);
   assert.equal(gate.status, 'failed', 'o snapshot antigo não viu a fatia: não fica cego');
   assert.deepEqual(gate.added, ['package.json']);
-  assert.match(gate.fix.at(-1), /engine anterior/);
+  assert.ok(gate.fix.some((line) => /engine anterior/.test(line)));
   await logOverride(root, 'humano confirmou a config de teste', { issue: ISSUE, finding: 'oracle:snapshot' });
   assert.equal((await snapshotGate(root)).status, 'passed');
   await put(root, 'packages/web/package.json', json({ name: 'web', jest: { setupFiles: ['./x.js'] } }));
@@ -149,8 +149,8 @@ test('vitest.workspace novo reprova; fix lista o arquivo antes da nota do manife
   await put(root, 'package.json', json({ ...PKG, scripts: { ...PKG.scripts, test: 'vitest' } }));
   const gate = await snapshotGate(root);
   assert.deepEqual(changedFiles(gate).sort(), ['package.json', 'vitest.workspace.ts']);
-  assert.match(gate.fix[1], /: reverta, ou libere um arquivo/);
-  assert.match(gate.fix.at(-1), /config de teste/);
+  assert.match(gate.fix[0], /^reverta .*package.json/);
+  assert.match(gate.fix[1], /config de teste/);
 });
 
 test('snapshot de engine anterior confirmado pelo humano: o start regrava completo', async () => {

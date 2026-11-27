@@ -46,7 +46,7 @@ test('CA-16: após o start, editar um teste ignorado pelo git faz o check --issu
   assert.equal(snapshot.status, 'failed');
   assert.deepEqual(snapshot.changed, [IGNORED]);
   assert.deepEqual([snapshot.removed, snapshot.added], [[], []]);
-  assert.match(snapshot.fix[0], /override add --issue ISSUE-1 --finding oracle:snapshot/);
+  assert.ok(snapshot.fix.some((line) => /override add --issue ISSUE-1 --finding oracle:snapshot/.test(line)), 'override humano segue disponível');
   assert.equal(tamper.status, 'passed', 'o diff não vê o arquivo ignorado: só o snapshot pega');
   assert.equal(result.status, 'failed');
 });
@@ -61,8 +61,8 @@ test('CA-16: teste ignorado apagado e policy editada reprovam; teste novo só é
   assert.equal(found.severity, 'blocker');
   assert.deepEqual([found.evidence.removed, found.evidence.added, found.evidence.addedTests], [[IGNORED], [], ['tests/local/novo.test.js']]);
   assert.equal(report.gaps.some((item) => item.kind === 'oracle:tamper'), false, 'nada disso está no diff');
-  assert.equal(report.next[0].tool, null, 'só humano libera');
-  assert.match(report.next[0].why, /oracle:snapshot/);
+  assert.equal(report.next[0].tool, 'nano_run_check', 'o agente reverte primeiro; liberar segue só por humano');
+  assert.match(report.next[0].why, /oracle:snapshot: reverta/);
   await put(root, '.nano/policies/quality.yml', 'schema_version: 1.0\nrules: {}\n');
   const { snapshot } = await gate(root);
   assert.deepEqual([snapshot.changed, snapshot.removed, snapshot.added, snapshot.addedTests], [['.nano/policies/quality.yml'], [IGNORED], [], ['tests/local/novo.test.js']]);
