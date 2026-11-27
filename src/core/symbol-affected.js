@@ -5,7 +5,8 @@ import { readProject } from './config.js';
 import { isTestFile, testsReaching } from './graph.js';
 import { supportsSymbols, inclusiveEnd, rawSymbols, localView } from './analyzers/symbols.js';
 import { enclosing } from './analyzers/symbol-common.js';
-import { callersOf, closure, topLevelUse, fallbackOf } from './graph-symbols.js';
+import { callersOf, fallbackOf } from './graph-symbols.js';
+import { closure, topLevelUse } from './symbol-view.js';
 
 // Symbol-level narrowing of `check --affected` (spec 007, RF-C4-9). Opt-in
 // (`graph.symbol_affected: true` in .nano/project.yml, default false). A

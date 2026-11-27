@@ -73,11 +73,16 @@ function skipNonCode(text, index) {
   return index;
 }
 
-/** 1 for every character that is code; 0 inside strings, comments, templates and regexes. */
+/**
+ * 1 for every character that is code; 0 inside strings, comments, templates and
+ * regexes. The closing quote of a string or template is code: the literal
+ * reads as an operand before a sign (`'a' + b`).
+ */
 export function codeMask(text) {
   const mask = new Uint8Array(text.length);
   for (let index = 0; index < text.length;) {
     const skip = skipNonCode(text, index);
+    if (skip > index && text[index] !== '/' && /['"`]/.test(text[skip - 1])) mask[skip - 1] = 1;
     if (skip > index) { index = skip; continue; }
     mask[index] = 1;
     index += 1;
@@ -85,14 +90,11 @@ export function codeMask(text) {
   return mask;
 }
 
-// A unary sign (`-1`, `+x`) is not arithmetic between two operands; a literal
-// (string, template) before the sign is an operand.
-function binaryContext(text, index) {
-  return /[\w$)\]`'"]/.test(text[previousCode(text, index)] ?? '');
-}
-
 export const JS = {
-  files: /\.(?:[cm]?js|jsx|ts|tsx)$/, mask: codeMask, token: TOKEN, binary: binaryContext,
+  files: /\.(?:[cm]?js|jsx|ts|tsx)$/, mask: codeMask, token: TOKEN, operand: /[\w$)\]`'"]/,
+  // Only plain JS has a syntax check; TS and JSX mutants run as they are.
+  compile: (file) => (/\.[cm]?js$/.test(file) ? `"${process.execPath}" --check "${file}"` : null),
+  crash: /\bSyntaxError\b|ERR_MODULE_NOT_FOUND|Cannot find module/,
   swap: { '===': ['!==', 'comparison'], '!==': ['===', 'comparison'], '&&': ['||', 'logical'], '||': ['&&', 'logical'], true: ['false', 'boolean'], false: ['true', 'boolean'] },
   skip: /^\s*(?:import|export\s+(?:\*|\{[^}]*\})\s+from)\b/, stops: ';}', none: 'undefined',
   head: /\bif\s*\(/, ends: (text, index) => text[index] === ')', negate: (condition) => `!(${condition})`

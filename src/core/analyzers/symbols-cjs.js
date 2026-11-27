@@ -9,7 +9,8 @@ import { closeOf, exportName } from './symbol-common.js';
 const ID = '[A-Za-z_$][\\w$]*';
 const MENTION = /(?<![\w$.])(?:module\.exports|exports\.[A-Za-z_$])/g;
 const ASSIGN = new RegExp(`(module\\.)?exports(?:\\.(${ID}))?\\s*=(?!=)\\s*`, 'y');
-const NAME_ONLY = new RegExp(`^(${ID})\\s*(?:;|$)`, 'm');
+// The whole value is one name: anchored at the value, ending at `;` or at its own line end.
+const NAME_ONLY = new RegExp(`^(${ID})[ \\t]*(?:;|\\r?\\n|$)`);
 const ALIAS = new RegExp(`^(${ID})(?:\\s*:\\s*(${ID}))?$`);
 const INLINE = new RegExp(`^(?:async\\s+)?\\*?\\s*(${ID})\\s*[(:]`);
 

@@ -7,17 +7,21 @@ import { PHP } from './symbols-php.js';
 import { nameOffsets, record } from './symbol-common.js';
 
 // Symbol analyzers per language (spec 007, C4): each one is `{ symbols, code,
-// inclusive? }` — raw symbols of a text, its masked code with a line lookup,
-// and whether a body's last line is code (Python) rather than a closing `}`.
-// A file of any other language carries no `sym`; every symbol query on it
-// answers with the file fallback (RF-C4-8).
+// inclusive?, mark }` — raw symbols of a text, its masked code with a line
+// lookup, whether a body's last line is code (Python) rather than a closing
+// `}`, and the version of its extraction (imports and symbols). A file of any
+// other language carries no `sym`; every symbol query on it answers with the
+// file fallback (RF-C4-8).
 
-const JS = { symbols: jsSymbols, code: jsCode };
+const JS = { symbols: jsSymbols, code: jsCode, mark: 2 };
 const LANGUAGES = new Map([
   ...['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx'].map((ext) => [ext, JS]),
-  ['.py', { symbols: pySymbols, code: pyCode, inclusive: true }], ['.go', GO], ['.java', JAVA], ['.php', PHP]
+  ['.py', { symbols: pySymbols, code: pyCode, inclusive: true, mark: 1 }], ['.go', { ...GO, mark: 1 }], ['.java', { ...JAVA, mark: 1 }], ['.php', { ...PHP, mark: 1 }]
 ]);
 const language = (file) => LANGUAGES.get(path.extname(file).toLowerCase()) ?? null;
+
+/** Extraction mark per extension: bump a language's `mark` and an older graph.json rereads only its files. */
+export const SYMBOL_MARKS = Object.fromEntries([...LANGUAGES].map(([ext, lang]) => [ext, lang.mark]));
 
 export const supportsSymbols = (file) => language(file) !== null;
 

@@ -12,7 +12,7 @@ export { codeMask } from './mutation-js.js';
 // comments are never touched: the mask marks which characters are code.
 
 const LANGUAGES = [JS, PYTHON];
-const languageOf = (file) => LANGUAGES.find((language) => language.files.test(file));
+export const languageOf = (file) => LANGUAGES.find((language) => language.files.test(file));
 export const MUTABLE = { test: (file) => Boolean(languageOf(file)) };
 
 const SHARED = {
@@ -24,6 +24,15 @@ const BINARY = new Set(['+', '-', '*', '/']);
 const mutant = (start, token, replacement, operator) => ({ start, end: start + token.length, original: token, replacement, operator });
 const delta = (char) => ('([{'.includes(char) ? 1 : ')]}'.includes(char) ? -1 : 0);
 
+// A sign is arithmetic only after an operand: the previous code character
+// (comments skipped) matches `lang.operand` and is not the end of a word
+// after which a sign is unary (`lang.unary`: `return -x` in Python).
+function binaryContext(text, mask, index, lang) {
+  let before = index - 1;
+  while (before >= 0 && (!mask[before] || /\s/.test(text[before]))) before -= 1;
+  return lang.operand.test(text[before] ?? '') && !lang.unary?.test(text.slice(Math.max(0, before - 10), before + 1));
+}
+
 function operatorMutants(text, mask, from, to, lang) {
   const found = [];
   for (let index = from; index < to; index += 1) {
@@ -32,7 +41,7 @@ function operatorMutants(text, mask, from, to, lang) {
     const token = lang.token.exec(text)?.[0];
     if (!token) continue;
     const swap = Object.hasOwn(lang.swap, token) ? lang.swap[token] : SHARED[token];
-    if (swap && (!BINARY.has(token) || lang.binary(text, index))) found.push(mutant(index, token, swap[0], swap[1]));
+    if (swap && (!BINARY.has(token) || binaryContext(text, mask, index, lang))) found.push(mutant(index, token, swap[0], swap[1]));
     index += token.length - 1;
   }
   return found;

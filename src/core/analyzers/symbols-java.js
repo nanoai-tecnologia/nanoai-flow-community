@@ -5,9 +5,11 @@ import { braceLanguage, statements } from './symbols-brace.js';
 // (methods, fields, nested types); exported = not `private`. `import a.b.C`
 // binds the class (its `C.member` uses and `C` itself; `C` used whole, as in
 // `new C()`, may call any instance method: `instance-use`); `import static
-// a.b.C.m` binds `m`; wildcards are doubts.
+// a.b.C.m` binds `m`; wildcards are doubts. Files of the same declared package
+// share it (`ns:` edges in imports.js).
 
-const MODS = '(?<mods>(?:(?:public|protected|private|static|final|abstract|sealed|non-sealed|strictfp|synchronized|native|default|transient|volatile)[ \\t]+)*)';
+// Annotations may precede the modifiers on the same line (`@Override public …`).
+const MODS = '(?:@[\\w.]+(?:\\([^)\\n]*\\))?[ \\t]+)*(?<mods>(?:(?:public|protected|private|static|final|abstract|sealed|non-sealed|strictfp|synchronized|native|default|transient|volatile)[ \\t]+)*)';
 const TYPE = new RegExp(`^[ \\t]*${MODS}(?:class|interface|enum|record|@interface)[ \\t]+(?<name>\\w+)`, 'gm');
 const METHOD = new RegExp(`^[ \\t]*${MODS}(?:<[^>\\n]*>[ \\t]*)?(?:[\\w$.<>\\[\\],? ]*[ \\t>\\]])?(?<name>\\w+)(?=[ \\t]*\\()`, 'gm');
 const FIELD = new RegExp(`^[ \\t]*${MODS}[\\w$.<>\\[\\],? ]*[ \\t>\\]](?<name>\\w+)(?=[ \\t]*[=;])`, 'gm');

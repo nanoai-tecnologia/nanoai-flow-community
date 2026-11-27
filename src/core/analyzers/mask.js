@@ -157,23 +157,48 @@ export function maskPython(text) {
 }
 
 // C-family code (Go, Java, PHP): `//` and `/* */` comments, quoted strings,
-// Go raw strings (backticks, no escapes) and Java text blocks; with `hash`
-// (PHP), `#` comments (not `#[` attributes) and strings spanning lines.
-function cStep(state, hash) {
+// Go raw strings (backticks, no escapes) and Java text blocks; for PHP, `#`
+// comments (not `#[` attributes) and strings spanning lines.
+function cStep(state, php = false) {
   const { text, i } = state;
-  if (text.startsWith('//', i) || (hash && text[i] === '#' && text[i + 1] !== '[')) return skipLine(state);
+  if (text.startsWith('//', i) || (php && text[i] === '#' && text[i + 1] !== '[')) return skipLine(state);
   if (text.startsWith('/*', i)) return skipBlock(state, '*/');
   if (text[i] === '`') return skipString(state, '`', true, true);
   if (text.startsWith('"""', i)) return skipString(state, '"""', true);
-  if (text[i] === "'" || text[i] === '"') return skipString(state, text[i], hash);
+  if (text[i] === "'" || text[i] === '"') return skipString(state, text[i], php);
   state.i += 1;
   return undefined;
 }
 
-const C_SPECIAL = /[/'"`#]/g;
+const C_SPECIAL = /[/'"`]/g;
 
-export function maskC(text, hash = false) {
-  return scan(text, C_SPECIAL, (state) => cStep(state, hash));
+export function maskC(text) {
+  return scan(text, C_SPECIAL, cStep);
+}
+
+// PHP heredoc/nowdoc (`<<<ID`, `<<<"ID"`, `<<<'ID'`): the body up to the line
+// that starts with ID is text.
+const HEREDOC = /<<<[ \t]*(['"]?)([A-Za-z_]\w*)\1\r?\n/y;
+
+function phpStep(state) {
+  if (state.text[state.i] !== '<') return cStep(state, true);
+  HEREDOC.lastIndex = state.i;
+  const open = HEREDOC.exec(state.text);
+  if (!open) { state.i += 1; return undefined; }
+  const body = state.i + open[0].length;
+  const close = new RegExp(`^[ \\t]*${open[2]}\\b`, 'm').exec(state.text.slice(body));
+  const end = close ? body + close.index : state.text.length;
+  blank(state, body, end);
+  state.i = end;
+  return undefined;
+}
+
+const PHP_SPECIAL = /[/'"`#<]/g;
+// HTML before `<?php` and after `?>` is text, not code.
+const outsidePhp = (text) => text.replace(/(^|\?>)([\s\S]*?)(?=<\?|$)/g, (_, close, html) => close + html.replace(/[^\r\n]/g, ' '));
+
+export function maskPhp(text) {
+  return scan(outsidePhp(text), PHP_SPECIAL, phpStep);
 }
 
 /** 1-based line of each index, by binary search over line starts. */

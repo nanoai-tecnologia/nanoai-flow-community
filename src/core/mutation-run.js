@@ -4,11 +4,11 @@ import { gitRun } from './git.js';
 import { listCommands } from './commands.js';
 import { readQuality } from './policy.js';
 import { loadGraph, isTestFile, rankedTestsReaching } from './graph.js';
-import { runShell } from './shell.js';
 import { treeState } from './tree-state.js';
 import { progress } from './progress.js';
-import { MUTABLE, mutantsFor, selectMutants, applyMutant } from './mutation.js';
+import { MUTABLE, mutantsFor, selectMutants } from './mutation.js';
 import { makeWorkspace, dropWorkspace } from './mutation-workspace.js';
+import { describe, runMutants, confirmSurvivors } from './mutation-exec.js';
 
 export { makeWorkspace, dropWorkspace };
 
@@ -23,7 +23,6 @@ const MAX_FILES = 50;
 
 const positive = (value, fallback) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : fallback);
 const posix = (value) => value.split('\\').join('/');
-const quote = (file) => (/\s/.test(file) ? `"${file}"` : file);
 
 /**
  * `rules.mutation` of quality.yml: `enabled` (true), `tiers` ([complex]), `max_mutants` (20), `max_tests` (8),
@@ -69,87 +68,17 @@ async function diffMutants(root, diff, max, sources) {
   return selectMutants(all, max);
 }
 
-const testLine = (test, tests) => test.affected_command.replace('{tests}', tests.map(quote).join(' '));
-// No bytecode cache in the copy: a mutant of the same size written in the same
-// second as the cached source would run the stale `.pyc` and survive.
-const runTests = (dir, line, ms) => runShell(line, dir, { firstMs: Math.max(1000, Math.round(ms)), next: async () => 0 }, { PYTHONDONTWRITEBYTECODE: '1' });
-const describe = (item, tests) => ({ file: item.file, line: item.line, operator: item.operator, original: item.original, replacement: item.replacement, tests });
-
-// A mutant cut short by the BUDGET (not by its own timeout) is not counted:
-// a kill must come from the tests, never from the clock of this run.
-async function runMutant(ctx, item, tests) {
-  const remaining = ctx.deadline - Date.now();
-  const limit = Math.min(remaining, ctx.timeoutMs);
-  const file = path.join(ctx.space.dir, item.file);
-  const original = ctx.sources.get(item.file);
-  await fs.writeFile(file, applyMutant(original, item));
-  try {
-    const run = await runTests(ctx.space.dir, testLine(ctx.test, tests), limit);
-    if (run.timedOut && limit < ctx.timeoutMs) return null;
-    return { ...describe(item, tests.length), item, killed: !run.ok };
-  } finally {
-    await fs.writeFile(file, original);
-  }
-}
-
-// Mutants grouped by file, in selection order: one baseline per file serves
-// all of its mutants.
-function byFile(mutants) {
-  const groups = new Map();
-  for (const item of mutants) groups.set(item.file, [...(groups.get(item.file) ?? []), item]);
-  return groups;
-}
-
-// The file's tests, unmutated, in the copy: 'ok', 'red' (not the diff's fault:
-// the file is skipped) or 'cut' (the budget ran out first).
-async function fileBaseline(ctx, file) {
-  const limit = Math.min(ctx.timeoutMs, ctx.deadline - Date.now());
-  const run = await runTests(ctx.space.dir, testLine(ctx.test, ctx.tests.get(file).ranked), limit);
-  if (run.ok) return 'ok';
-  return run.timedOut && limit < ctx.timeoutMs ? 'cut' : 'red';
-}
-
-// First pass: the tests most specific to the file (graph rank, capped at
-// max_tests), so a hub file does not run the whole suite per mutant.
-async function runFile(ctx, items, results) {
-  for (const item of items) {
-    if (ctx.deadline <= Date.now()) return false;
-    const result = await runMutant(ctx, item, ctx.tests.get(item.file).ranked);
-    if (!result) return false;
-    results.push(result);
-  }
-  return true;
-}
-
-async function runMutants(ctx, mutants) {
-  const results = [];
-  for (const [file, items] of byFile(mutants)) {
-    const baseline = ctx.deadline > Date.now() ? await fileBaseline(ctx, file) : 'cut';
-    if (baseline === 'cut') break;
-    if (baseline === 'red') ctx.baselineRed.push(file);
-    else if (!(await runFile(ctx, items, results))) break;
-  }
-  return results;
-}
-
-// A survivor of the capped set is re-run against EVERY test that reaches the
-// file before it counts; without budget left it stays `unconfirmed` (never a blocker).
-async function confirmSurvivors(ctx, results) {
-  for (const [index, result] of results.entries()) {
-    const { ranked, all } = ctx.tests.get(result.file);
-    if (result.killed || all.length <= ranked.length) continue;
-    const again = ctx.deadline > Date.now() ? await runMutant(ctx, result.item, all) : null;
-    results[index] = again ?? { ...result, unconfirmed: true };
-  }
-  return results;
-}
-
-function outcome(ctx, selected, tested, uncovered) {
-  const survived = [...uncovered, ...tested.filter((item) => !item.killed)].map(({ killed, item, ...rest }) => rest);
-  const partial = tested.length + uncovered.length < selected.length;
+// Only kills and survivors score; invalid, timeout, error and unstable mutants
+// are counted apart (zero counts are omitted).
+function outcome(ctx, selected, results, uncovered) {
+  const count = (verdict) => results.filter((item) => item.verdict === verdict).length;
+  const survived = [...uncovered, ...results.filter((item) => item.verdict === 'survived')].map(({ verdict, item, ...rest }) => rest);
+  const killed = count('killed');
+  const apart = Object.fromEntries(['invalid', 'timeout', 'error', 'unstable'].map((verdict) => [verdict, count(verdict)]).filter(([, total]) => total));
+  const partial = results.length + uncovered.length < selected.length;
+  const status = survived.length ? 'survived' : partial ? 'partial' : killed ? 'passed' : 'inconclusive';
   return {
-    status: survived.length ? 'survived' : partial ? 'partial' : 'passed', mutants: selected.length, tested: tested.length + uncovered.length,
-    killed: tested.filter((item) => item.killed).length, survived, partial,
+    status, mutants: selected.length, tested: killed + survived.length, killed, survived, partial, ...apart,
     ...(ctx.baselineRed.length ? { baselineRed: ctx.baselineRed } : {}), durationMs: Date.now() - ctx.startedAt
   };
 }

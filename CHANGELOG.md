@@ -8,10 +8,13 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ### Added
 - **Mutação restrita ao diff também em Python.** O `accept --issue` gera os mesmos mutantes do JS/TS em arquivos `.py` mudados: comparação, `and`/`or`, `True`/`False`, aritmético, `return` → `None` e `if`/`elif` negado. String, comentário e docstring ficam intactos; `**`, `//`, `->` e `:=` nunca viram operador. Mesma cópia isolada, orçamento e faixas (`complex` por padrão); usa o `affected_command` do catálogo e roda sem cache de bytecode, para um `.pyc` velho não esconder mutante.
+- **Mutação: só falha de teste mata.** Mutante que não compila sai como `invalid` (checagem com `node --check` ou `compile` do Python); timeout, erro de import/sintaxe/spawn e teste instável saem como `timeout`, `error` e `unstable`, fora do placar. Sem morto nem sobrevivente, o status é `inconclusive`.
 - **Grafo de símbolos para Go, Java e PHP.** `symbols`, `callers` e `impact arquivo#símbolo` deixam de responder `supported: false` nessas linguagens. Extração léxica (`precision: "lexical"`), com fallback quando há dúvida:
   - Go: funções, métodos (`Tipo.Método`), tipos, `var`/`const`; chamadas `pkg.Nome` com alias, em pacote de vários arquivos.
   - Java: classes e membros (`Classe.membro`), `import` e `import static` (que agora também liga o grafo de arquivos); `new Classe()` vira dúvida `instance-use`.
-  - PHP: funções, classes, métodos e constantes; `use` com alias e `Classe::membro`; `require`/`include` vira dúvida.
+  - PHP: funções, classes, métodos e constantes; `use` com alias, lista e grupo, e `Classe::membro`; `use function`/`use const` e `require`/`include` viram dúvida. HTML fora de `<?php` e heredoc/nowdoc não são lidos como código.
+  - Mesmo pacote sem import (diretório Go, pacote Java, namespace PHP) vira aresta do grafo de arquivos e dúvida `package-scope` na consulta de símbolo: a seleção de testes nunca encolhe em silêncio, e teste Go/Java do mesmo pacote passa a ser alcançado.
+  - Nome ambíguo (`A.run` e `B.run`) cai para o arquivo com `ambiguous-symbol`. A marca do `graph.json` é por linguagem: mudar uma relê só os arquivos dela.
 - **Exports CommonJS analisados.** `module.exports = { a, b: c }`, `module.exports = nome` e `exports.x = …` dizem o que sai do módulo, sem a dúvida `commonjs-exports`. Formas ilegíveis continuam com a dúvida, e o `check --affected` por símbolo agora cai para o arquivo nelas em vez de não selecionar teste nenhum.
 
 ### Fixed
