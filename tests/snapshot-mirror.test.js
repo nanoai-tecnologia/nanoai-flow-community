@@ -55,7 +55,9 @@ test('snapshot apagado do integrity.json reprova e o start não regrava sem huma
   const again = await startFlow(root, { issueId: ISSUE });
   assert.equal(again.integrity.status, 'kept', 'linha de base nova sobre teste enfraquecido exige humano');
   assert.equal((await snapshotGate(root)).status, 'failed');
-  await logOverride(root, 'humano revisou o reinício', { issue: ISSUE, finding: 'oracle:snapshot' });
+  await logOverride(root, 'liberação de outro arquivo', { issue: ISSUE, finding: 'oracle:snapshot' });
+  assert.equal((await startFlow(root, { issueId: ISSUE })).integrity.status, 'kept', 'override genérico não cobre o snapshot apagado');
+  await logOverride(root, 'humano revisou o reinício', { issue: ISSUE, finding: 'oracle:snapshot:.nano/state/integrity.json' });
   assert.equal((await startFlow(root, { issueId: ISSUE })).integrity.status, 'rewritten');
   assert.equal((await snapshotGate(root)).status, 'passed');
 });

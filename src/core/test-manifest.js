@@ -23,7 +23,7 @@ const SECTIONS = {
 // dotted keys (`pytest.ini_options.addopts` under [tool]), inline tables and
 // the runner's own requirement. `"pytest-mock>=3"` names a helper and stays free.
 const MENTION = /^(?:tool\s*\.\s*)?["']?(?:pytest|coverage)["']?\s*[.=]|^tool\s*=\s*\{.*\b(?:pytest|coverage)\b/;
-const BOM = /^﻿/;
+const BOM = /^\uFEFF/;
 
 export const isManifest = (rel) => {
   const name = path.posix.basename(rel);

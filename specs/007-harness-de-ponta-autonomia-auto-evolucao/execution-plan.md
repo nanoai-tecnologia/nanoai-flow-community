@@ -114,13 +114,25 @@ Números dos abstracts; PDFs completos não foram lidos. Esforço: P pequeno, M 
   - `babel.config.*`, `tsconfig.json` e `vite.config.*` entram quando o runner que os lê está em uso;
   - scripts de teste e arquivos apontados entram mesmo dentro de `SKIP_DIRS`; o runner instalado em `node_modules` ou no venv recebe impressão digital por conteúdo;
   - a versão do runner, declarada ou travada, entra na fatia;
-  - issues de snapshot antigo têm os tipos novos reconstruídos pelo git, e o que o git não confirma pede humano.
+  - issues de snapshot antigo reprovam nos tipos novos até o humano confirmar uma vez.
 
-  O que ainda fica de fora:
-  - um agente com escrita fora do projeto pode apagar o espelho junto do snapshot;
-  - os arquivos apontados contam só no primeiro nível: um import dentro do `setupFiles` não conta;
-  - o runner é reconhecido por uma lista de pacotes conhecidos;
-  - `node_modules` aninhados de workspaces ficam fora.
+  A revisão adversarial desse PR achou mais 11 críticos e 19 riscos, corrigidos no mesmo PR:
+  - override genérico liberava o snapshot apagado;
+  - arquivo apontado pela config era isento como "teste novo";
+  - o override não prendia o conteúdo aprovado;
+  - flags `--import`/`--loader` e caminhos sem aspas ficavam de fora;
+  - `.pth`, `sitecustomize` e plugins `[pytest11]` ficavam de fora;
+  - pacotes que o runner carrega ficavam de fora;
+  - leitura travada derrubava o check;
+  - `@types/jest` e `resolved` do lockfile causavam falso positivo;
+  - o espelho tinha chave pelo caminho não resolvido, um arquivo só (corrida entre sessões), erro de leitura tratado como apagado, e `NANO_INTEGRITY_DIR` escondendo o registro.
+
+  A linha de base pelo git para snapshot antigo foi descartada: commit retrodatado se passa por commit anterior ao start.
+
+  Modelo de ameaça, registrado no código (`integrity-mirror.js`): o snapshot para um agente cujas escritas ficam dentro do projeto (camada de permissões, deny list do eval). Um agente com shell irrestrito, rodando como o mesmo usuário do SO, alcança o `~/.nano` e o `.nano/history.jsonl` (onde `nanoctl override add` grava). Contra ele, a garantia é o CI em checkout e instalação limpos, mais o `oracle:tamper` no diff do PR. Ainda fica de fora:
+  - os arquivos apontados contam só no primeiro nível;
+  - outras dependências que o runner carrega além da lista seguem confiáveis;
+  - scripts que um script de teste chama por nome (`npm run lint` dentro do `test`) viram oráculo de propósito: editar esse lint pede humano.
 
 ## Medições
 

@@ -4,14 +4,23 @@
 // how every existing test runs; a test helper such as pytest-mock does not
 // and stays a free dependency.
 
-export const NPM_RUNNERS = ['jest', 'jest-circus', 'jest-runner', 'jest-runtime', 'jest-config', '@jest/core', '@jest/expect', 'expect', 'babel-jest', 'ts-jest', 'vitest', '@vitest/runner', '@vitest/expect', 'mocha', 'ava', 'c8', 'nyc', 'tap', '@playwright/test'];
+// Runners, the packages they load on every run (snapshot, mocks, environments,
+// reporters, transforms) and assertion/hook libraries the tests import.
+export const NPM_RUNNERS = [
+  'jest', 'jest-cli', 'jest-circus', 'jest-runner', 'jest-runtime', 'jest-config', 'jest-snapshot', 'jest-mock',
+  'jest-environment-node', 'jest-environment-jsdom', '@jest/core', '@jest/expect', '@jest/globals', '@jest/reporters', '@jest/transform',
+  'expect', 'babel-jest', 'ts-jest', '@swc/jest', 'vitest', '@vitest/runner', '@vitest/expect', '@vitest/snapshot', '@vitest/spy',
+  'mocha', 'chai', 'sinon', 'ava', 'c8', 'nyc', 'tap', '@playwright/test', 'ts-node', 'tsx', '@babel/register'
+];
 export const PY_RUNNERS = ['pytest', 'coverage', 'pytest-cov'];
 export const PY_RUNNER_MODULES = ['pytest', '_pytest', 'pluggy', 'coverage', 'pytest_cov'];
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 // `"pytest>=8",`, `pytest==8.0`, `pytest = "^8"`, `"coverage[toml]"`; not `pytest-mock`.
 export const PY_RUNNER_REQ = new RegExp(`^["']?(?:${PY_RUNNERS.map(escape).join('|')})["']?\\s*(?:[<>=!~;[,"']|$)`, 'i');
-const NPM_HEADER = new RegExp(`(?:^|[\\s"'/,])(?:${NPM_RUNNERS.map(escape).join('|')})@`);
+// A lock block header starting with the runner's own name (`jest@^29:`,
+// `"jest@^29", …`, pnpm `/jest@29.7.0:`), not `@types/jest@`.
+const NPM_HEADER = new RegExp(`^\\s*["']?\\/?(?:${NPM_RUNNERS.map(escape).join('|')})@`);
 
 const LOCK_NAMES = ['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml'];
 export const isLockfile = (name) => LOCK_NAMES.includes(name);
@@ -31,12 +40,14 @@ export function declaredRunners(pkg) {
 function npmLockSlice(text) {
   let lock;
   try {
-    lock = JSON.parse(text.replace(/^﻿/, ''));
+    lock = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
     return text.trim() ? [text] : null;
   }
-  const pick = ([key, value]) => (runnerOf(key) ? [[key, { version: value?.version, integrity: value?.integrity, resolved: value?.resolved }]] : []);
-  const entries = [...Object.entries(lock?.packages ?? {}), ...Object.entries(lock?.dependencies ?? {})].flatMap(pick);
+  // Version and integrity only: a registry switch (`resolved`) or a lockfile v2
+  // to v3 conversion (drops `dependencies`) changes no runner.
+  const pick = ([key, value]) => (runnerOf(key) ? [[key, { version: value?.version, integrity: value?.integrity }]] : []);
+  const entries = Object.entries(lock?.packages ?? lock?.dependencies ?? {}).flatMap(pick);
   return entries.length ? entries.sort(([a], [b]) => a.localeCompare(b)) : null;
 }
 

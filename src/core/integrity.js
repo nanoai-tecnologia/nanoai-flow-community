@@ -1,10 +1,19 @@
 import path from 'node:path';
 import { readText, writeText, exists } from './fs.js';
 import { readHistory } from './history.js';
-import { snapshotOracles, plainTestMatcher } from './oracle-files.js';
+import { snapshotOracles, collectOracles, plainTestMatcher } from './oracle-files.js';
 import { isManifest } from './test-manifest.js';
 import { writeMirror, mirrorBreach } from './integrity-mirror.js';
-import { SNAPSHOT_VERSION, storedVersion, legacyBaseline } from './integrity-legacy.js';
+
+// Version 1 hashed whole files only, version 2 (#69) added manifest slices,
+// version 3 added referenced files and runner packages (oracle-files.js). An
+// older snapshot never saw the newer kinds, so they come out as added and fail
+// the gate until a human confirms them once (the override approves their
+// current content); `start` then rewrites the snapshot whole. Rebuilding them
+// from git was tried and dropped: commit dates are writable, so a commit made
+// after the start can pass for one made before it.
+const SNAPSHOT_VERSION = 3;
+const storedVersion = (entry) => entry?.version ?? (entry?.manifests ? 2 : 1);
 
 export { snapshotOracles, commandScripts } from './oracle-files.js';
 
@@ -42,19 +51,36 @@ export async function readIntegrity(root) {
   }
 }
 
+// Local file first, mirror after: a failed local write leaves the mirror as it
+// was; a failed mirror write is recorded as `mirrored: false`.
 async function saveSnapshot(root, state, issue, files) {
   const entry = { createdAt: new Date().toISOString(), version: SNAPSHOT_VERSION, files };
-  state.issues[issue] = { ...entry, mirrored: await writeMirror(root, issue, entry) };
-  await writeText(path.join(root, FILE), `${JSON.stringify(state)}\n`);
+  const write = (mirrored) => {
+    state.issues[issue] = { ...entry, mirrored };
+    return writeText(path.join(root, FILE), `${JSON.stringify(state)}\n`);
+  };
+  await write(true);
+  if (!(await writeMirror(root, issue, entry))) await write(false);
   return { createdAt: entry.createdAt, files: Object.keys(files).length };
 }
 
-// Overrides of this issue recorded after the snapshot: `oracle:snapshot`
-// releases every difference, `oracle:snapshot:<file>` only that file. One
-// recorded before the snapshot spoke about an older state and counts for none.
+// Overrides of this issue recorded after the snapshot. One recorded before it
+// spoke about an older state and counts for none.
 async function releases(root, issue, since) {
   const mine = (entry) => entry.type === 'override' && entry.issue === issue && String(entry.finding ?? '').startsWith(SNAPSHOT);
-  return new Set((await readHistory(root)).filter((entry) => mine(entry) && String(entry.at ?? '') >= since).map((entry) => entry.finding));
+  return (await readHistory(root)).filter((entry) => mine(entry) && String(entry.at ?? '') >= since);
+}
+
+// `oracle:snapshot` releases every difference open when it was recorded,
+// `oracle:snapshot:<file>` that file — each only at the content it approved
+// (`approved`, from logOverride); a later edit is a new difference. An entry
+// without `approved` predates this and releases by name.
+function releasedBy(entries, current) {
+  return (rel) => entries.some((entry) => {
+    if (entry.finding !== SNAPSHOT && entry.finding !== `${SNAPSHOT}:${rel}`) return false;
+    if (!entry.approved || typeof entry.approved !== 'object') return true;
+    return Object.hasOwn(entry.approved, rel) && entry.approved[rel] === (current[rel] ?? null);
+  });
 }
 
 const count = (lists) => Object.values(lists).reduce((sum, list) => sum + list.length, 0);
@@ -65,15 +91,19 @@ const listed = (open) => [...(open.tampered ?? []), ...open.changed, ...open.rem
 // reported apart and never fail the gate. New configs, scripts, contract files
 // and anything in the hidden checks directory still do — they change how the
 // existing tests run or what they mean.
-async function splitNewTests(root, diff) {
-  const newTest = await plainTestMatcher(root);
+// A file the test config points to, or one under __mocks__ (jest applies
+// those by name), runs inside every existing test: never exempt as a new test.
+async function splitNewTests(root, diff, refs) {
+  const plain = await plainTestMatcher(root);
+  const newTest = (rel) => plain(rel) && !refs.has(rel) && !/(^|\/)__mocks__\//.test(rel);
   return { diff: { ...diff, added: diff.added.filter((rel) => !newTest(rel)) }, addedTests: diff.added.filter(newTest) };
 }
 
-// The snapshot file was deleted or edited: nothing in it can be compared.
+// The snapshot file was deleted or edited: nothing in it can be compared. Only
+// the release of that very file frees it — a generic oracle:snapshot given for
+// another difference must not also cover a later deletion of the baseline.
 async function breachDrift(root, issue, breach) {
-  const released = await releases(root, issue, breach.createdAt);
-  const free = released.has(SNAPSHOT) || released.has(`${SNAPSHOT}:${STATE}`);
+  const free = (await releases(root, issue, breach.createdAt)).some((entry) => entry.finding === `${SNAPSHOT}:${STATE}`);
   const open = { tampered: free ? [] : [STATE], changed: [], removed: [], added: [] };
   return { open, addedTests: [], released: free ? 1 : 0, current: await snapshotOracles(root), createdAt: breach.createdAt, breach: breach.reason };
 }
@@ -84,14 +114,21 @@ export async function oracleDrift(root, issue) {
   const breach = await mirrorBreach(root, issue, stored);
   if (breach) return breachDrift(root, issue, breach);
   if (!stored?.files) return null;
-  const current = await snapshotOracles(root);
+  const { files: current, refs } = await collectOracles(root);
   const legacy = storedVersion(stored) < SNAPSHOT_VERSION;
-  const base = legacy ? { ...(await legacyBaseline(root, stored, current)), ...stored.files } : stored.files;
-  const { diff, addedTests } = await splitNewTests(root, compareSnapshots(base, current));
-  const released = await releases(root, issue, stored.createdAt);
-  const free = (rel) => released.has(SNAPSHOT) || released.has(`${SNAPSHOT}:${rel}`);
+  const { diff, addedTests } = await splitNewTests(root, compareSnapshots(stored.files, current), refs);
+  const free = releasedBy(await releases(root, issue, stored.createdAt), current);
   const open = Object.fromEntries(Object.entries(diff).map(([key, list]) => [key, list.filter((rel) => !free(rel))]));
   return { open, addedTests, released: count(diff) - count(open), current, createdAt: stored.createdAt, legacy };
+}
+
+/** Content an oracle:snapshot override approves: what it releases, as it is now. */
+export async function snapshotApproval(root, issue, finding) {
+  const drift = await oracleDrift(root, issue);
+  if (!drift) return {};
+  const target = finding.slice(SNAPSHOT.length + 1);
+  const files = target ? [target] : listed(drift.open);
+  return Object.fromEntries(files.map((rel) => [rel, drift.current[rel] ?? null]));
 }
 
 // Said at start, not only once the gate fails: measuring 1.9.3 with k=5, every
@@ -118,7 +155,7 @@ async function takeSnapshot(root, issue) {
 // and the repeated-failure steps keep only the first two (next-failure.js).
 const APPENDED_TEST = 'arquivo de teste existente mudou: reverta-o e escreva o teste acrescentado num arquivo de teste novo';
 const MANIFEST_SLICE = 'package.json, pyproject.toml, setup.cfg e lockfiles: só a config de teste e a versão do runner são oráculo; outras dependências não';
-const LEGACY = 'snapshot de engine anterior não cobria manifesto, arquivo apontado pela config nem runner: o que o git não confirma pede override humano';
+const LEGACY = 'snapshot de engine anterior não cobria manifesto, arquivo apontado pela config nem runner: humano confirma uma vez com oracle:snapshot';
 
 // Notes that explain go after the file list; the list says what to revert.
 function snapshotFix(issue, drift, hints) {
@@ -128,7 +165,7 @@ function snapshotFix(issue, drift, hints) {
     `oráculo mudou depois do start; só override humano libera: ${command} "<motivo>"`,
     ...(drift.breach ? [drift.breach] : hints.appended ? [APPENDED_TEST] : []),
     `${files.slice(0, 3).join(', ')}${files.length > 3 ? ` (+${files.length - 3})` : ''}: reverta, ou libere um arquivo: ${command}:<arquivo>`,
-    ...(drift.legacy && drift.open.added.length ? [LEGACY] : files.some(isManifest) ? [MANIFEST_SLICE] : [])
+    ...(drift.legacy ? [LEGACY] : files.some(isManifest) ? [MANIFEST_SLICE] : [])
   ];
 }
 

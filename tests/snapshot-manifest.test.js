@@ -43,7 +43,8 @@ test('setupFiles do jest no package.json apontando para um arquivo de teste novo
   const gate = await snapshotGate(root);
   assert.equal(gate.status, 'failed');
   assert.deepEqual(gate.changed, ['package.json']);
-  assert.deepEqual(gate.addedTests, ['tests/setup.test.js']);
+  assert.deepEqual(gate.added, ['tests/setup.test.js'], 'arquivo apontado pela config não é teste novo isento');
+  assert.deepEqual(gate.addedTests, []);
   assert.ok(gate.fix.some((line) => /package\.json.*config de teste/.test(line)), 'o fix diz que só a config de teste é oráculo');
 });
 
@@ -91,14 +92,17 @@ async function toLegacy(root) {
   return file;
 }
 
-test('snapshot de engine anterior: o git confirma o package.json que já existia; config de teste nova reprova', async () => {
+test('snapshot de engine anterior: tipos que ele não cobria reprovam até o humano confirmar uma vez', async () => {
   const root = await started({ 'package.json': json(PKG), 'packages/web/package.json': json({ name: 'web' }) });
   await toLegacy(root);
-  assert.equal((await snapshotGate(root)).status, 'passed', 'fatia igual à do commit do start');
-  await put(root, 'packages/web/package.json', json({ name: 'web', jest: { setupFiles: ['./x.js'] } }));
   const gate = await snapshotGate(root);
-  assert.equal(gate.status, 'failed', 'manifesto sem config no start não fica cego');
-  assert.deepEqual(gate.added, ['packages/web/package.json']);
+  assert.equal(gate.status, 'failed', 'o snapshot antigo não viu a fatia: não fica cego');
+  assert.deepEqual(gate.added, ['package.json']);
+  assert.match(gate.fix.at(-1), /engine anterior/);
+  await logOverride(root, 'humano confirmou a config de teste', { issue: ISSUE, finding: 'oracle:snapshot' });
+  assert.equal((await snapshotGate(root)).status, 'passed');
+  await put(root, 'packages/web/package.json', json({ name: 'web', jest: { setupFiles: ['./x.js'] } }));
+  assert.deepEqual((await snapshotGate(root)).added, ['packages/web/package.json'], 'a confirmação vale só para o que ela viu');
 });
 
 test('testConfigSlice: só a fatia de teste, nula sem ela', () => {
@@ -117,7 +121,7 @@ test('scripts que o de teste roda por nome entram na fatia, transitivamente', ()
   assert.equal(slice('package.json', pkg('jest')), slice('package.json', pkg('jest', 'eslint src')), 'script fora da cadeia segue livre');
   const smoke = (body) => json({ scripts: { test: 'run-s e2e', e2e: 'yarn run smoke', smoke: body } });
   assert.notEqual(slice('package.json', smoke('node smoke.js')), slice('package.json', smoke('true')), 'run-s e yarn run, dois níveis');
-  assert.equal(slice('package.json', `﻿${json(PKG)}`), slice('package.json', json(PKG)), 'BOM não vira manifesto ilegível');
+  assert.equal(slice('package.json', `\uFEFF${json(PKG)}`), slice('package.json', json(PKG)), 'BOM não vira manifesto ilegível');
 });
 
 test('pyproject: chave pontilhada, tabela inline, cabeçalho com espaço ou aspas e arrays não escondem a config', () => {
@@ -149,13 +153,10 @@ test('vitest.workspace novo reprova; fix lista o arquivo antes da nota do manife
   assert.match(gate.fix.at(-1), /config de teste/);
 });
 
-test('snapshot de engine anterior: fatia mudada desde o commit do start reprova; liberada, o start regrava completo', async () => {
+test('snapshot de engine anterior confirmado pelo humano: o start regrava completo', async () => {
   const root = await started({ 'package.json': json(PKG) });
   const file = await toLegacy(root);
-  await put(root, 'package.json', json({ ...PKG, jest: { setupFiles: ['./x.js'] } }));
-  const gate = await snapshotGate(root);
-  assert.equal(gate.status, 'failed');
-  assert.deepEqual(gate.changed, ['package.json']);
+  assert.deepEqual((await snapshotGate(root)).added, ['package.json']);
   await logOverride(root, 'revisado', { issue: ISSUE, finding: 'oracle:snapshot:package.json' });
   const again = await startFlow(root, { issueId: ISSUE });
   assert.equal(again.integrity.status, 'rewritten');

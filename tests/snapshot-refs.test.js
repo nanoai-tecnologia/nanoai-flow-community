@@ -74,6 +74,7 @@ test('runner instalado: pacote do jest ou do pytest alterado reprova; outra depe
     'node_modules/jest-circus/package.json': json({ name: 'jest-circus', version: '29.7.0' }),
     'node_modules/jest-circus/build/run.js': 'module.exports = run;\n',
     'node_modules/left-pad/index.js': 'module.exports = pad;\n',
+    '.venv/pyvenv.cfg': 'home = /usr/bin\n',
     '.venv/lib/python3.12/site-packages/_pytest/runner.py': 'def run(): pass\n'
   });
   await put(root, 'node_modules/left-pad/index.js', 'module.exports = otherPad;\n');

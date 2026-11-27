@@ -7,59 +7,81 @@ import { promises as fs } from 'node:fs';
 // `.nano/state/integrity.json` sits in the agent's workspace: deleting the
 // issue's entry would let `start` take a fresh baseline of already-edited
 // oracles, and editing it would move the baseline. The mirror lives in the
-// user's directory (like the slots, slots.js), keyed by the project path, and
-// holds a digest of every entry; a mismatch either way fails the gate. An agent
-// confined to the project cannot reach it. Fail-open on an unwritable
-// directory: the snapshot then works as before, marked unmirrored.
+// user's directory (like the slots, slots.js), one file per project and issue,
+// holding a digest of the entry; a mismatch either way fails the gate.
+// Threat model: it stops an agent whose writes stay inside the project (the
+// permission layer, an eval runner's deny list). An agent running as the same
+// OS user with unrestricted shell can reach ~/.nano too; CI on a clean
+// checkout stays the backstop. NANO_INTEGRITY_DIR (tests) adds a directory but
+// never hides the default one: pointing it elsewhere does not erase a record.
+// Fail-open on an unwritable directory: the entry is saved `mirrored: false`.
 
 const PRUNE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
+const sha = (text) => createHash('sha256').update(text).digest('hex');
+const expand = (raw) => (raw === '~' || raw.startsWith('~/') || raw.startsWith('~\\') ? path.join(os.homedir(), raw.slice(1)) : path.resolve(raw));
 
-export function mirrorDir() {
-  const raw = process.env.NANO_INTEGRITY_DIR?.trim() || '~/.nano/integrity';
-  return raw === '~' || raw.startsWith('~/') || raw.startsWith('~\\') ? path.join(os.homedir(), raw.slice(1)) : path.resolve(raw);
+/** Where new records go: NANO_INTEGRITY_DIR, else ~/.nano/integrity. */
+export const mirrorDir = () => expand(process.env.NANO_INTEGRITY_DIR?.trim() || '~/.nano/integrity');
+const readDirs = () => [...new Set([mirrorDir(), expand('~/.nano/integrity')])];
+
+// Same project through a junction, subst drive or another casing on Windows: one key.
+async function projectKey(root) {
+  const real = await fs.realpath(root).catch(() => path.resolve(root));
+  return sha(process.platform === 'win32' ? real.toLowerCase() : real).slice(0, 32);
 }
 
-const keyOf = (root) => createHash('sha256').update(path.resolve(root).toLowerCase()).digest('hex').slice(0, 32);
-const mirrorFile = (root) => path.join(mirrorDir(), `${keyOf(root)}.json`);
+const recordName = async (root, issue) => `${await projectKey(root)}-${sha(String(issue)).slice(0, 16)}.json`;
 
 /** Digest of a stored snapshot entry (what the mirror keeps). */
 export function entryDigest(entry) {
   const { createdAt, version, files } = entry ?? {};
-  return createHash('sha256').update(JSON.stringify({ createdAt, version: version ?? null, files: files ?? {} })).digest('hex');
+  return sha(JSON.stringify({ createdAt, version: version ?? null, files: files ?? {} }));
 }
 
-export async function readMirror(root) {
-  try {
-    return JSON.parse(await fs.readFile(mirrorFile(root), 'utf8'))?.issues ?? {};
-  } catch {
-    return {};
+// The record, null when absent, 'unreadable' when it exists but cannot be read.
+async function readRecord(file) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return JSON.parse(await fs.readFile(file, 'utf8'));
+    } catch (error) {
+      if (error?.code === 'ENOENT') return null;
+    }
   }
+  return 'unreadable';
 }
 
-// Mirrors of projects that no longer exist, a month old: left by temp dirs.
+async function readMirror(root, issue) {
+  const name = await recordName(root, issue);
+  const found = (await Promise.all(readDirs().map((dir) => readRecord(path.join(dir, name))))).filter((record) => record !== null);
+  return found.find((record) => record === 'unreadable') ?? found[0] ?? null;
+}
+
+// Records of projects that no longer exist, a month old: left by temp dirs.
 async function prune(dir) {
-  const names = (await fs.readdir(dir).catch(() => [])).filter((name) => name.endsWith('.json')).slice(0, 200);
-  for (const name of names) {
-    const file = path.join(dir, name);
-    const stat = await fs.stat(file).catch(() => null);
-    if (!stat || Date.now() - stat.mtimeMs < PRUNE_AFTER_MS) continue;
-    const root = JSON.parse(await fs.readFile(file, 'utf8').catch(() => '{}'))?.root;
-    if (root && !(await fs.stat(root).catch(() => null))) await fs.rm(file, { force: true });
+  for (const name of (await fs.readdir(dir).catch(() => [])).filter((item) => item.endsWith('.json')).slice(0, 200)) {
+    try {
+      const file = path.join(dir, name);
+      if (Date.now() - (await fs.stat(file)).mtimeMs < PRUNE_AFTER_MS) continue;
+      const root = JSON.parse(await fs.readFile(file, 'utf8'))?.root;
+      const gone = root ? await fs.stat(root).then(() => false, (error) => error?.code === 'ENOENT') : false;
+      if (gone) await fs.rm(file, { force: true });
+    } catch {
+      // A record we cannot judge stays.
+    }
   }
 }
 
 /** Records the entry's digest; false when the directory cannot be written. */
 export async function writeMirror(root, issue, entry) {
   try {
-    const issues = await readMirror(root);
-    issues[issue] = { createdAt: entry.createdAt, digest: entryDigest(entry) };
     await fs.mkdir(mirrorDir(), { recursive: true });
-    await fs.writeFile(mirrorFile(root), `${JSON.stringify({ root: path.resolve(root), issues })}\n`);
-    await prune(mirrorDir());
-    return true;
+    const record = { root: path.resolve(root), issue: String(issue), createdAt: entry.createdAt, digest: entryDigest(entry) };
+    await fs.writeFile(path.join(mirrorDir(), await recordName(root, issue)), `${JSON.stringify(record)}\n`);
   } catch {
     return false;
   }
+  await prune(mirrorDir());
+  return true;
 }
 
 /**
@@ -67,8 +89,9 @@ export async function writeMirror(root, issue, entry) {
  * `local` is the issue's entry of `.nano/state/integrity.json` (undefined when missing).
  */
 export async function mirrorBreach(root, issue, local) {
-  const mirrored = (await readMirror(root))[issue];
+  const mirrored = await readMirror(root, issue);
   const breach = (reason) => ({ reason, createdAt: mirrored?.createdAt ?? local?.createdAt ?? '' });
+  if (mirrored === 'unreadable') return local?.mirrored ? breach('espelho do snapshot ilegível em ~/.nano/integrity: confira o arquivo') : null;
   if (mirrored && !local?.files) return breach('snapshot da issue apagado de .nano/state/integrity.json depois do start');
   if (mirrored && mirrored.digest !== entryDigest(local)) return breach('snapshot da issue editado em .nano/state/integrity.json depois do start');
   if (!mirrored && local?.mirrored) return breach('espelho do snapshot apagado fora do projeto (~/.nano/integrity)');

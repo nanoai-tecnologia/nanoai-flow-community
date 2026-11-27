@@ -10,8 +10,7 @@ import { referencedFiles } from './oracle-refs.js';
 import { runnerEntries } from './oracle-runners.js';
 
 // What the oracle snapshot hashes (spec 007, RF-A5-1). Each entry's hash says
-// its kind, so a snapshot taken by an older engine knows which kinds it never
-// saw (integrity-legacy.js):
+// its kind:
 //   bare hex  — tests, test/coverage configs, catalog test scripts, contract,
 //               hidden checks (found by walking the tree);
 //   `slice:`  — the test-config slice of a manifest (test-manifest.js);
@@ -25,7 +24,7 @@ export const RUNNER = 'runner:';
 // Build output, dependencies and engine bookkeeping: regenerated, never walked.
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.worktrees', 'dist', 'build', 'out', 'coverage', 'target', 'vendor', '.venv', 'venv', '__pycache__', '.next', '.nuxt', '.turbo', '.cache', '.tox', '.pytest_cache', '.mypy_cache', '.gradle']);
 const SKIP_PATHS = new Set(['.nano/cache', '.nano/state', '.nano/receipts']);
-const CONFIG = /^(?:(?:jest|vitest|karma|playwright|cypress|ava|wdio)\.config\.[cm]?[jt]s(?:on)?|vitest\.workspace\.[cm]?[jt]s(?:on)?|(?:karma|wdio)\.conf\.[cm]?[jt]s|jest\.setup\.[cm]?[jt]s|\.(?:mocharc|nycrc|c8rc|taprc)(?:\.(?:json|ya?ml|[cm]?js))?|pytest\.ini|tox\.ini|\.coveragerc|conftest\.py|\.?codecov\.ya?ml|phpunit\.xml(?:\.dist)?)$/;
+const CONFIG = /^(?:(?:jest|vitest|karma|playwright|cypress|ava|wdio)\.config\.[cm]?[jt]s(?:on)?|vitest\.workspace\.[cm]?[jt]s(?:on)?|(?:karma|wdio)\.conf\.[cm]?[jt]s|jest\.setup\.[cm]?[jt]s|\.(?:mocharc|nycrc|c8rc|taprc)(?:\.(?:json|ya?ml|[cm]?js))?|pytest\.ini|\.?pytest\.toml|jasmine\.json|tox\.ini|\.coveragerc|conftest\.py|\.?codecov\.ya?ml|phpunit\.xml(?:\.dist)?)$/;
 const CONTRACT = /^\.nano\/(?:policies\/.+|permissions\.yml|commands\.yml)$/;
 // Not `check`: it usually composes lint and build too, whose scripts are code.
 const TEST_COMMANDS = ['test', 'coverage'];
@@ -62,8 +61,9 @@ export async function plainTestMatcher(root) {
 
 async function walk(root, rel, isOracle, out) {
   const entries = await fs.readdir(path.join(root, rel), { withFileTypes: true }).catch(() => []);
-  // A repository or worktree nested inside this one has its own oracles.
-  if (rel && entries.some((entry) => entry.name === '.git')) return;
+  // A repository or worktree nested inside this one has its own oracles; a
+  // virtualenv of any name (pyvenv.cfg) is fingerprinted as runner, not walked.
+  if (rel && entries.some((entry) => entry.name === '.git' || entry.name === 'pyvenv.cfg')) return;
   await Promise.all(entries.map((entry) => {
     const child = rel ? `${rel}/${entry.name}` : entry.name;
     if (entry.isDirectory()) return SKIP_DIRS.has(entry.name) || SKIP_PATHS.has(child) ? null : walk(root, child, isOracle, out);
@@ -100,12 +100,17 @@ async function walked(root, whole) {
   return hashAll(files, async (rel) => (whole(rel) ? hashWhole(root, rel) : sliceHash(rel, (await text(rel)) ?? '')));
 }
 
-/** { rel: hash } of every oracle under root, sorted by path. */
-export async function snapshotOracles(root) {
+/** `{ files: { rel: hash } sorted by path, refs: Set }` — refs: what the test setup points to. */
+export async function collectOracles(root) {
   const catalog = await readText(path.join(root, '.nano', 'commands.yml'), '');
   const base = await walked(root, await oracleMatcher(root, commandScripts(catalog)));
-  const refs = (await referencedFiles(root, Object.keys(base), testCommandText(catalog))).filter((rel) => !(rel in base));
-  const refHashes = await hashAll(refs, async (rel) => `${REF}${await hashWhole(root, rel)}`);
-  const all = { ...base, ...refHashes, ...(await runnerEntries(root)) };
-  return Object.fromEntries(Object.keys(all).sort().map((rel) => [rel, all[rel]]));
+  const { files: refs, packages } = await referencedFiles(root, Object.keys(base), testCommandText(catalog));
+  const refHashes = await hashAll(refs.filter((rel) => !(rel in base)), async (rel) => `${REF}${await hashWhole(root, rel)}`);
+  const all = { ...base, ...refHashes, ...(await runnerEntries(root, packages, Object.keys(base))) };
+  return { files: Object.fromEntries(Object.keys(all).sort().map((rel) => [rel, all[rel]])), refs: new Set(refs) };
+}
+
+/** { rel: hash } of every oracle under root, sorted by path. */
+export async function snapshotOracles(root) {
+  return (await collectOracles(root)).files;
 }

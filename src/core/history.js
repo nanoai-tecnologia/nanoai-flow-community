@@ -10,9 +10,19 @@ export async function appendHistory(root, entry) {
   return { file: FILE(root) };
 }
 
+// A malformed line (a hand edit, a write cut short) is skipped, not fatal: one
+// bad line used to crash every `check` and `accept` that reads overrides.
+const parseLine = (line) => {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
+};
+
 export async function readHistory(root) {
   if (!(await exists(FILE(root)))) return [];
-  return (await readText(FILE(root))).split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  return (await readText(FILE(root))).split('\n').filter((line) => line.trim()).map(parseLine).filter(Boolean);
 }
 
 export async function trend(root, key = 'score') {
