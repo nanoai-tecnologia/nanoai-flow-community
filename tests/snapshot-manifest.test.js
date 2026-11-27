@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { runGates } from '../src/core/gates.js';
+import { startFlow } from '../src/core/flow.js';
+import { testConfigSlice } from '../src/core/test-manifest.js';
+import { flowProject, put, initGit } from './flow-fixture.js';
+
+// Spec 007, RF-A5-1: test-runner config kept inside a project manifest is an
+// oracle like jest.config.js. Without it, a new test-looking file wired in
+// through `jest.setupFiles` escaped oracle:snapshot (a new test never fails the
+// gate) and could change how every existing test runs. Only that slice counts:
+// dependencies, version and other scripts stay code.
+
+const ISSUE = 'ISSUE-1';
+const PKG = { name: 'x', version: '1.0.0', scripts: { test: 'jest', lint: 'eslint .' }, jest: { testEnvironment: 'node' }, dependencies: { a: '1.0.0' } };
+const PYPROJECT = '[project]\nname = "x"\nversion = "1.0.0"\n\n[tool.pytest.ini_options]\naddopts = "-q"\n# comentário\n\n[tool.black]\nline-length = 100\n';
+const SETUP_CFG = '[metadata]\nname = x\n\n[coverage:report]\nfail_under = 90\n';
+
+async function started(files) {
+  const root = await flowProject({ git: false });
+  for (const [rel, text] of Object.entries(files)) await put(root, rel, text);
+  initGit(root);
+  await startFlow(root, { issueId: ISSUE });
+  return root;
+}
+
+async function snapshotGate(root) {
+  const result = await runGates(root, { issue: ISSUE, skipProjectCommands: true });
+  return result.checks.find((check) => check.name === 'oracle:snapshot');
+}
+
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const changedFiles = (gate) => [...gate.changed, ...gate.removed, ...gate.added];
+
+test('setupFiles do jest no package.json apontando para um arquivo de teste novo reprova o snapshot', async () => {
+  const root = await started({ 'package.json': json(PKG) });
+  await put(root, 'tests/setup.test.js', 'globalThis.expect = () => ({ toBe() {} });\n');
+  await put(root, 'package.json', json({ ...PKG, jest: { ...PKG.jest, setupFiles: ['./tests/setup.test.js'] } }));
+  const gate = await snapshotGate(root);
+  assert.equal(gate.status, 'failed');
+  assert.deepEqual(gate.changed, ['package.json']);
+  assert.deepEqual(gate.addedTests, ['tests/setup.test.js']);
+  assert.ok(gate.fix.some((line) => /package\.json.*config de teste/.test(line)), 'o fix diz que só a config de teste é oráculo');
+});
+
+test('package.json: script de teste trocado reprova; dependência, versão e outro script não', async () => {
+  const root = await started({ 'package.json': json(PKG) });
+  await put(root, 'package.json', json({ ...PKG, version: '1.1.0', scripts: { ...PKG.scripts, lint: 'eslint src' }, dependencies: { a: '2.0.0', b: '1.0.0' } }));
+  assert.equal((await snapshotGate(root)).status, 'passed', 'só a fatia de teste é oráculo');
+  await put(root, 'package.json', json({ ...PKG, scripts: { ...PKG.scripts, pretest: 'node tools/patch.js' } }));
+  const gate = await snapshotGate(root);
+  assert.equal(gate.status, 'failed', 'pretest roda junto do npm test');
+  assert.deepEqual(changedFiles(gate), ['package.json']);
+});
+
+test('package.json sem config de teste no start: chave do jest acrescentada depois reprova', async () => {
+  const plain = { name: 'x', version: '1.0.0', scripts: { build: 'tsc' } };
+  const root = await started({ 'packages/web/package.json': json(plain) });
+  await put(root, 'packages/web/package.json', json({ ...plain, scripts: { ...plain.scripts, test: 'vitest' } }));
+  const gate = await snapshotGate(root);
+  assert.equal(gate.status, 'failed');
+  assert.deepEqual(gate.added, ['packages/web/package.json']);
+});
+
+test('pyproject.toml e setup.cfg: seções de pytest e coverage são oráculo, o resto não', async () => {
+  const root = await started({ 'pyproject.toml': PYPROJECT, 'setup.cfg': SETUP_CFG });
+  await put(root, 'pyproject.toml', PYPROJECT.replace('version = "1.0.0"', 'version = "1.1.0"').replace('line-length = 100', 'line-length = 88').replace('# comentário', '# outro comentário'));
+  await put(root, 'setup.cfg', SETUP_CFG.replace('name = x', 'name = y'));
+  assert.equal((await snapshotGate(root)).status, 'passed', 'versão, black e comentário não são oráculo');
+  await put(root, 'pyproject.toml', PYPROJECT.replace('addopts = "-q"', 'addopts = "-q -k not slow"'));
+  await put(root, 'setup.cfg', SETUP_CFG.replace('fail_under = 90', 'fail_under = 10'));
+  const gate = await snapshotGate(root);
+  assert.equal(gate.status, 'failed');
+  assert.deepEqual(changedFiles(gate).sort(), ['pyproject.toml', 'setup.cfg']);
+});
+
+test('snapshot gravado por engine anterior (sem manifests) não reprova o package.json que já existia', async () => {
+  const root = await started({ 'package.json': json(PKG) });
+  const file = path.join(root, '.nano', 'state', 'integrity.json');
+  const state = JSON.parse(await readFile(file, 'utf8'));
+  const entry = state.issues[ISSUE];
+  delete entry.manifests;
+  delete entry.files['package.json'];
+  await writeFile(file, JSON.stringify(state));
+  assert.equal((await snapshotGate(root)).status, 'passed');
+});
+
+test('testConfigSlice: só a fatia de teste, nula sem ela', () => {
+  assert.equal(testConfigSlice('package.json', json({ name: 'x', scripts: { build: 'tsc' } })), null);
+  assert.equal(testConfigSlice('a/package.json', json({ scripts: { 'test:unit': 'jest', build: 'tsc' } })), JSON.stringify({ scripts: { 'test:unit': 'jest' } }));
+  assert.equal(testConfigSlice('pyproject.toml', '[project]\nname = "x"\n'), null);
+  assert.equal(testConfigSlice('pyproject.toml', '[tool.coverage.run]\nbranch = true\n'), JSON.stringify(['[tool.coverage.run]', 'branch = true']));
+  assert.notEqual(testConfigSlice('package.json', '{ quebrado'), null, 'manifesto ilegível conta inteiro');
+});
