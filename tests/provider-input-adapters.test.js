@@ -33,3 +33,16 @@ test('Bitbucket fulfilled é normalizado como merged', () => {
   assert.equal(change.targetBranch, 'main');
   assert.equal(change.state, 'merged');
 });
+
+test('GitLab opened é normalizado como open', () => {
+  const raw = base('gitlab', { id: 40, requirementIds: ['R1'], mergeRequests: [{ iid: 4, source_branch: 'feat/g', target_branch: 'main', state: 'opened' }] });
+  assert.equal(normalizeTraceInput(raw).issues[0].changeRequests[0].state, 'open');
+});
+
+test('Azure DevOps active/completed/abandoned e refs/heads normalizados', () => {
+  const pr = (pullRequestId, status) => ({ pullRequestId, status, sourceRefName: 'refs/heads/feat/a', targetRefName: 'refs/heads/main' });
+  const raw = base('azure', { id: 50, requirementIds: ['R1'], pullRequests: [pr(1, 'active'), pr(2, 'completed'), pr(3, 'abandoned')] });
+  const changes = normalizeTraceInput(raw).issues[0].changeRequests;
+  assert.deepEqual(changes.map((change) => [change.id, change.state]), [['1', 'open'], ['2', 'merged'], ['3', 'closed']]);
+  assert.deepEqual([changes[0].sourceBranch, changes[0].targetBranch], ['feat/a', 'main']);
+});

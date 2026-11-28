@@ -19,7 +19,7 @@ function makeInput(root, options, detected) {
     language: options.language ?? defaultLanguage(detected),
     framework: options.framework ?? detected.framework ?? 'custom',
     packageManager: pm,
-    scm: options.scm ?? 'local',
+    scm: options.scm ?? 'auto',
     ci: options.ci ?? 'local'
   };
 }

@@ -7,6 +7,26 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 ## [Unreleased]
 
 ### Added
+- **SCM remoto na Community, habilitado por credencial** (decisão humana de 2026-11-27, ADR 0012 do umbrella, que substitui a ADR 0008 §4 nessa parte). GitHub (com GHES), GitLab (com self-managed), Bitbucket Cloud (Bearer ou app password) e Azure DevOps (novo).
+  - **Provedor:** `--provider` > `scm.provider` em `.nano/project.yml` > host do remote `origin`.
+  - **Credencial:** `process.env`, depois o `.env` do projeto (só leitura), depois o login do CLI (`gh auth token`, `glab config get token`, `az account get-access-token`). Sem credencial, o provedor fica desligado, o change request vai para o registro local e a saída diz qual variável ou login habilita. Nenhum segredo é impresso.
+  - **Leitura:** `nanoctl scm status --json` (contrato único dos 4 provedores: `providers[]`, `changeRequests[]` com `issueIds` pelo trace-input e pela branch, `reviewDecision` e `reviews[]`, `ci` com o histórico de execuções por branch), `change-request status`, `ci status [--logs]` e `review comments`. No MCP: `nano_inspect { target: "scm" }`, sem parâmetro novo no `tools/list`.
+  - **Reparo de CI:** em `check --ci-round`, cada job remoto que falhou na head entra como gate com o fim do log, e o fluxo de reparo da spec 007 (B7) o lê como uma falha local.
+  - `change-request create` é idempotente: reusa o PR/MR aberto da branch com o mesmo destino (destino diferente é erro). Sem `--provider` ou sem o opt-in do usuário (`remoteChangeRequests` em `~/.nano/scm.json` ou `NANO_SCM_REMOTE_CHANGE_REQUESTS=1`), fica local: abrir PR é publicação. A publicação entra no receipt (`autonomy.published`).
+  - `scm status --json` traz também `issues[]` e `milestones[]` abertos (primeira página, `truncated` quando há mais; Bitbucket sem tracker e quadro sem permissão devolvem `boardHint`). Só leitura.
+- **Segurança do SCM remoto: o destino do token nunca vem dos arquivos do projeto.** Modelo de ameaça igual ao do `integrity-mirror.js`: barra o agente cujas escritas ficam dentro do projeto; um agente com shell irrestrito do mesmo usuário alcança `~/.nano`, e a garantia final é o CI num checkout limpo.
+  - Hosts públicos fixos; GHES, GitLab self-managed, Bitbucket próprio e Azure DevOps Server só pela allowlist do usuário (`NANO_*_URL` no ambiente ou `~/.nano/scm.json`). `.nano/project.yml`, o `.env` do projeto e o remote git escolhem entre hosts liberados, nunca acrescentam um. Repositório só do remote (host liberado) ou do ambiente, com formato validado.
+  - Toda requisição autenticada confere host e https (localhost só com `NANO_SCM_ALLOW_LOCALHOST=1`); redirect é erro, e o download assinado de log segue sem credencial.
+  - Corpo de erro e log de CI passam por redação (tokens conhecidos e formatos `ghp_`, `github_pat_`, `glpat-`, Bearer/Basic); o log de CI é marcado `untrusted`.
+  - `scm.provider: local` desliga o remoto no projeto; o `init` passa a gravar `auto`. `scm status` não abre o CLI dos outros provedores.
+  - CI sem veredito (erro de leitura, nenhum job, lista truncada) reprova a rodada de CI como infra; nunca fica verde. Com `origin`, também reprova quando o remoto não é legível (host fora da allowlist, sem credencial, `scm.provider: local` no projeto); só o opt-out do usuário (`NANO_SCM_REMOTE=off` ou `"remote": false` em `~/.nano/scm.json`) pula. CI pendente pede para aguardar sem alterar código e não conta rodada.
+  - Check-runs e reviews do GitHub e jobs do GitLab paginados (todos os pipelines do sha; o job mais novo vence). Azure casa o build do PR (`refs/pull/N/merge`) e trata `partiallySucceeded` como falha.
+  - Texto vindo de fora (nome e log de job, issues, milestones, títulos de PR, corpos de review, assinaturas de falha) sai cortado, citado («…») e marcado `untrusted` no check, no `next` e no `scm status`.
+  - PR remoto pedido pelo agente (MCP) exige o opt-in do usuário; a flag do agente sozinha não publica.
+  - Redação sem tamanho mínimo para credenciais conhecidas, nas formas crua, JSON escapada e base64 (Basic); padrões `gldt-`, `glrt-`, `ATBB` e JWT. O erro HTTP é redigido antes do corte.
+  - O download de log sem credencial só segue para hosts de download assinado do provedor (GitHub: `*.actions.githubusercontent.com`, `*.blob.core.windows.net`), nunca IP literal, com corpo limitado. Toda requisição tem timeout.
+  - `*.visualstudio.com` saiu dos hosts públicos: o legado só vale com a URL da org na allowlist do usuário.
+
 - **Mutação restrita ao diff também em Python.** O `accept --issue` gera os mesmos mutantes do JS/TS em arquivos `.py` mudados: comparação, `and`/`or`, `True`/`False`, aritmético, `return` → `None` e `if`/`elif` negado. String, comentário e docstring ficam intactos; `**`, `//`, `->` e `:=` nunca viram operador. Mesma cópia isolada, orçamento e faixas (`complex` por padrão); usa o `affected_command` do catálogo e roda sem cache de bytecode, para um `.pyc` velho não esconder mutante.
 - **Mutação: só falha de teste mata.** Mutante que não compila sai como `invalid` (checagem com `node --check` ou `compile` do Python); timeout, erro de import/sintaxe/spawn e teste instável saem como `timeout`, `error` e `unstable`, fora do placar. Sem morto nem sobrevivente, o status é `inconclusive`.
 - **Grafo de símbolos para Go, Java e PHP.** `symbols`, `callers` e `impact arquivo#símbolo` deixam de responder `supported: false` nessas linguagens. Extração léxica (`precision: "lexical"`), com fallback quando há dúvida:
@@ -24,6 +44,9 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 - **RNF-04 medido.** `tests/graph-budget.test.js`: grafo incremental com 1 arquivo tocado em 5 mil arquivos, < 1 s ou até 4× a listagem crua.
 
 ### Changed
+- `providerCapabilities` diz a verdade: `pipelines`, `reviews` e `status` só com o provedor habilitado; `pipelineLogs` falso no Bitbucket.
+- Templates de CI instalam `@nanoai-tecnologia/nano-flow@<versão do engine>` (fixada) e rodam o check completo do projeto (antes: `npm install -g . || true` e `--skip-project-commands`). Novo `azure-pipelines`.
+- Orçamento de rede (`tests/network-egress.test.js`): sai `remote-adapters.js`, entram `scm-http.js` (único ponto de rede do SCM, travado no host do SCM do projeto) e `scm-credentials.js`; `gh`, `glab` e `az` passam a contar como saída via processo.
 - **`nano_overview` é read-only por padrão.** Só grava o `OVERVIEW.md` com `write: true`. A CLI `nanoctl overview` segue gravando (sem `--json`). Com `deep`, o protocolo de camada 2 volta no retorno, com ou sem arquivo. O `onboarding-score` não exige mais o `OVERVIEW.md`.
 - **Economia de tokens, primeira onda.** A decomposição do custo da k=5 da 1.9.3, por execução, é esta:
 
@@ -55,6 +78,7 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
   - A regra que o `start` devolve diz isso de antemão.
 
 ### Fixed
+- Normalização de change requests do host: GitLab `opened` vira `open`; Azure DevOps `active`/`completed`/`abandoned` viram `open`/`merged`/`closed`, com `refs/heads/` removido.
 - **Falha de teste real não sai mais como `infra`.** Um marcador de runner no fim da saída (TAP `not ok N`, `--- FAIL:` do go, resumo "Testes que falharam") vence a regex de rede/disco: um teste que imprime `ECONNREFUSED` volta a contar para o `escalate_after`. Palavras genéricas (`✖`, `FAIL`, `FAILED`) não contam, porque erro de infra também as imprime.
 - **Linha de evidência no `acceptance-criteria.md` não vence o check.** Uma linha `Evidência:` sem recuo, fora de um item checkbox (depois de linha em branco), vale como nota depois do check verde. Linha que continua um `- [ ]` (recuada, ou colada sem linha em branco) é texto do critério, e mudar critério continua exigindo outro check.
 - **Config de teste dentro de manifesto entra no `oracle:snapshot`.** O snapshot cobria `jest.config.js`, `pytest.ini` e afins, mas não a mesma config guardada no `package.json` (`jest`, `mocha`, `ava`, `c8`, `nyc`, `vitest`… e os scripts `test*`, `pretest`, `coverage*`), no `pyproject.toml` (`[tool.pytest…]`, `[tool.coverage…]`) ou no `setup.cfg` (`[tool:pytest]`, `[coverage:*]`). Como teste novo não reprova o gate, um arquivo novo em `tests/` ligado por `jest.setupFiles` mudava como todos os testes existentes rodam sem ninguém ver.

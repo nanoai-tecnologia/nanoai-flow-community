@@ -48,7 +48,23 @@
         "unattendedMaxS": { "type": "integer", "minimum": 0 },
         "gateFailures": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 } },
         "checks": { "type": "integer", "minimum": 0 },
-        "partial": { "type": "boolean" }
+        "partial": { "type": "boolean" },
+        "published": {
+          "description": "Remote publications of the issue (ADR 0012): a change request opened or reused on the project's SCM.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["at", "action", "provider", "number"],
+            "properties": {
+              "at": { "type": "string" },
+              "action": { "const": "open_pr" },
+              "provider": { "enum": ["github", "gitlab", "bitbucket", "azure"] },
+              "number": { "type": "string" },
+              "url": { "type": ["string", "null"] },
+              "reused": { "type": "boolean" }
+            }
+          }
+        }
       }
     },
     "commands": {

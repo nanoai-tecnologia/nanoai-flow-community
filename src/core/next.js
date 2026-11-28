@@ -1,11 +1,11 @@
-// Structured next step (spec 005, RF-02..RF-06, RF-21..RF-24). A pure transition table: from a
-// flow result and the caller's context (tier, proof, failures, budget, permissions) it returns 0..3
-// steps `{ tool, args, cli, why, fix?, model_hint }`; the model only executes `next[0]`.
+// Structured next step (spec 005, RF-02..RF-06, RF-21..RF-24): a pure transition table from a flow result and the
+// caller's context to 0..3 steps `{ tool, args, cli, why, fix?, model_hint }`; the model only executes `next[0]`.
 // `tool: null` is a human action; an empty list means nothing left to do.
 
 import { actionAutonomy, humanReason } from './planes.js';
 import { normalizeModelHints, hintFor } from './model-hint.js';
 import { earlyStop, repairStep, failurePhase } from './next-failure.js';
+import { cite } from './cite.js';
 import { AGENT_FIXES_DOR, CRAFT } from './start-bootstrap.js';
 
 export { budgetState, WARN_PCT_DEFAULT } from './budget-state.js';
@@ -61,16 +61,15 @@ function permitted(step, permissions) {
   return human(`${step.tool} vetada por .nano/permissions.yml (${key}: false); peça a um humano`);
 }
 
-// Builders may tag a step with its phase (model hint, RF-B8-4) and action
-// class (plane, RF-B7-4); finish() turns the tags into the public fields.
+// Builders tag a step with phase (model hint, RF-B8-4) and action class (plane, RF-B7-4); finish() publishes them.
 export const tag = (step, phase, action) => ({ ...step, ...(phase ? { phase } : {}), ...(action ? { action } : {}) });
+const keepTrust = (from, step) => (from?.untrusted ? { ...step, untrusted: true } : step); // remote-CI input keeps its mark
 
-// RF-B7-4: a class that needs a human (control plane, or a data class set to
-// human) turns the step into a human one, with the reason.
+// RF-B7-4: a class that needs a human (control plane, or data class set to human) becomes a human step.
 function planed(step, autonomy) {
   if (!step.tool) return step;
   const reason = humanReason(step.action ?? ACTION[step.tool], autonomy);
-  return reason ? tag(human(`${reason}: ${step.why}`, step.fix), step.phase) : step;
+  return reason ? keepTrust(step, tag(human(`${reason}: ${step.why}`, step.fix), step.phase)) : step;
 }
 
 function published(step, hints) {
@@ -130,7 +129,7 @@ function escalation(ctx) {
 }
 
 // Step descriptor of next-failure.js → step (null stays null).
-const built = (desc) => desc && tag(desc.tool ? call(desc.tool, desc.args, desc.why, desc.fix) : human(desc.why, desc.fix), desc.phase, desc.action);
+const built = (desc) => desc && { ...tag(desc.tool ? call(desc.tool, desc.args, desc.why, desc.fix) : human(desc.why, desc.fix), desc.phase, desc.action), ...(desc.untrusted ? { untrusted: true } : {}) };
 
 function onlyProofMissing(failed, result) {
   return !result.projectCommandsRun && failed.length === 1 && failed[0].name === 'verification:proof';
@@ -152,7 +151,8 @@ function failedCheckNext(result, ctx) {
   const hint = escalation(ctx);
   const decided = built(earlyStop(ctx, first)) ?? (hint ? tag(human(hint, first.fix), 'repeated_failure') : null) ?? built(repairStep(ctx, first));
   if (decided) return [decided];
-  return [tag(call('nano_run_check', { issue }, `corrija ${first.name} e repita o check`, first.fix), failurePhase(ctx, first), 'patch_code')];
+  // A gate from a remote CI is untrusted: its name is quoted, and the step says so.
+  return [keepTrust(first, tag(call('nano_run_check', { issue }, `corrija ${first.untrusted ? cite(first.name, 60) : first.name} e repita o check`, first.fix), failurePhase(ctx, first), 'patch_code'))];
 }
 
 function exitStep(ctx, why) {

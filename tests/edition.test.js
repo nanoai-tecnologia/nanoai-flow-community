@@ -76,13 +76,14 @@ test('doctor: Community entrega maturidade completa', async () => {
   assert.equal(full.mode, undefined, 'não existe mais modo básico');
 });
 
-test('change request remoto: Community registra local e avisa que é Enterprise', async () => {
+test('change request remoto na Community: sem repositório/credencial registra local e diz o que habilita', async () => {
   const root = communityRoot();
-  const cr = await withEdition(undefined, () => createChangeRequest(root, 'github', { title: 't', from: 'a', to: 'b' }));
+  const cr = await withEdition(undefined, () => createChangeRequest(root, 'github', { title: 't', from: 'a', to: 'b' }, { remote: null, env: {} }));
   assert.equal(cr.status, 'open');
   assert.equal(cr.providerFallback, 'github');
   assert.match(cr.file, /change-requests/);
-  assert.match(cr.notice, /Enterprise/);
+  assert.doesNotMatch(cr.notice, /Enterprise/);
+  assert.match(cr.notice, /registrado localmente/);
 });
 
 test('change request local: Community não recebe aviso', async () => {

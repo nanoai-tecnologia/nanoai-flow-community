@@ -12,7 +12,8 @@ export const SURFACE = [
       project: 'nano_inspect_project', stacks: 'nano_detect_stacks', commands: 'nano_list_commands', specs: 'nano_list_specs',
       doctor: 'nano_doctor', overview: 'nano_overview', assess: 'nano_assess', onboarding: 'nano_onboarding',
       onboarding_score: 'nano_onboarding_score', bench: 'nano_bench', watch: 'nano_watch_status',
-      observability: 'nano_observability', integrations: 'nano_integrations', scope: 'nano_check_scope', trace: 'nano_trace'
+      observability: 'nano_observability', integrations: 'nano_integrations', scope: 'nano_check_scope', trace: 'nano_trace',
+      scm: 'nano_scm_status'
     }
   },
   {

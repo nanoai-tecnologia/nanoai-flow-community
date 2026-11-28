@@ -18,6 +18,7 @@ import { issueState, recordCheck, recordCheckState, updateIssueState, recordHuma
 import { autonomyOf } from './autonomy.js';
 import { recordFailures } from './failure-log.js';
 import { failureContext } from './failure-context.js';
+import { withRemoteCi } from './ci-remote.js';
 import { recordSnapshot } from './integrity.js';
 import { issueFiles } from './oracle-scope.js';
 import { recordCheckpoint, rollbackStep, withRollback } from './checkpoint.js';
@@ -85,9 +86,8 @@ async function planned(root, issue, ctx, steps) {
 
 const tiersFor = (issue, tier) => (issue ? { [issue]: tier } : undefined);
 
-// MCP receives a path relative to the project (sandboxed); the CLI may pass
-// the host transcript anywhere on disk. The path itself never reaches the
-// receipt.
+// MCP receives a path relative to the project (sandboxed); the CLI may pass the
+// host transcript anywhere on disk. The path itself never reaches the receipt.
 async function usageFile(root, args) {
   if (args.usageFile) return args.usageFile;
   return args.usageFrom ? resolveProjectPathSafe(root, args.usageFrom) : undefined;
@@ -104,9 +104,9 @@ export async function checkFlow(root, args = {}) {
   const issue = issueOf(args);
   const before = await issueState(root, issue);
   const tier = await issueTier(root, issue, { inputPath: args.inputPath, state: before });
-  const raw = await runCheck(root, { ...args, issue, tiers: tiersFor(issue, tier) });
+  const raw = await withRemoteCi(root, await runCheck(root, { ...args, issue, tiers: tiersFor(issue, tier) }), args);
   const result = { ...raw, checks: withFixes(raw.checks) };
-  const state = await recordCheck(root, issue, result, { ciRound: Boolean(args.ciRound) });
+  const state = await recordCheck(root, issue, result, { ciRound: Boolean(args.ciRound) && result.remoteCi?.state !== 'pending' }); // waiting on CI is not a round
   // Spec 007, B5: a green check is the new checkpoint; a worse one offers the way back.
   await recordCheckpoint(root, issue, result);
   await recordFailures(root, issue, result, state);

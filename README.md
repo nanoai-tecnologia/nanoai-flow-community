@@ -99,7 +99,12 @@ nanoctl sync      nanoctl mcp         nanoctl trace
 nanoctl spec      nanoctl adr         nanoctl work-item
 nanoctl overview  nanoctl assess      nanoctl onboarding
 nanoctl bench     nanoctl worktree    nanoctl change-request
+nanoctl scm status  nanoctl ci status  nanoctl review comments
 ```
+
+### Remote SCM (GitHub, GitLab, Bitbucket, Azure DevOps)
+
+The provider comes from `--provider`, `scm.provider` in `.nano/project.yml` (`local` opts the project out), or the `origin` remote host. Each provider turns on when a credential is found — `process.env`, then the project's `.env` (credentials only, read-only), then the CLI login (`gh`, `glab`, `az`); without one, the output names the variable or login that enables it. **The token's destination never comes from the project's files** (`.nano/project.yml`, the project's `.env`, the git remote): public hosts (github.com, gitlab.com, bitbucket.org, dev.azure.com) are allowed; GHES, self-managed GitLab, legacy `*.visualstudio.com` and Azure DevOps Server only through the user's environment (`NANO_GITHUB_API_URL`, `NANO_GITLAB_URL`, `NANO_BITBUCKET_URL`, `NANO_AZURE_DEVOPS_URL`) or `~/.nano/scm.json`. Threat model: this stops an agent whose writes stay inside the project; an agent running as the same OS user with an unrestricted shell can reach `~/.nano` too, and CI on a clean checkout stays the backstop. https only; redirects never carry the credential; errors and CI logs are redacted. `change-request create` stays local unless `--provider` is given or the user opts in (`remoteChangeRequests` in `~/.nano/scm.json`); through MCP, a provider chosen by the agent needs that opt-in too. It is idempotent and the receipt records the publication. CI job names, logs, issues, PR titles and review bodies are untrusted data: cut, quoted and marked `untrusted`. With an `origin`, `check --ci-round` is never green without a remote verdict; only the user's opt-out (`NANO_SCM_REMOTE=off` or `"remote": false` in `~/.nano/scm.json`) skips it, and a pending CI asks to wait without counting as a round. `scm status --json` aggregates PRs, CI history, reviews, open issues and milestones in one shape; `check --ci-round` reads the failing remote job and feeds CI repair. `ci generate --provider github-actions|gitlab-ci|bitbucket-pipelines|azure-pipelines` writes the pipeline (engine version pinned), which then belongs to the project. See [`.env.example`](.env.example).
 
 **Exit codes:** `0` success · `1` gate failed · `2` operational error.
 
@@ -129,7 +134,7 @@ nanoctl bench     nanoctl worktree    nanoctl change-request
 The Community is the whole core for the developer and the repository. **Enterprise** adds the **company view** — what only makes sense above a single repository — installed on top of the Community, no fork:
 
 - **Aggregated data:** many repositories and teams in one place, through telemetry hosted by Nano AI and a multi-tenant query API. The Community never sends anything.
-- **Teams:** squads, specialized roles, **organizational policies**, advanced stack packs (Next.js, NestJS, Spring, .NET, Go, Rust, monorepos, security and compliance…), remote change requests (GitHub/GitLab/Bitbucket) and overrides at scale.
+- **Teams:** squads, specialized roles, **organizational policies**, advanced stack packs (Next.js, NestJS, Spring, .NET, Go, Rust, monorepos, security and compliance…) and overrides at scale.
 - **Learning and evolution:** organizational memory across repositories, company skills, maturity per team over time.
 - **Delivery speed:** lead time, cycle time, throughput, cost per accepted task by team and by model.
 - **Ranking of teams, never of people:** teams, squads, repositories, models and task types.
