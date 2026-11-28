@@ -101,10 +101,38 @@ export function withEvents(current, events) {
   return { ...current, events: all.slice(dropped), ...(dropped ? { eventsDropped: (current.eventsDropped ?? 0) + dropped } : {}) };
 }
 
-function checkEvent(failed) {
+// A code failure names the tree it failed on: the attempts pool counts trees (spec 008, RF-ORC-3).
+function checkEvent(failed, stateId) {
   const code = failed.filter((check) => !isInfra(check)).map((check) => check.name);
   const infra = failed.filter(isInfra).map((check) => check.name);
-  return { at: new Date().toISOString(), type: 'check', ok: !failed.length, ...(code.length ? { failed: code } : {}), ...(infra.length ? { infra } : {}) };
+  return { at: new Date().toISOString(), type: 'check', ok: !failed.length, ...(code.length ? { failed: code, ...(stateId ? { state: stateId } : {}) } : {}), ...(infra.length ? { infra } : {}) };
+}
+
+// Spec 008, RF-ORC-2: the last flow calls with the tree each saw (loop
+// detector); room for loop_repeats up to 10 at period 3.
+const MAX_CALLS = 30;
+export const withCall = (current, call) => ({ ...current, calls: [...(current.calls ?? []), call].slice(-MAX_CALLS) });
+
+// Spec 008: bounded lists kept apart from the event log, which trims its oldest.
+const MAX_TREES = 100;
+const now = () => new Date().toISOString();
+
+// RF-ORC-1: progress is a green check on a tree and content never green before
+// for the issue. Going back to a vouched tree, or breaking and fixing the same
+// file, is no progress; a criterion mark changes the content, so it counts.
+function progressFields(current, result, content) {
+  const keys = codeGreen(result) ? [result.stateId && `s:${result.stateId}`, content && `c:${content}`].filter(Boolean) : [];
+  const greens = current.greens ?? [];
+  if (!keys.length || keys.some((key) => greens.includes(key))) return {};
+  return { greens: [...greens, ...keys].slice(-MAX_TREES), progressAt: now() };
+}
+
+// RF-ORC-3/4: each tree that failed in code, once, with when (the pool).
+function failedTree(current, failed, result) {
+  if (!failed.some((check) => !isInfra(check))) return {};
+  const trees = current.failedTrees ?? [];
+  const key = result.stateId ?? now();
+  return trees.some((entry) => entry.state === key) ? {} : { failedTrees: [...trees, { state: key, at: now() }].slice(-MAX_TREES) };
 }
 
 // Infra failures (RF-A7-1) leave the streak as it was: they neither count
@@ -116,17 +144,21 @@ function nextStreak(current, result, failed) {
 }
 
 // Records one check run: attempts, failure streak of the first failed gate,
-// CI rounds when the run is flagged as a CI round, and the check event.
+// CI rounds when the run is flagged as a CI round, the check event, progress
+// and the call (`options.sig`); an infra-only failure is no call (RF-ORC-4).
 export async function recordCheck(root, issue, result, options = {}) {
   const failed = (result.checks ?? []).filter((check) => check.status === 'failed');
   const content = await contentOf(root, result, await lastCheck(root));
+  const infraOnly = failed.length > 0 && failed.every(isInfra);
   return updateIssueState(root, issue, (current) => withEvents({
-    ...current,
+    ...(options.sig && !infraOnly ? withCall(current, { sig: options.sig, state: result.stateId ?? null }) : current),
     checks: (current.checks ?? 0) + 1,
     streak: nextStreak(current, result, failed),
     ciRounds: (current.ciRounds ?? 0) + (options.ciRound ? 1 : 0),
+    ...progressFields(current, result, content),
+    ...failedTree(current, failed, result),
     ...checkMark(result, content)
-  }, issue ? [checkEvent(failed)] : []));
+  }, issue ? [checkEvent(failed, result.stateId)] : []));
 }
 
 // Each `tool: null` step `next` hands out for an issue is one trip to a human.
@@ -138,11 +170,17 @@ export async function recordHumanSteps(root, issue, steps = []) {
   await updateIssueState(root, issue, (current) => withEvents(current, Array.from({ length: count }, () => ({ at, type: 'human' }))));
 }
 
+// Spec 008, RF-RCP-1: a list led by an agent step is one agent turn (`turns` without usage).
+export async function recordAgentStep(root, issue, steps = []) {
+  if (!issue || !steps[0]?.tool) return;
+  await updateIssueState(root, issue, (current) => ({ ...current, agentSteps: (current.agentSteps ?? 0) + 1 }));
+}
+
 // The check a receipt runs is a check too, but not an attempt of the issue:
-// only the tree state it saw is recorded.
+// only the tree state it saw is recorded, and the progress it shows.
 export async function recordCheckState(root, issue, result) {
   const content = await contentOf(root, result, await lastCheck(root));
-  return updateIssueState(root, issue, (current) => ({ ...current, ...checkMark(result, content) }));
+  return updateIssueState(root, issue, (current) => ({ ...current, ...progressFields(current, result, content), ...checkMark(result, content) }));
 }
 
 export async function lastCheck(root) {

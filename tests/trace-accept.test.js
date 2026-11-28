@@ -138,7 +138,7 @@ test('receipt não persiste caminho absoluto e inclui capabilities', async () =>
   const lineText = await readFile(path.join(root, '.nano', 'receipts', 'receipts.jsonl'), 'utf8');
   assert.ok(!lineText.includes(path.resolve(root)) && !JSON.stringify(receipt).includes(path.resolve(root)));
   const summary = JSON.parse(lineText.trim().split(/\r?\n/).at(-1));
-  assert.equal(summary.schemaVersion, '1.3'); // receipt 1.3 (spec 007 C3) is additive over 1.2, 1.1 and 1.0
+  assert.equal(summary.schemaVersion, '1.4'); // receipt 1.4 (spec 008 F1-RCP) is additive over 1.3, 1.2, 1.1 and 1.0
   assert.ok(summary.capabilities.trace && summary.capabilities.accept);
   assert.ok(Array.isArray(summary.evidence));
 });

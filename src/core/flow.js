@@ -7,14 +7,13 @@ import { overview } from './overview.js';
 import { oracleStrength } from './oracle.js';
 import { rankCandidates } from './rank.js';
 import { integrateSubtasks } from './dag-integrate.js';
-import { verificationProof } from './verification.js';
-import { readQuality, ruleEnabled } from './policy.js';
 import { readPermissions } from './config.js';
-import { loadTraceInput } from './trace-input.js';
-import { readCeremony, tierPolicy, tierBudget } from './ceremony.js';
+import { readCeremony } from './ceremony.js';
 import { declaredTier, validTier, effectiveTier } from './tier.js';
 import { releasedFindings } from './tamper.js';
-import { issueState, recordCheck, recordCheckState, updateIssueState, recordHumanSteps, withEvents } from './flow-state.js';
+import { issueState, recordCheck, recordCheckState, updateIssueState, withEvents } from './flow-state.js';
+import { issueOf, tiersFor, traceIssue, issueTier, flowContext, planned, usageForFlow } from './flow-context.js';
+import { callSig, recordCall } from './budget-guard.js';
 import { autonomyOf } from './autonomy.js';
 import { recordFailures } from './failure-log.js';
 import { failureContext } from './failure-context.js';
@@ -23,81 +22,21 @@ import { recordSnapshot } from './integrity.js';
 import { issueFiles } from './oracle-scope.js';
 import { recordCheckpoint, rollbackStep, withRollback } from './checkpoint.js';
 import { withFixes, fixFor } from './fixes.js';
-import { nextForStart, nextForCheck, nextForAccept, nextForReceipt, budgetState, finish } from './next.js';
+import { nextForStart, nextForCheck, nextForAccept, nextForReceipt, finish } from './next.js';
 import { nextForDoctor } from './next-doctor.js';
 import { detailOf, conciseCheck, conciseDoctor, conciseOverview, conciseStart } from './concise.js';
-import { collectUsage } from './usage.js';
 import { receiptStats } from './receipt-stats.js';
 import { migrateReceipts } from './receipt-store.js';
 import { verifyReceipts } from './receipt-verify.js';
 import { freshCacheFor } from './receipt-sign.js';
-import { resolveProjectPathSafe } from './path-sandbox.js';
 import { recordQuestions, abortIssue, nextForAbort } from './issue-events.js';
 
 // Flow layer (spec 005): wraps the core flow capabilities with `next`, `fix`,
 // `detail` and the tier of the issue, shared by the MCP tools and the CLI
 // (parity). The core reports stay untouched, so the files they write
-// (START.json, receipts) keep their shape.
+// (START.json, receipts) keep their shape. Context and usage live in flow-context.js.
 
-const issueOf = (args = {}) => args.issue ?? args.issueId ?? undefined;
-
-async function proofContext(root) {
-  const requireProof = ruleEnabled(await readQuality(root), 'require_verification_proof', false);
-  return { requireProof, proof: requireProof ? await verificationProof(root) : null };
-}
-
-async function traceIssue(root, issue, inputPath) {
-  if (!issue) return null;
-  const input = await loadTraceInput(root, { inputPath, optional: true }).catch(() => null);
-  return input?.issues.find((item) => item.id === issue) ?? null;
-}
-
-// Raised (or human-lowered) tier recorded at start wins; otherwise the issue's
-// declared tier; without an issue, the policy default.
-export async function issueTier(root, issue, options = {}) {
-  const ceremony = options.ceremony ?? await readCeremony(root);
-  const state = options.state ?? await issueState(root, issue);
-  if (state.tier) return state.tier;
-  return declaredTier(await traceIssue(root, issue, options.inputPath), ceremony);
-}
-
-export async function flowContext(root, issue, options = {}) {
-  const ceremony = await readCeremony(root);
-  const state = options.state ?? await issueState(root, issue);
-  const tier = await issueTier(root, issue, { ...options, ceremony, state });
-  const policy = tierPolicy(ceremony, tier);
-  return {
-    issue, tier, ceremony, bestOfN: policy.best_of_n,
-    permissions: await readPermissions(root),
-    failures: state.streak ? { ...state.streak, escalateAfter: ceremony.escalate_after } : null,
-    ciRounds: { count: state.ciRounds ?? 0, cap: ceremony.ci_rounds },
-    budget: budgetState(options.usage, tierBudget(ceremony, tier), tier),
-    ...(await proofContext(root))
-  };
-}
-
-// `next` of a flow tool, plus its bookkeeping: each human step lands in the
-// issue's event log (RF-A7-2) and a budget warning rides along for the CLI
-// line (RF-A6-2, ui-contract).
-async function planned(root, issue, ctx, steps) {
-  await recordHumanSteps(root, issue, steps);
-  return { next: steps, ...(ctx.budget?.warning ? { budgetWarning: ctx.budget.warning } : {}) };
-}
-
-const tiersFor = (issue, tier) => (issue ? { [issue]: tier } : undefined);
-
-// MCP receives a path relative to the project (sandboxed); the CLI may pass the
-// host transcript anywhere on disk. The path itself never reaches the receipt.
-async function usageFile(root, args) {
-  if (args.usageFile) return args.usageFile;
-  return args.usageFrom ? resolveProjectPathSafe(root, args.usageFrom) : undefined;
-}
-
-// Attempts = every check of the issue plus every best-of-N candidate (RF-12).
-export async function usageForFlow(root, args, { issue, tier, state }) {
-  const attempts = Math.max(1, (state?.checks ?? 0) + (state?.candidates ?? 0));
-  return collectUsage(root, { usageFile: await usageFile(root, args), issue, tier, attempts });
-}
+export { flowContext, issueTier, usageForFlow } from './flow-context.js';
 
 export async function checkFlow(root, args = {}) {
   const detail = detailOf(args.detail);
@@ -106,7 +45,7 @@ export async function checkFlow(root, args = {}) {
   const tier = await issueTier(root, issue, { inputPath: args.inputPath, state: before });
   const raw = await withRemoteCi(root, await runCheck(root, { ...args, issue, tiers: tiersFor(issue, tier) }), args);
   const result = { ...raw, checks: withFixes(raw.checks) };
-  const state = await recordCheck(root, issue, result, { ciRound: Boolean(args.ciRound) && result.remoteCi?.state !== 'pending' }); // waiting on CI is not a round
+  const state = await recordCheck(root, issue, result, { ciRound: Boolean(args.ciRound) && result.remoteCi?.state !== 'pending', sig: callSig('check', args) }); // waiting on CI is not a round
   // Spec 007, B5: a green check is the new checkpoint; a worse one offers the way back.
   await recordCheckpoint(root, issue, result);
   await recordFailures(root, issue, result, state);
@@ -135,6 +74,7 @@ export async function startFlow(root, args = {}) {
   const issue = issueOf(args);
   const chosen = await startTier(root, args, issue);
   const report = await start(root, { issueId: issue, inputPath: args.inputPath, write: args.write !== false, tier: chosen.tier });
+  await recordCall(root, issue, 'start', args, { report }); // spec 008, RF-ORC-2: repeated identical starts are a loop
   // RF-A5-1/A5-4: oracles fingerprinted once ready (whatever `write` says); `files` now = test scope.
   const integrity = report.ready ? await recordSnapshot(root, report.issue.id, await issueFiles(root, report.issue.id, args.inputPath)) : undefined;
   await recordQuestions(root, issue, report.questions);
@@ -157,6 +97,7 @@ export async function acceptFlow(root, args = {}) {
   const tier = await issueTier(root, issue, { inputPath: args.inputPath });
   const options = { inputPath: args.inputPath, write: args.write !== false, runTests: args.runTests !== false, issue, measureIssue: issue, base: args.base, tiers: tiersFor(issue, tier) };
   const report = await accept(root, options);
+  await recordCall(root, issue, 'accept', args, { report });
   const ctx = await flowContext(root, issue, { inputPath: args.inputPath });
   return { ...report, ...(await planned(root, issue, ctx, nextForAccept(report, ctx))) };
 }
@@ -178,11 +119,12 @@ export async function receiptFlow(root, args = {}) {
   const receiptArgs = { ...args, issue, tier, tiers: tiersFor(issue, tier), usageInfo, freshCache: await freshCacheFor(root) }; // RF-C3-8
   const check = args.check ?? await receiptCheck(root, receiptArgs);
   await recordCheckState(root, issue, check);
+  await recordCall(root, issue, 'receipt', args, { stateId: check.stateId });
   await recordCheckpoint(root, issue, check);
   // RF-A7-2: autonomy only with an issue, from its event log; RF-B5-3: its checkpoint.
   const current = issue ? await issueState(root, issue) : null;
   const autonomy = current ? autonomyOf(current) : undefined;
-  const { check: stored, ...result } = await generateReceipt(root, { ...receiptArgs, check, autonomy, checkpoint: current?.checkpoint });
+  const { check: stored, ...result } = await generateReceipt(root, { ...receiptArgs, check, autonomy, checkpoint: current?.checkpoint, agentSteps: current?.agentSteps });
   const checks = (result.summary.checks ?? []).map((check) => (check.status === 'failed' ? { ...check, fix: fixFor(check) } : check));
   const ctx = await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath });
   return { ...result, ...(await planned(root, issue, ctx, nextForReceipt({ ...result.summary, checks }, ctx))) };

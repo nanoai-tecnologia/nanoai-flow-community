@@ -7,6 +7,12 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 ## [Unreleased]
 
 ### Added
+- **Orçamento que impõe sem teto cego** (spec 008, fase 1, F1-ORC).
+  - Orçamento da faixa estourado só para o fluxo (`enforce`) quando não houve progresso verificável desde a última chamada que o achou estourado. Progresso = check verde numa árvore e num conteúdo que nunca ficaram verdes na issue (critério marcado conta; voltar a uma árvore verde não). Com progresso, o agente segue atrás do passo de progresso. Tarefa sem passo restante não recebe a parada.
+  - Detector determinístico de laço: a mesma sequência de 1 a 3 chamadas de fluxo (ferramenta + issue + faixa; flags extras não contam) repetida `budget.loop_repeats` vezes (padrão 3) sem mudar o `stateId` põe um passo de parada na frente do `next`.
+  - Pool de tentativas por issue (`budget.attempts_per_issue`, padrão 3): árvores reprovadas em código (`failedTrees` no `flow.json`), que o `start` não zera. Esgotado, escala; zerar exige `nanoctl override add --issue <id> --finding budget:attempts`.
+  - Falha `infra` não gasta tentativa nem conta para o laço. Tudo zero-token.
+- **Receipt 1.4** (spec 008, fase 1, F1-RCP), aditivo sobre o 1.3: `turns` com `turnsSource` (`usage` ou `next`), `cacheReadRatio` e `failedAttemptCost` (custo das sessões da issue que não chegaram ao aceite). `receipt stats` mostra o custo das tentativas sem aceite logo abaixo do custo faturado por tarefa aceita, e `cacheReadRatio` por faixa e modelo.
 - **SCM remoto na Community, habilitado por credencial** (decisão humana de 2026-11-27, ADR 0012 do umbrella, que substitui a ADR 0008 §4 nessa parte). GitHub (com GHES), GitLab (com self-managed), Bitbucket Cloud (Bearer ou app password) e Azure DevOps (novo).
   - **Provedor:** `--provider` > `scm.provider` em `.nano/project.yml` > host do remote `origin`.
   - **Credencial:** `process.env`, depois o `.env` do projeto (só leitura), depois o login do CLI (`gh auth token`, `glab config get token`, `az account get-access-token`). Sem credencial, o provedor fica desligado, o change request vai para o registro local e a saída diz qual variável ou login habilita. Nenhum segredo é impresso.
