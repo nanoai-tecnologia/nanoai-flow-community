@@ -141,6 +141,9 @@ test('CA-B2-4: arquivo sem teste que o alcance sai como sobrevivente sem teste',
   const report = await runMutation(root, await diffOf(root));
   const loose = report.survived.find((item) => item.file === 'src/solta.js');
   assert.equal(loose.tests, 0);
+  const flaky = await mutationProject({ testBody: "import { existsSync, writeFileSync } from 'node:fs';\nimport '../src/calc.js';\nif (existsSync('ran.txt')) throw new Error('instável');\nwriteFileSync('ran.txt', '1');\n" });
+  const unstable = await runMutation(flaky, await diffOf(flaky));
+  assert.deepEqual([unstable.status, unstable.killed, unstable.unstable], ['inconclusive', 0, 2], 'teste que passa uma vez e depois falha não mata mutante');
   assert.match(mutationGaps('ISSUE-1', 'standard', report)[0].fix.join('\n'), /nenhum teste alcança/);
 });
 

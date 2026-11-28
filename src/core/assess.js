@@ -52,7 +52,7 @@ function gateItems(check) {
 }
 
 function advisoryItems(score) {
-  return (score.advisories ?? []).map((advisory) => ({ severity: 'low', kind: 'desempenho', item: advisory.message, fix: advisory.fix }));
+  return (score.advisories ?? []).map((advisory) => ({ severity: 'low', kind: advisory.kind ?? 'desempenho', item: advisory.message, fix: advisory.fix }));
 }
 
 async function baseItems(root) {

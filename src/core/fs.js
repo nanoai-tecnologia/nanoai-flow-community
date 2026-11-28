@@ -85,3 +85,16 @@ export async function listFiles(root, options = {}) {
   await walk(root);
   return output;
 }
+
+// Stats in batches, not one await per file: on a slow disk (CI runner) a serial
+// loop made the graph refresh of 5,000 files take 3 s (spec 006 RNF-04: < 1 s).
+const STAT_BATCH = 128;
+
+/** fs.Stats (or null) of each root-relative path, in order. */
+export async function statAll(root, rels) {
+  const stats = [];
+  for (let start = 0; start < rels.length; start += STAT_BATCH) {
+    stats.push(...await Promise.all(rels.slice(start, start + STAT_BATCH).map((rel) => fs.stat(path.join(root, rel)).catch(() => null))));
+  }
+  return stats;
+}

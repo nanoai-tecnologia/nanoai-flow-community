@@ -10,6 +10,8 @@ import { contractsGate } from './governance.js';
 import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
 import { checkAdvisories } from './check-advisories.js';
+import { signingConfig, signedIds } from './receipt-sign.js';
+import { latestReceipt } from './receipt-store.js';
 
 const has = (root, rel) => exists(path.join(root, rel));
 
@@ -129,6 +131,20 @@ function maturityLevel(byLevel) {
   return level;
 }
 
+// Spec 007 C3: an unsigned receipt is a file any agent with repository access
+// can forge. require_signature stays off by default (human decision); the
+// doctor only shows the steps to turn it on.
+const SIGNING_STEPS = 'humano: 1) ssh-keygen -t ed25519 -f ~/.ssh/nano_receipt (sem passphrase ou com ssh-agent); '
+  + '2) em .nano/policies/allowed_signers, a linha "<email> namespaces="nano-receipt" <conteúdo de ~/.ssh/nano_receipt.pub>"; '
+  + '3) no bloco receipt de .nano/project.yml, sign: ssh, key: ~/.ssh/nano_receipt e require_signature: true; '
+  + '4) gere um receipt novo e confira com nanoctl receipt verify';
+
+async function signingAdvisories(root) {
+  const [config, latest] = await Promise.all([signingConfig(root), latestReceipt(root).catch(() => null)]);
+  if (!latest || config.requireSignature || (await signedIds(root)).includes(latest.receiptId)) return [];
+  return [{ id: 'receipt-unsigned', kind: 'segurança', message: 'o último receipt não tem assinatura: qualquer agente com acesso ao repositório consegue forjá-lo', fix: SIGNING_STEPS }];
+}
+
 const LEVEL_NAMES = ['Caótico', 'Organizado', 'Reproduzível', 'Governado', 'AI-First Seguro', 'Enterprise Ready'];
 
 async function tally(root) {
@@ -154,7 +170,7 @@ export async function doctorScore(root, options = {}) {
   // update stays out of checks/score: a new version is information, not a
   // nonconformity.
   const update = await checkKernelUpdate(root, options);
-  // advisories stay out too: check performance is a cost, not a nonconformity.
-  const advisories = await checkAdvisories(root);
+  // advisories stay out too: a cost or an opt-in hardening, not a nonconformity.
+  const advisories = [...(await checkAdvisories(root)), ...(await signingAdvisories(root))];
   return { score: Math.round((passed / total) * 100), level, levelName: LEVEL_NAMES[level], passed, total, missing, checks, advisories, ...(update ? { update } : {}) };
 }

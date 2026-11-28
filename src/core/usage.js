@@ -4,6 +4,7 @@ import { createReadStream, promises as fsp } from 'node:fs';
 import { readText, exists, ensureDir } from './fs.js';
 import { readProject } from './config.js';
 import { priceUsage } from './pricing.js';
+import { hostTranscript } from './transcript-pointer.js';
 
 // Usage per task (spec 005, RF-07..RF-10, RNF-02, RNF-03). The engine never
 // measures tokens itself (zero-token, neutral): it reads what the host already
@@ -130,15 +131,23 @@ export async function readTranscript(file, map = TRANSCRIPT_DEFAULTS, ttlSeconds
 // without ever storing its path.
 const sessionOf = (file) => createHash('sha256').update(path.resolve(file)).digest('hex').slice(0, 16);
 
-async function transcriptAdapter(file, config) {
-  if (!file) return { usage: null, reason: 'adapter transcript-jsonl sem transcript: passe --usage-from <arquivo> (ou usageFrom)' };
+// Explicit --usage-from first; else the transcript the Stop hook recorded
+// (validated in transcript-pointer.js). `provenance` goes to the receipt.
+async function transcriptSource(root, usageFile) {
+  if (usageFile) return { file: usageFile, provenance: { via: 'usage-from' } };
+  return (await hostTranscript(root)) ?? { reason: 'adapter transcript-jsonl sem transcript: passe --usage-from <arquivo> (ou usageFrom) ou instale o hook Stop' };
+}
+
+async function transcriptAdapter(root, usageFile, config) {
+  const { file, provenance, reason } = await transcriptSource(root, usageFile);
+  if (!file) return { usage: null, reason };
   if (!(await exists(file))) return { usage: null, reason: 'transcript informado não existe' };
-  return { usage: { ...(await readTranscript(file, config.transcript, config.cacheTtlSeconds)), session: sessionOf(file) } };
+  return { usage: { ...(await readTranscript(file, config.transcript, config.cacheTtlSeconds)), session: sessionOf(file), provenance } };
 }
 
 async function readAdapter(root, config, options) {
   if (config.adapter === 'file') return fileAdapter(root, config.cacheTtlSeconds);
-  if (config.adapter === 'transcript-jsonl') return transcriptAdapter(options.usageFile, config);
+  if (config.adapter === 'transcript-jsonl') return transcriptAdapter(root, options.usageFile, config);
   return { usage: null, reason: `sem adapter de uso: ${ENABLE}` };
 }
 

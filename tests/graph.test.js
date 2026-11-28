@@ -75,7 +75,7 @@ test('extração de imports por linguagem (JS, Python, PHP, Go, Java)', () => {
   assert.deepEqual(extractImports('a.js', "import x from './x.js';\nexport { y } from \"../y\";\nconst z = require('./z');\nimport 'lodash';\n// import './comentado.js'"), ['../y', './x.js', './z', 'ref:x.js']);
   assert.deepEqual(extractImports('m.py', 'import os, pkg.mod as m\nfrom .irmao import f\nfrom . import vizinho'), ['py:.', 'py:.irmao', 'py:.irmao.f', 'py:.vizinho', 'py:os', 'py:pkg.mod']);
   assert.deepEqual(extractImports('a.php', "<?php\nuse App\\Models\\User;\nrequire_once 'lib/helper.php';"), ['class:App/Models/User.php', 'lib/helper.php']);
-  assert.deepEqual(extractImports('a.go', 'import (\n  "fmt"\n  "ex.com/m/pkg/util"\n)'), ['go:ex.com/m/pkg/util', 'go:fmt']);
+  assert.deepEqual(extractImports('a.go', 'import (\n  "fmt"\n  "ex.com/m/pkg/util"\n)'), ['go:ex.com/m/pkg/util', 'go:fmt', 'pkg:']);
   assert.deepEqual(extractImports('A.java', 'import com.ex.Service;\nimport java.util.*;'), ['class:com/ex/Service.java']);
   assert.deepEqual(extractImports('README.md', 'import x'), []);
   assert.deepEqual(extractExports('a.js', 'export function um() {}\nexport const dois = 2;\nexport { tres, quatro as cinco };'), ['um', 'dois', 'tres', 'cinco']);

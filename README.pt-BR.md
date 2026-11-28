@@ -108,6 +108,21 @@ O provedor vem de `--provider`, de `scm.provider` em `.nano/project.yml` (`local
 
 **Exit codes:** `0` sucesso · `1` gate reprovado · `2` erro operacional.
 
+### Uso real e receipts assinados (opcionais)
+
+- **Uso no receipt:** com `usage.adapter: transcript-jsonl` em `.nano/project.yml`, o hook Stop do Claude Code grava onde está o transcript da sessão e o `receipt` soma tokens, turnos e custo sem `--usage-from`. Só vale transcript da sessão atual dentro de `~/.claude/projects` (ou `CLAUDE_CONFIG_DIR`). Só números, ids de modelo e a proveniência entram no receipt.
+- **Assinatura (decisão humana, desligada por padrão):** sem assinatura, um receipt é um arquivo que qualquer agente com acesso ao repositório consegue forjar; o `doctor` avisa e mostra os passos.
+  1. `ssh-keygen -t ed25519 -f ~/.ssh/nano_receipt` (sem passphrase ou com `ssh-agent`).
+  2. Em `.nano/policies/allowed_signers`, a linha `<email> namespaces="nano-receipt" <conteúdo de ~/.ssh/nano_receipt.pub>`.
+  3. Em `.nano/project.yml`:
+     ```yaml
+     receipt:
+       sign: ssh
+       key: ~/.ssh/nano_receipt
+       require_signature: true
+     ```
+  4. Gere um receipt novo e confira com `nanoctl receipt verify`.
+
 ## Licença
 
 **Apache-2.0** — uso, modificação e distribuição livres, inclusive comerciais, preservando os avisos da licença. Ver [`LICENSE`](LICENSE) e [`NOTICE`](NOTICE).

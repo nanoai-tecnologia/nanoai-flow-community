@@ -27,10 +27,27 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
   - O download de log sem credencial só segue para hosts de download assinado do provedor (GitHub: `*.actions.githubusercontent.com`, `*.blob.core.windows.net`), nunca IP literal, com corpo limitado. Toda requisição tem timeout.
   - `*.visualstudio.com` saiu dos hosts públicos: o legado só vale com a URL da org na allowlist do usuário.
 
+- **Mutação restrita ao diff também em Python.** O `accept --issue` gera os mesmos mutantes do JS/TS em arquivos `.py` mudados: comparação, `and`/`or`, `True`/`False`, aritmético, `return` → `None` e `if`/`elif` negado. String, comentário e docstring ficam intactos; `**`, `//`, `->` e `:=` nunca viram operador. Mesma cópia isolada, orçamento e faixas (`complex` por padrão); usa o `affected_command` do catálogo e roda sem cache de bytecode, para um `.pyc` velho não esconder mutante.
+- **Mutação: só falha de teste mata.** Mutante que não compila sai como `invalid` (checagem com `node --check` ou `compile` do Python); timeout, erro de import/sintaxe/spawn e teste instável saem como `timeout`, `error` e `unstable`, fora do placar. Sem morto nem sobrevivente, o status é `inconclusive`.
+- **Grafo de símbolos para Go, Java e PHP.** `symbols`, `callers` e `impact arquivo#símbolo` deixam de responder `supported: false` nessas linguagens. Extração léxica (`precision: "lexical"`), com fallback quando há dúvida:
+  - Go: funções, métodos (`Tipo.Método`), tipos, `var`/`const`; chamadas `pkg.Nome` com alias, em pacote de vários arquivos.
+  - Java: classes e membros (`Classe.membro`), `import` e `import static` (que agora também liga o grafo de arquivos); `new Classe()` vira dúvida `instance-use`.
+  - PHP: funções, classes, métodos e constantes; `use` com alias, lista e grupo, e `Classe::membro`; `use function`/`use const` e `require`/`include` viram dúvida. HTML fora de `<?php` e heredoc/nowdoc não são lidos como código.
+  - Mesmo pacote sem import (diretório Go, pacote Java, namespace PHP) vira aresta do grafo de arquivos e dúvida `package-scope` na consulta de símbolo: a seleção de testes nunca encolhe em silêncio, e teste Go/Java do mesmo pacote passa a ser alcançado.
+  - Nome ambíguo (`A.run` e `B.run`) cai para o arquivo com `ambiguous-symbol`. A marca do `graph.json` é por linguagem: mudar uma relê só os arquivos dela.
+- **Exports CommonJS analisados.** `module.exports = { a, b: c }`, `module.exports = nome` e `exports.x = …` dizem o que sai do módulo, sem a dúvida `commonjs-exports`. Formas ilegíveis continuam com a dúvida, e o `check --affected` por símbolo agora cai para o arquivo nelas em vez de não selecionar teste nenhum.
+- **Uso real chega ao receipt sem `--usage-from`.** O hook Stop grava `transcript_path`, `session_id` e a hora em `.nano/state/transcript.json`, na raiz do projeto (`CLAUDE_PROJECT_DIR`, senão a raiz do git), só quando caminho ou sessão mudam. Com `usage.adapter: transcript-jsonl`, o `receipt` lê esse transcript: tokens, turnos e custo alimentam o orçamento por faixa, o aviso de 70% e o custo faturado.
+  - O ponteiro fica na área do agente, então é validado: só vale um `.jsonl` com o nome da sessão, dentro da raiz de transcripts do host (`~/.claude/projects`, ou `CLAUDE_CONFIG_DIR`; `~/.codex/sessions`) e da sessão atual quando o host a exporta (`CLAUDE_CODE_SESSION_ID`). Fora disso, o receipt sai sem uso e com `usageReason`, sem ler o arquivo.
+  - O receipt registra a proveniência (`usage.provenance`: `stop-hook` com sessão e hora, ou `usage-from`). O caminho nunca entra no receipt.
+- **Fila do semáforo em ordem de chegada.** Quem espera vaga deixa um ticket com o seu peso, e a vaga liberada vai para o mais antigo que cabe agora. Um pedido leve passa à frente de um pesado que não caberia (backfill). Ticket de PID morto, parado há 15 s ou com JSON inválido parado há 15 s não segura ninguém. Fail-open mantido.
+- **`doctor` sugere assinar os receipts.** Quando o último receipt não tem assinatura, o aviso `receipt-unsigned` mostra os passos (chave SSH, `allowed_signers`, `receipt.sign`, `require_signature`). `require_signature` continua desligado por padrão: ligar é decisão humana. Passos também no README.
+- **RNF-04 medido.** `tests/graph-budget.test.js`: grafo incremental com 1 arquivo tocado em 5 mil arquivos, < 1 s ou até 4× a listagem crua.
+
 ### Changed
 - `providerCapabilities` diz a verdade: `pipelines`, `reviews` e `status` só com o provedor habilitado; `pipelineLogs` falso no Bitbucket.
 - Templates de CI instalam `@nanoai-tecnologia/nano-flow@<versão do engine>` (fixada) e rodam o check completo do projeto (antes: `npm install -g . || true` e `--skip-project-commands`). Novo `azure-pipelines`.
 - Orçamento de rede (`tests/network-egress.test.js`): sai `remote-adapters.js`, entram `scm-http.js` (único ponto de rede do SCM, travado no host do SCM do projeto) e `scm-credentials.js`; `gh`, `glab` e `az` passam a contar como saída via processo.
+- **`nano_overview` é read-only por padrão.** Só grava o `OVERVIEW.md` com `write: true`. A CLI `nanoctl overview` segue gravando (sem `--json`). Com `deep`, o protocolo de camada 2 volta no retorno, com ou sem arquivo. O `onboarding-score` não exige mais o `OVERVIEW.md`.
 - **Economia de tokens, primeira onda.** A decomposição do custo da k=5 da 1.9.3, por execução, é esta:
 
   | Tipo de token | Volume | US$ | Fatia |
@@ -62,6 +79,8 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ### Fixed
 - Normalização de change requests do host: GitLab `opened` vira `open`; Azure DevOps `active`/`completed`/`abandoned` viram `open`/`merged`/`closed`, com `refs/heads/` removido.
+- **Falha de teste real não sai mais como `infra`.** Um marcador de runner no fim da saída (TAP `not ok N`, `--- FAIL:` do go, resumo "Testes que falharam") vence a regex de rede/disco: um teste que imprime `ECONNREFUSED` volta a contar para o `escalate_after`. Palavras genéricas (`✖`, `FAIL`, `FAILED`) não contam, porque erro de infra também as imprime.
+- **Linha de evidência no `acceptance-criteria.md` não vence o check.** Uma linha `Evidência:` sem recuo, fora de um item checkbox (depois de linha em branco), vale como nota depois do check verde. Linha que continua um `- [ ]` (recuada, ou colada sem linha em branco) é texto do critério, e mudar critério continua exigindo outro check.
 - **Config de teste dentro de manifesto entra no `oracle:snapshot`.** O snapshot cobria `jest.config.js`, `pytest.ini` e afins, mas não a mesma config guardada no `package.json` (`jest`, `mocha`, `ava`, `c8`, `nyc`, `vitest`… e os scripts `test*`, `pretest`, `coverage*`), no `pyproject.toml` (`[tool.pytest…]`, `[tool.coverage…]`) ou no `setup.cfg` (`[tool:pytest]`, `[coverage:*]`). Como teste novo não reprova o gate, um arquivo novo em `tests/` ligado por `jest.setupFiles` mudava como todos os testes existentes rodam sem ninguém ver.
   - Agora só essa fatia do manifesto é oráculo; dependência, versão e os outros scripts seguem livres.
   - Os scripts que um script de teste roda por nome também contam, transitivamente: `npm run`, `yarn`, `pnpm`, `run-s`, `run-p`.
