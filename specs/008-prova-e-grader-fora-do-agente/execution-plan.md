@@ -50,7 +50,7 @@ Toda regra ou skill nova passa por A/B com controle de comprimento, k execuçõe
 ## Progresso
 
 - [ ] (2026-11-28) Spec 008 escrita a partir do corpus harness-2026 (leitura integral de 550 artigos). PR de docs para `develop`.
-- [ ] Fase 1 (F1-ORC + F1-RCP) implementada pela sessão da onda de custo; marcada para a 1.9.4.
+- [x] (2026-11-28) Fase 1 (F1-ORC + F1-RCP) implementada (issue E8-F1): `budget-guard.js`, `receipt-measures.js`, receipt 1.4; CA-01..CA-07 cobertos por `tests/budget-guard.test.js` e `tests/receipt-measures.test.js`. Falta CA-08 (eval k ≥ 5).
 - [ ] F2..F7 abrem marco a marco, fora da 1.9.4.
 
 ## Decisões
@@ -59,6 +59,12 @@ Toda regra ou skill nova passa por A/B com controle de comprimento, k execuçõe
 - **Fase 1 trava a 1.9.4; o resto não.** F1-ORC e F1-RCP são parte da onda 2 de custo. As fases de prova/grader/estatística são maiores e entram depois.
 - **"Testar no eval" não vira RF.** Vira hipótese com desenho de experimento; só depois de medido pode virar requisito.
 - **Engine não chama modelo, nem aqui.** O registro externo e o re-grade são do host/CI; o engine compara hashes.
+- **Fase 1: o que é "marco" e "progresso" (RF-ORC-1).** Marco = a chamada de fluxo anterior que achou o orçamento estourado (`budgetMark` no `flow.json`). Progresso = check verde (também o do receipt) numa árvore e num conteúdo que nunca tinham ficado verdes na issue. Vermelho → verde para conteúdo novo conta; marcar critério muda o conteúdo, então conta. Voltar a uma árvore já verde, ou quebrar e consertar o mesmo arquivo, não conta (revisão adversarial: era um jeito barato de nunca deixar o orçamento valer). Na primeira chamada estourada, progresso anterior vale uma vez; depois cada chamada precisa de progresso novo. Estourado com progresso: o agente segue atrás do passo de progresso (sem `enforce`). Estourado sem progresso: só o passo de parada.
+- **Fase 1: o que é "tentativa" (RF-ORC-3).** Uma árvore (`stateId`) cujo check reprovou em código. Repetir o check na mesma árvore não gasta tentativa: isso é laço (RF-ORC-2). O pool fica em `failedTrees` no `flow.json` (fora do log de eventos, que apara os mais antigos), e o `start` nunca o apaga; zerar = `nanoctl override add --issue <id> --finding budget:attempts`, humano (o MCP recusa `finding`). Pool esgotado escala como a sequência repetida de falhas (passo humano), sem parar o resto do fluxo.
+- **Fase 1: laço.** Cada `start`, `check`, `accept` e `receipt` grava assinatura (ferramenta + issue + faixa) e `stateId`; no `start`/`accept`, o estado leva também o resumo dos gaps, porque um quadro remoto consertado muda os gaps sem mudar a árvore. Flags de modo e chaves extras não entram na assinatura: não servem para fugir do detector. O passo do laço vai na frente dos demais, mas não se soma a um passo que já para (escalonamento): a mesma parada não aparece duas vezes. Check só com falha infra não grava chamada (RF-ORC-4).
+- **Fase 1: `turns` (RF-RCP-1).** Os turnos do host quando o `usage` os traz (`turnsSource: "usage"`); sem `usage`, os passos de agente que o `next` entregou (`turnsSource: "next"`). O segundo mede o fluxo, não a conversa, e o campo diz qual é.
+- **Fase 1: limites conhecidos.** O `flow.json` é lido e regravado inteiro, sem trava; chamadas MCP paralelas na mesma raiz podem perder uma atualização (limite anterior a esta spec, que vale para checks, eventos e agora chamadas). Um agente com shell do mesmo usuário pode rodar `nanoctl override add` e zerar o pool, como já pode com `oracle:tamper`: a garantia final é o CI limpo e o override visível no histórico. `turns` com `turnsSource: "next"` soma a issue inteira, não a sessão.
+- **Fase 1: `failedAttemptCost` (RF-RCP-3).** Exato, por sessão (issue + transcript): custo das outras sessões da issue sem receipt aceito. No `receipt stats`, soma também as issues que nunca aceitaram, que o custo de topo deixa de fora. Falha dentro da mesma sessão de um aceite não se separa (o transcript é cumulativo); o `cacheReadRatio` e os `turns` cobrem esse lado.
 
 ## Surpresas e descobertas
 

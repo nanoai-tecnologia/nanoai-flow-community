@@ -7,6 +7,7 @@ import { signingConfig, receiptSigner } from './receipt-sign.js';
 import { collectUsage, consumeUsageFile } from './usage.js';
 import { harnessOf } from './harness.js';
 import { failedCommands } from './failure-class.js';
+import { receiptMeasures } from './receipt-measures.js';
 
 // Receipt 1.1 (spec 005, RF-07..RF-12): additive over 1.0 — `issue`, `tier`,
 // `usage`, `usageReason`, `usageWarnings`. `projectCommandsRun` and `headSha`
@@ -21,7 +22,9 @@ import { failedCommands } from './failure-class.js';
 // Receipt 1.3 (spec 007, C3): additive over 1.2 — `prev` and `chainStart`
 // (hash chain, receipt-chain.js), `intoto` (the compact part of the in-toto
 // Statement, receipt-statement.js) and `cached[].digest` (RF-C3-8).
-export const RECEIPT_SCHEMA_VERSION = '1.3';
+// Receipt 1.4 (spec 008, F1-RCP): additive over 1.3 — `turns` with
+// `turnsSource`, `cacheReadRatio` and `failedAttemptCost` (receipt-measures.js).
+export const RECEIPT_SCHEMA_VERSION = '1.4';
 
 let lastStamp = '';
 let sameStamp = 0;
@@ -94,6 +97,7 @@ function buildSummary(root, check, options, receiptId, head, usageInfo, layout) 
     evidence: evidenceFiles(check, receiptId, layout),
     ...measureFields(check, options),
     ...usageFields(usageInfo),
+    ...(options.measures ?? {}),
     ...decisionFields(options.decisions),
     ...(options.intoto ?? {})
   };
@@ -130,7 +134,8 @@ export async function generateReceipt(root, options = {}) {
   const usageInfo = options.usageInfo ?? await collectUsage(root, { usageFile: options.usageFile, issue: options.issue, tier: options.tier, attempts: options.attempts });
   const [harness, identity, signing] = await Promise.all([harnessOf(root, { check, tier: options.tier }), headIdentity(root), signingConfig(root)]);
   const intoto = await statementFields(root, raw, { tree: identity.tree, issue: options.issue });
-  const summary = portable(buildSummary(root, check, { ...options, harness, intoto }, receiptId, identity.head, usageInfo, layout), root);
+  const measures = await receiptMeasures(root, usageInfo.usage, options);
+  const summary = portable(buildSummary(root, check, { ...options, harness, intoto, measures }, receiptId, identity.head, usageInfo, layout), root);
   const { dir, link, signature } = await persistReceipt(root, summary, check, layout, receiptSigner(root, signing));
   if (summary.usage?.source === 'file') await consumeUsageFile(root);
   return { dir, summary: { ...summary, ...link }, check, ...(signature ? { signature } : {}) };

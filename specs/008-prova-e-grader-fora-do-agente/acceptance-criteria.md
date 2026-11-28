@@ -4,16 +4,16 @@
 
 ### F1-ORC — orçamento que impõe
 
-- [ ] CA-01 Orçamento estourado sem progresso verificável: `budgetState` devolve `enforce` e o `next` emite só o passo de parada. Com progresso verificável (critério marcado ou check vermelho→verde), não emite `enforce`.
-- [ ] CA-02 Mesma sequência de tool calls repetida 3 vezes sem mudança de `stateId`: `next` marca `loopDetected` e inclui o passo de parada. Uma repetição com mudança de `stateId` entre elas não marca.
-- [ ] CA-03 `start` de novo na mesma issue não zera o pool de tentativas; zerar só com override humano registrado.
-- [ ] CA-04 Falha `infra` (timeout sem saída, erro de spawn) não consome tentativa do pool nem conta para `loopDetected`; falha `code` consome.
+- [x] CA-01 Orçamento estourado sem progresso verificável: `budgetState` devolve `enforce` e o `next` emite só o passo de parada. Com progresso verificável (critério marcado ou check vermelho→verde), não emite `enforce`.
+- [x] CA-02 Mesma sequência de tool calls repetida 3 vezes sem mudança de `stateId`: `next` marca `loopDetected` e inclui o passo de parada. Uma repetição com mudança de `stateId` entre elas não marca.
+- [x] CA-03 `start` de novo na mesma issue não zera o pool de tentativas; zerar só com override humano registrado.
+- [x] CA-04 Falha `infra` (timeout sem saída, erro de spawn) não consome tentativa do pool nem conta para `loopDetected`; falha `code` consome.
 
 ### F1-RCP — receipt mais honesto
 
-- [ ] CA-05 Receipt com `usage` sintético conhecido traz `turns`, `cacheReadRatio` e `failedAttemptCost` iguais ao cálculo manual.
-- [ ] CA-06 `receipt stats` mostra `failedAttemptCost` ao lado de `billedCostPerAccepted`; `turns` e `cacheReadRatio` por faixa (mediana e p90).
-- [ ] CA-07 Receipt 1.4 e 1.3 convivem: leitor aceita os dois; só agrega juntos sob a mesma chave `harness`.
+- [x] CA-05 Receipt com `usage` sintético conhecido traz `turns`, `cacheReadRatio` e `failedAttemptCost` iguais ao cálculo manual.
+- [x] CA-06 `receipt stats` mostra `failedAttemptCost` ao lado de `billedCostPerAccepted`; `turns` e `cacheReadRatio` por faixa (mediana e p90).
+- [x] CA-07 Receipt 1.4 e 1.3 convivem: leitor aceita os dois; só agrega juntos sob a mesma chave `harness`.
 
 ### Fechamento da fase 1
 

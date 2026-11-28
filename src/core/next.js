@@ -7,39 +7,13 @@ import { normalizeModelHints, hintFor } from './model-hint.js';
 import { earlyStop, repairStep, failurePhase } from './next-failure.js';
 import { cite } from './cite.js';
 import { AGENT_FIXES_DOR, CRAFT } from './start-bootstrap.js';
+import { CLI, PERMISSION, ACTION } from './next-tables.js';
 
 export { budgetState, WARN_PCT_DEFAULT } from './budget-state.js';
 
 export const TIERS = ['trivial', 'standard', 'complex'];
 const MAX_STEPS = 3;
 const WHY_MAX = 120;
-
-const flag = (value, text) => (value ? text : '');
-const issueFlag = (args) => flag(args.issue, ` --issue ${args.issue}`);
-
-const CLI = {
-  nano_start: (args) => `nanoctl start ${args.issue ?? '<issue>'}${flag(args.tier, ` --tier ${args.tier}`)}`,
-  nano_run_check: (args) => `nanoctl check${issueFlag(args)}${flag(args.skipProjectCommands, ' --skip-project-commands')}`,
-  nano_accept: (args) => `nanoctl accept${issueFlag(args)}`,
-  nano_generate_receipt: (args) => `nanoctl receipt${issueFlag(args)}`,
-  nano_rank_candidates: () => '',
-  nano_create_worktree: (args) => `nanoctl worktree create ${args.type} ${args.id} ${args.title}`,
-  nano_install_hooks: () => 'nanoctl hooks install',
-  nano_init: () => 'nanoctl init --yes'
-};
-
-// Autonomy flag in .nano/permissions.yml that each suggested tool depends on.
-const PERMISSION = {
-  nano_start: 'can_read', nano_run_check: 'can_run_safe_tasks', nano_accept: 'can_run_safe_tasks',
-  nano_rank_candidates: 'can_run_safe_tasks', nano_generate_receipt: 'can_write',
-  nano_install_hooks: 'can_write', nano_init: 'can_write', nano_create_worktree: 'can_write'
-};
-
-// Action class (spec 007, RF-B7-1) of each tool when the builder does not tag one.
-const ACTION = {
-  nano_start: 'update_board', nano_run_check: 'rerun_checks', nano_accept: 'rerun_checks',
-  nano_generate_receipt: 'record_evidence', nano_rank_candidates: 'patch_code'
-};
 
 function clip(text, max = WHY_MAX) {
   const value = String(text ?? '').replace(/\s+/g, ' ').trim();
@@ -83,9 +57,10 @@ export function finish(steps, ctx) {
   return steps.slice(0, MAX_STEPS).map((step) => published(planed(permitted(step, ctx.permissions), autonomy), hints));
 }
 
-// Budget, CI-round cap: when exceeded, stop and ask a human, whatever the tool.
-export function guard(ctx = {}) {
-  if (ctx.budget?.exceeded) return human('orçamento da faixa esgotado; pedir decisão humana', ctx.budget.fix);
+// Budget blown without progress (spec 008, RF-ORC-1), CI-round cap: stop and ask a human, whatever the tool.
+// A task with nothing left (`pending` false, a green receipt) is past the budget question: no enforce.
+export function guard(ctx = {}, pending = true) {
+  if (pending && ctx.budget?.enforce) return human('orçamento da faixa esgotado sem progresso verificável; reporte e decida continuar ou abortar', ctx.budget.fix);
   if (ctx.ciRounds && ctx.ciRounds.count > ctx.ciRounds.cap) {
     return human(`cap de rodadas de CI estourado (${ctx.ciRounds.count}/${ctx.ciRounds.cap}); pedir decisão humana`);
   }
@@ -98,12 +73,17 @@ function progressStep(warning) {
   return tag(human(`${warning.pct}% do orçamento da faixa${tier} (${warning.detail}); reporte progresso e decida continuar`, ['.nano/policies/ceremony.yml budget.warn_pct ajusta o limiar.']), 'board');
 }
 
+// Spec 008, RF-ORC-2: a loop puts the stop step ahead of the others.
+const loopStep = (loop) => tag(human(`laço: a mesma sequência de ${loop.period} chamada(s) repetiu ${loop.repeats}x sem mudar a árvore; pare, reporte e mude a abordagem`), 'repeated_failure');
+
 function withGuard(ctx, build) {
-  const stop = guard(ctx);
-  if (stop) return finish([stop], ctx);
   const steps = build();
+  const stop = guard(ctx, steps.length > 0);
+  if (stop) return finish([stop], ctx);
   const warning = ctx.budget?.warning;
-  return finish(warning && steps.length ? [progressStep(warning), ...steps] : steps, ctx);
+  // A step that already stops (an escalation) makes the loop step redundant.
+  const lead = steps.length ? [ctx.loop && steps[0].tool ? loopStep(ctx.loop) : null, warning ? progressStep(warning) : null].filter(Boolean) : [];
+  return finish([...lead, ...steps], ctx);
 }
 
 export function nextForStart(report, ctx = {}) {
@@ -122,8 +102,10 @@ export function nextForStart(report, ctx = {}) {
   });
 }
 
+// Repeated failure of one gate, or the issue's attempts pool spent (spec 008, RF-ORC-3).
 function escalation(ctx) {
-  const failures = ctx.failures;
+  const { pool, failures } = ctx;
+  if (pool?.exhausted) return `pool de tentativas esgotado (${pool.used}/${pool.limit} árvores reprovadas): escalar modelo ou pedir plano a um conselheiro; zerar é override humano`;
   if (!failures?.gate || failures.count < (failures.escalateAfter ?? 3)) return null;
   return `${failures.gate} falhou ${failures.count}x seguidas: escalar para modelo de nível superior ou pedir plano curto a um modelo conselheiro`;
 }

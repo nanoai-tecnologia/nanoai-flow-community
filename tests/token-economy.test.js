@@ -85,7 +85,7 @@ test('nano_receipt devolve o essencial; detail full e o alias antigo devolvem tu
   initGit(root);
   const concise = await callTool(root, 'nano_receipt', { issue: 'ISSUE-1', skipProjectCommands: true });
   assert.ok(concise.summary.receiptId);
-  assert.equal(concise.summary.schemaVersion, '1.3');
+  assert.equal(concise.summary.schemaVersion, '1.4');
   assert.equal(concise.summary.harness, undefined);
   assert.ok(JSON.stringify(concise).length < 1500, `${JSON.stringify(concise).length} bytes`);
   const full = await callTool(root, 'nano_receipt', { issue: 'ISSUE-1', skipProjectCommands: true, detail: 'full' });

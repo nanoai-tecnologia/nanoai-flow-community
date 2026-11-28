@@ -12,6 +12,13 @@ function costLine(cost, reason, label) {
   return `custo faturado por tarefa aceita${where}: ${cost.currency} ${money(cost.median)} · ${money(cost.p90)} (mediana · p90; p25 ${money(cost.p25)} · p75 ${money(cost.p75)} · cv ${cost.cv.toFixed(2)})`;
 }
 
+// Spec 008, RF-RCP-3: next to the headline, what the attempts that never reached accept cost.
+function failedLine(cost, reason) {
+  if (cost === undefined) return [];
+  if (!cost) return [`custo das tentativas sem aceite: — (${reason})`];
+  return [`custo das tentativas sem aceite: ${cost.currency ?? '—'} ${money(cost.amount)} em ${cost.sessions} sessão(ões)`];
+}
+
 function autonomyLine(autonomy) {
   if (!autonomy) return 'autonomia: — (sem receipts com autonomy: gere o receipt com --issue)';
   const { humanSteps: human, unattendedMaxS: alone } = autonomy;
@@ -21,7 +28,7 @@ function autonomyLine(autonomy) {
 const tokensLine = (tokens) => `tokens por tipo: ${Object.entries(tokens).map(([key, value]) => `${key} ${thousands(value)}`).join(' · ')}`;
 
 function block(view, label) {
-  return [costLine(view.billedCostPerAccepted, view.reason, label), ...(view.warnings ?? []).map((text) => `⚠ ${text}`), autonomyLine(view.autonomy), tokensLine(view.tokens)];
+  return [costLine(view.billedCostPerAccepted, view.reason, label), ...failedLine(view.failedAttemptCost, view.failedReason), ...(view.warnings ?? []).map((text) => `⚠ ${text}`), autonomyLine(view.autonomy), tokensLine(view.tokens)];
 }
 
 const groupLabel = (key) => `faixa ${key.tier} · tools ${key.toolsHash ? key.toolsHash.slice(7, 19) : 'sem manifesto'}`;
@@ -30,7 +37,7 @@ const groupLabel = (key) => `faixa ${key.tier} · tools ${key.toolsHash ? key.to
 const fmt = (spread, digits = 0) => (spread?.median == null ? '—' : `${spread.median.toFixed(digits)} / ${spread.p90.toFixed(digits)}`);
 
 function rows(title, groups = {}) {
-  const lines = Object.entries(groups).map(([key, item]) => `  ${key.padEnd(16)} ${String(item.tasks).padStart(6)}  ${(item.cost ? `${item.cost.currency} ${fmt(item.cost, 4)}` : '—').padEnd(24)} ${fmt(item.tokens).padEnd(20)} ${fmt(item.turns).padEnd(12)} ${fmt(item.cacheHitRate, 2)}`);
+  const lines = Object.entries(groups).map(([key, item]) => `  ${key.padEnd(16)} ${String(item.tasks).padStart(6)}  ${(item.cost ? `${item.cost.currency} ${fmt(item.cost, 4)}` : '—').padEnd(24)} ${fmt(item.tokens).padEnd(20)} ${fmt(item.turns).padEnd(12)} ${fmt(item.cacheReadRatio ?? item.cacheHitRate, 2)}`);
   return [`${title} (mediana / p90)`, `  ${'grupo'.padEnd(16)} ${'tarefas'.padStart(6)}  ${'custo'.padEnd(24)} ${'tokens'.padEnd(20)} ${'turnos'.padEnd(12)} cache`, ...lines];
 }
 
@@ -39,7 +46,7 @@ function rows(title, groups = {}) {
 function headline(stats) {
   const groups = stats.groups ?? [];
   if (!stats.overall) return groups.flatMap((group) => block(group, groupLabel(group.key)));
-  const whole = { billedCostPerAccepted: stats.billedCostPerAccepted, reason: stats.billedCostReason, warnings: stats.warnings, autonomy: stats.overall.autonomy, tokens: stats.tokens };
+  const whole = { billedCostPerAccepted: stats.billedCostPerAccepted, reason: stats.billedCostReason, failedAttemptCost: stats.failedAttemptCost, failedReason: stats.failedAttemptCostReason, warnings: stats.warnings, autonomy: stats.overall.autonomy, tokens: stats.tokens };
   const perGroup = groups.length > 1 ? groups.flatMap((group) => ['', ...block(group, groupLabel(group.key))]) : [];
   return [...block(whole), ...perGroup];
 }
