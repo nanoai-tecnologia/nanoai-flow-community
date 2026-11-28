@@ -44,7 +44,8 @@ export const SURFACE = [
     name: 'nano_receipt', param: 'action', default: 'generate',
     description: 'Evidência: receipt (padrão), stats de custo, verify da cadeia, override humano, evolve (gaps; issue = veredito). Use ao concluir.',
     actions: { generate: 'nano_generate_receipt', stats: 'nano_generate_receipt', verify: 'nano_generate_receipt', override: 'nano_log_override', evolve: 'nano_generate_receipt' },
-    preset: { stats: { stats: true }, verify: { verify: true }, evolve: { evolve: true } }
+    // `concise`: the consolidated tool returns the compact receipt; the legacy alias stays full.
+    preset: { generate: { concise: true }, stats: { stats: true }, verify: { verify: true }, evolve: { evolve: true } }
   },
   { name: 'nano_files', param: 'action', description: 'Lê, escreve ou lista arquivos na raiz do projeto (sandbox). Use sem acesso nativo a arquivos.', actions: { read: 'nano_read_file', write: 'nano_write_file', list: 'nano_list_files' } },
   {
@@ -58,7 +59,7 @@ const BY_NAME = new Map(SURFACE.map((tool) => [tool.name, tool]));
 
 // Legacy name → { tool, action } of the consolidated surface (for `next`).
 export const LEGACY = new Map(SURFACE.flatMap((tool) => Object.entries(tool.actions)
-  .filter(([action]) => !(tool.preset?.[action]))
+  .filter(([action]) => !(tool.preset?.[action]) || action === tool.default)
   .map(([action, legacy]) => [legacy, { tool: tool.name, action }])));
 
 export function surfaceTool(name) {

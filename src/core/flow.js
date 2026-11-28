@@ -1,6 +1,6 @@
 import { runCheck, receiptCheck } from './checks.js';
 import { start } from './start.js';
-import { accept } from './accept.js';
+import { accept, acceptPreview } from './accept.js';
 import { generateReceipt } from './receipt.js';
 import { doctorScore } from './doctor.js';
 import { overview } from './overview.js';
@@ -20,6 +20,7 @@ import { recordFailures } from './failure-log.js';
 import { failureContext } from './failure-context.js';
 import { withRemoteCi } from './ci-remote.js';
 import { recordSnapshot } from './integrity.js';
+import { issueFiles } from './oracle-scope.js';
 import { recordCheckpoint, rollbackStep, withRollback } from './checkpoint.js';
 import { withFixes, fixFor } from './fixes.js';
 import { nextForStart, nextForCheck, nextForAccept, nextForReceipt, budgetState, finish } from './next.js';
@@ -85,9 +86,8 @@ async function planned(root, issue, ctx, steps) {
 
 const tiersFor = (issue, tier) => (issue ? { [issue]: tier } : undefined);
 
-// MCP receives a path relative to the project (sandboxed); the CLI may pass
-// the host transcript anywhere on disk. The path itself never reaches the
-// receipt.
+// MCP receives a path relative to the project (sandboxed); the CLI may pass the
+// host transcript anywhere on disk. The path itself never reaches the receipt.
 async function usageFile(root, args) {
   if (args.usageFile) return args.usageFile;
   return args.usageFrom ? resolveProjectPathSafe(root, args.usageFrom) : undefined;
@@ -114,7 +114,8 @@ export async function checkFlow(root, args = {}) {
   const base = await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath });
   // Spec 007, B7/B8: repair verdict and failure history of a red check.
   const failure = await failureContext(root, { issue, result, previous: before.lastCheck, base: args.base, escalateAfter: base.ceremony.escalate_after });
-  const ctx = { ...base, ...failure, ciRound: Boolean(args.ciRound) };
+  const acceptPrep = issue && tier !== 'trivial' && result.status === 'passed' ? await acceptPreview(root, issue, args.inputPath) : [];
+  const ctx = { ...base, ...failure, ciRound: Boolean(args.ciRound), acceptPrep };
   const tail = await planned(root, issue, ctx, withRollback(nextForCheck(result, ctx), rollbackStep(issue, state.checkpoint, result)));
   return detail === 'full' ? { ...result, usageReason: usageInfo.usageReason, ...tail } : { ...conciseCheck(result), ...tail };
 }
@@ -134,8 +135,8 @@ export async function startFlow(root, args = {}) {
   const issue = issueOf(args);
   const chosen = await startTier(root, args, issue);
   const report = await start(root, { issueId: issue, inputPath: args.inputPath, write: args.write !== false, tier: chosen.tier });
-  // Spec 007 RF-A5-1: oracles are fingerprinted once the issue is ready, whatever `write` says.
-  const integrity = report.ready ? await recordSnapshot(root, report.issue.id) : undefined;
+  // RF-A5-1/A5-4: oracles fingerprinted once ready (whatever `write` says); `files` now = test scope.
+  const integrity = report.ready ? await recordSnapshot(root, report.issue.id, await issueFiles(root, report.issue.id, args.inputPath)) : undefined;
   await recordQuestions(root, issue, report.questions);
   const ctx = await flowContext(root, issue, { inputPath: args.inputPath });
   const tail = await planned(root, issue, ctx, nextForStart(report, ctx));
@@ -205,8 +206,7 @@ export async function overviewFlow(root, args = {}) {
   return detail === 'full' ? data : conciseOverview(data);
 }
 
-// Best-of-N candidates are attempts too (RF-12): they count in the cost of the
-// accepted task.
+// Best-of-N candidates are attempts too (RF-12): they count in the accepted task's cost.
 export async function rankFlow(root, args = {}) {
   const result = await rankCandidates(root, args, runCheck);
   if (args.issue) await updateIssueState(root, args.issue, (state) => ({ ...state, candidates: (state.candidates ?? 0) + result.ranked.length }));

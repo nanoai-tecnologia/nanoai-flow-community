@@ -102,6 +102,17 @@ function upcomingGaps(issue, input, current) {
   return advisories;
 }
 
+/**
+ * What the first accept would warn about (criteria to mark, card to move), said
+ * with the green check instead: the agent updates the board once and the first
+ * accept passes clean — the eval showed a second accept per task just for this.
+ */
+export async function acceptPreview(root, issueId, inputPath) {
+  const input = await loadTraceInput(root, { inputPath, optional: true }).catch(() => null);
+  const issue = input?.issues.find((item) => item.id === issueId);
+  return issue ? upcomingGaps(issue, input, []).map((item) => item.message) : [];
+}
+
 function renderMarkdown(report) {
   const lines = ['# ACCEPTANCE — Gate de aceite', '', `Status: **${report.status}**`, `Issues avaliadas: **${report.summary.issueCount}**`, `Critérios verificados: **${report.summary.verifiedCriteria}/${report.summary.checkedCriteria}**`, `Referências declaradas: **${report.summary.declaredCriteria}**`, `Gaps: **${report.summary.gapCount}**`, '', '## Gaps'];
   if (!report.gaps.length) lines.push('', '- Nenhum falso sinal de conclusão encontrado.');

@@ -6,9 +6,10 @@ import path from 'node:path';
 import { legacyToolList as toolList, callTool, dispatch } from '../src/core/mcp.js';
 import { flowProject } from './flow-fixture.js';
 
-test('aliases legados: 42 tools com descrição e schema úteis (uma minor)', () => {
+// 43 with nano_scm_status (remote SCM read, #73), reached as nano_inspect { target: "scm" }.
+test('aliases legados: 43 tools com descrição e schema úteis (uma minor)', () => {
   const tools = toolList();
-  assert.equal(tools.length, 42);
+  assert.equal(tools.length, 43);
   for (const tool of tools) {
     assert.ok(tool.description.length > 30, `${tool.name}: descrição curta demais`);
     assert.ok(tool.description.length < 1024, `${tool.name}: descrição perto do truncamento de clients MCP`);
