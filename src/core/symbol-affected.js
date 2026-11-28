@@ -5,7 +5,8 @@ import { readProject } from './config.js';
 import { isTestFile, testsReaching } from './graph.js';
 import { supportsSymbols, inclusiveEnd, rawSymbols, localView } from './analyzers/symbols.js';
 import { enclosing } from './analyzers/symbol-common.js';
-import { callersOf, closure, topLevelUse, fallbackOf } from './graph-symbols.js';
+import { callersOf, fallbackOf } from './graph-symbols.js';
+import { closure, topLevelUse } from './symbol-view.js';
 
 // Symbol-level narrowing of `check --affected` (spec 007, RF-C4-9). Opt-in
 // (`graph.symbol_affected: true` in .nano/project.yml, default false). A
@@ -48,6 +49,7 @@ export function touchedFunctions(file, before, after, hunks) {
   const now = rawSymbols(file, after);
   if (shape(old) !== shape(now)) return { reason: 'declarações ou imports mudaram' };
   if (!hunks.length) return { reason: 'diff sem trecho' };
+  if (now.u.some(([reason]) => reason === 'commonjs-exports')) return { reason: 'exports CommonJS não analisados' };
   const inclusive = inclusiveEnd(file);
   const owners = hunks.flatMap((hunk) => [...bodyOwners(old.s, hunk.old, inclusive), ...bodyOwners(now.s, hunk.new, inclusive)]);
   if (owners.includes(null)) return { reason: 'mudança fora de corpo de função' };

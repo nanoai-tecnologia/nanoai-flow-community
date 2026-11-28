@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { loadGraph, graphFile, testsReaching } from '../src/core/graph.js';
 import { graphQuery, renderGraph } from '../src/core/graph-query.js';
 import { affectedPlan } from '../src/core/affected.js';
-import { rawSymbols, extractSymbols } from '../src/core/analyzers/symbols.js';
+import { rawSymbols, extractSymbols, SYMBOL_MARKS } from '../src/core/analyzers/symbols.js';
 import { decode } from '../src/core/analyzers/symbol-common.js';
 import { parseHunks, touchedFunctions } from '../src/core/symbol-affected.js';
 import { callTool, servedToolList } from '../src/core/mcp.js';
@@ -70,7 +70,7 @@ test('CA-C4-1: JS/TS extrai símbolos com faixa, imports por nome, re-exports e 
   assert.equal(record.unsure.length, 0);
 });
 
-test('CA-C4-2: Python extrai símbolos, imports e referências; Go/PHP/Java ficam sem suporte com fallback', async () => {
+test('CA-C4-2: Python extrai símbolos, imports e referências; Go também; arquivo sem análise responde com fallback', async () => {
   const py = 'from .util import helper as h, other\nimport pkg.mod as m\nfrom . import vizinho\n\ndef publica(a):\n    return h(a) + m.f()\n\nclass Coisa:\n    def x(self):\n        return vizinho.g()  # h() no comentário\n\n_priv = 1\n';
   const raw = rawSymbols('app/x.py', py);
   assert.deepEqual(raw.s.map(([name, kind, line, end, names]) => [name, kind, line, end, names]), [['publica', 'function', 5, 6, ['publica']], ['Coisa', 'class', 8, 10, ['Coisa']], ['_priv', 'const', 12, 12, []]]);
@@ -82,7 +82,9 @@ test('CA-C4-2: Python extrai símbolos, imports e referências; Go/PHP/Java fica
   const callers = (await graphQuery(dir, { query: 'callers', target: 'pkg/util.py#helper' })).graph;
   assert.deepEqual(callers.callers, [{ file: 'pkg/main.py', lines: [4] }]);
   const go = (await graphQuery(dir, { query: 'symbols', target: 'cmd/main.go' })).graph;
-  assert.deepEqual([go.supported, go.precision, go.fallback.reasons, go.fallback.files], [false, 'lexical', ['unsupported-language'], ['cmd/main.go']]);
+  assert.deepEqual([go.supported, go.precision, go.symbols.map((item) => item.name), go.fallback], [true, 'lexical', ['Run'], undefined]);
+  const other = (await graphQuery(dir, { query: 'symbols', target: 'notes.rb' })).graph;
+  assert.deepEqual([other.supported, other.precision, other.fallback.reasons, other.fallback.files], [false, 'lexical', ['outside-graph'], ['notes.rb']]);
 });
 
 test('CA-C4-3: import dinâmico, require com expressão, namespace que escapa e export * as viram incerteza', async () => {
@@ -93,9 +95,11 @@ test('CA-C4-3: import dinâmico, require com expressão, namespace que escapa e 
   assert.equal(callers.precision, 'lexical');
   assert.deepEqual(callers.fallback.reasons, ['dynamic-import-literal', 'wildcard-reexport']);
   assert.deepEqual(callers.fallback.files, ['app/lazy.js', 'lib/facade.js']);
-  const cjs = await tree({ 'lib/legacy.js': 'function run() {\n  return 1;\n}\nmodule.exports = { run };\n', 'app/old.js': "const { run } = require('../lib/legacy.js');\nrun();\n" });
+  const cjs = await tree({ 'lib/legacy.js': 'function run() {\n  return 1;\n}\nmodule.exports = { run };\n', 'lib/frozen.js': 'function run() {\n  return 1;\n}\nmodule.exports = Object.freeze({ run });\n', 'app/old.js': "const { run } = require('../lib/legacy.js');\nrun();\n", 'app/cold.js': "const { run } = require('../lib/frozen.js');\nrun();\n" });
   const legacy = (await graphQuery(cjs, { query: 'callers', target: 'lib/legacy.js#run' })).graph;
-  assert.deepEqual([legacy.callers, legacy.fallback.reasons], [[{ file: 'app/old.js', lines: [2] }], ['commonjs-exports']]);
+  assert.deepEqual([legacy.callers, legacy.fallback?.reasons ?? []], [[{ file: 'app/old.js', lines: [2] }], []]);
+  const frozen = (await graphQuery(cjs, { query: 'callers', target: 'lib/frozen.js#run' })).graph;
+  assert.deepEqual([frozen.callers, frozen.fallback.reasons], [[{ file: 'app/cold.js', lines: [2] }], ['commonjs-exports']]);
   const missing = (await graphQuery(dir, { query: 'callers', target: 'lib/alpha.js#nada' })).graph;
   assert.deepEqual([missing.found, missing.fallback.reasons], [false, ['symbol-not-found']]);
   assert.ok(missing.fallback.files.includes('app/use-value.js'));
@@ -110,11 +114,11 @@ test('CA-C4-4: grafo de símbolos é incremental, relê grafo antigo sem marca e
   assert.equal(graph.reread, 1);
   assert.deepEqual(decode(graph.nodes['app/use-value.js'].sym).bindings.map((item) => [item.imported, item.lines]), [['VALUE', [2]], ['run', [2]]]);
   const stored = JSON.parse(await readFile(graphFile(dir), 'utf8'));
-  assert.deepEqual([stored.version, stored.symbols], [1, 1]);
+  assert.deepEqual([stored.version, stored.symbols], [1, SYMBOL_MARKS]);
   const { symbols: _mark, ...legacy } = stored;
   await writeFile(graphFile(dir), JSON.stringify(legacy));
   assert.equal((await loadGraph(dir)).reread, Object.keys(PROJECT).length);
-  assert.equal(extractSymbols('a.go', 'package a'), undefined);
+  assert.equal(extractSymbols('a.rb', 'x = 1'), undefined);
 });
 
 test('CA-C4-5: callers acha alias, membro de namespace e cadeia de re-export; separa internal e reexports', async () => {

@@ -1,9 +1,9 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
-import { listFiles, readText } from './fs.js';
+import { listFiles, readText, statAll } from './fs.js';
 import { extractImports, extractExports, supportsImports } from './analyzers/imports.js';
-import { extractSymbols } from './analyzers/symbols.js';
+import { extractSymbols, SYMBOL_MARKS } from './analyzers/symbols.js';
 
 // Import graph (spec 006 front 3), persisted in `.nano/cache/graph.json`
 // (outside git). Incremental: a node whose size and mtime did not change is
@@ -13,9 +13,9 @@ import { extractSymbols } from './analyzers/symbols.js';
 
 const VERSION = 1;
 // Spec 007 C4: nodes also carry `sym` (symbols, named imports, references).
-// The format stays additive (`version` 1); a graph written before C4 has no
-// `symbols` mark and is read again in full once.
-const SYMBOLS = 1;
+// The format stays additive (`version` 1). `symbols` holds the extraction mark
+// of each extension: a node whose extension's mark moved since the graph was
+// written (or a graph with no marks) is read again; the others are kept.
 export const graphFile = (root) => path.join(root, '.nano', 'cache', 'graph.json');
 const posix = (value) => value.split(path.sep).join('/');
 const JS_EXTENSIONS = ['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx'];
@@ -28,7 +28,9 @@ export function isTestFile(rel) {
 async function readGraph(root) {
   try {
     const parsed = JSON.parse(await readText(graphFile(root)));
-    return parsed?.version === VERSION && parsed.symbols === SYMBOLS && parsed.nodes && typeof parsed.nodes === 'object' ? parsed : null;
+    if (parsed?.version !== VERSION || !parsed.nodes || typeof parsed.nodes !== 'object') return null;
+    const fresh = ([rel]) => parsed.symbols?.[path.posix.extname(rel).toLowerCase()] === SYMBOL_MARKS[path.posix.extname(rel).toLowerCase()];
+    return { ...parsed, nodes: Object.fromEntries(Object.entries(parsed.nodes).filter(fresh)) };
   } catch {
     return null;
   }
@@ -41,18 +43,6 @@ async function parseNode(root, rel, stat, previous) {
   const node = { hash, size: stat.size, mtimeMs: stat.mtimeMs, imports: extractImports(rel, text), exports: extractExports(rel, text) };
   const sym = extractSymbols(rel, text);
   return sym ? { ...node, sym } : node;
-}
-
-// Stats in batches, not one await per file: on a slow disk (CI runner) the
-// serial loop made the incremental refresh of 5,000 files take 3 s (RNF-04: < 1 s).
-const STAT_BATCH = 128;
-
-async function statAll(root, files) {
-  const stats = [];
-  for (let start = 0; start < files.length; start += STAT_BATCH) {
-    stats.push(...await Promise.all(files.slice(start, start + STAT_BATCH).map((rel) => fs.stat(path.join(root, rel)).catch(() => null))));
-  }
-  return stats;
 }
 
 async function refreshNodes(root, previous) {
@@ -79,11 +69,12 @@ async function goModule(root) {
   return text.match(/^module\s+(\S+)/m)?.[1] ?? null;
 }
 
-function suffixIndex(names) {
+// key → names, from [key, name] pairs.
+function groupBy(pairs) {
   const index = new Map();
-  for (const name of names) {
-    const key = path.posix.basename(name).toLowerCase();
-    index.set(key, [...(index.get(key) ?? []), name]);
+  for (const [key, name] of pairs) {
+    if (!index.has(key)) index.set(key, []);
+    index.get(key).push(name);
   }
   return index;
 }
@@ -117,7 +108,15 @@ function classCandidates(spec, context) {
 
 function goCandidates(spec, context) {
   const dir = context.module && spec.startsWith(`${context.module}/`) ? spec.slice(context.module.length + 1) : null;
-  return context.names.filter((name) => name.endsWith('.go') && (dir !== null ? path.posix.dirname(name) === dir : path.posix.dirname(name).endsWith(spec.split('/').slice(-1)[0])));
+  const dirs = dir !== null ? [dir] : [...context.dirs.keys()].filter((name) => name.endsWith(spec.split('/').slice(-1)[0]));
+  return dirs.flatMap((name) => context.dirs.get(name) ?? []).filter((name) => name.endsWith('.go'));
+}
+
+// Same package (`pkg:` = directory, `ns:` = declared package or namespace):
+// a test file sees its package, a non-test file never sees the tests.
+function packageCandidates(rel, peers) {
+  const ext = path.posix.extname(rel);
+  return (peers ?? []).filter((name) => name !== rel && path.posix.extname(name) === ext && (isTestFile(rel) || !isTestFile(name)));
 }
 
 function refCandidates(spec, context) {
@@ -133,15 +132,21 @@ function resolveSpec(rel, spec, context) {
   if (spec.startsWith('py:')) return pythonCandidates(rel, spec.slice(3), context);
   if (spec.startsWith('class:')) return classCandidates(spec.slice(6), context);
   if (spec.startsWith('go:')) return goCandidates(spec.slice(3), context);
+  if (spec === 'pkg:') return packageCandidates(rel, context.dirs.get(path.posix.dirname(rel)));
+  if (spec.startsWith('ns:')) return packageCandidates(rel, context.namespaces.get(spec));
   return relativeCandidates(path.posix.dirname(rel), spec);
 }
+
+// Specs that resolve to every matching file (a package), not to the first one.
+const MANY = /^(?:go|pkg|ns):/;
 
 /** `(rel, spec) => files` over the known nodes: the resolver behind every edge. */
 export function specResolver(nodes, module = null) {
   const names = Object.keys(nodes);
   const known = new Set(names);
-  const context = { names, module, index: suffixIndex(names) };
-  return (rel, spec) => resolveSpec(rel, spec, context).filter((name) => known.has(name)).slice(0, spec.startsWith('go:') ? undefined : 1);
+  const namespaces = names.flatMap((name) => nodes[name].imports.filter((spec) => spec.startsWith('ns:')).map((spec) => [spec, name]));
+  const context = { module, index: groupBy(names.map((name) => [path.posix.basename(name).toLowerCase(), name])), dirs: groupBy(names.map((name) => [path.posix.dirname(name), name])), namespaces: groupBy(namespaces) };
+  return (rel, spec) => resolveSpec(rel, spec, context).filter((name) => known.has(name)).slice(0, MANY.test(spec) ? undefined : 1);
 }
 
 function resolveEdges(nodes, module) {
@@ -164,9 +169,10 @@ export async function loadGraph(root) {
   const changed = reread > 0 || !previous || Object.keys(previous.nodes).length !== Object.keys(nodes).length;
   if (changed) {
     await fs.mkdir(path.dirname(graphFile(root)), { recursive: true }).catch(() => {});
-    await fs.writeFile(graphFile(root), JSON.stringify({ version: VERSION, symbols: SYMBOLS, nodes })).catch(() => {});
+    await fs.writeFile(graphFile(root), JSON.stringify({ version: VERSION, symbols: SYMBOL_MARKS, nodes })).catch(() => {});
   }
-  return { nodes, reread, ...resolveEdges(nodes, await goModule(root)) };
+  const module = await goModule(root);
+  return { nodes, reread, module, ...resolveEdges(nodes, module) };
 }
 
 // Breadth-first walk over `edges`; distance 0 = the start nodes.

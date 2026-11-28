@@ -50,22 +50,45 @@ function pythonImports(text) {
   return found.map((spec) => `py:${spec}`);
 }
 
+const PHP_USE = /^[ \t]*use[ \t]+(?:(function|const)[ \t]+)?([^;{]*?)(?:\{([^}]*)\})?[ \t]*;/gm;
+const PHP_USE_ITEM = /^(?:(function|const)\s+)?\\?([\w\\]+?)(?:\s+as\s+(\w+))?$/;
+
+/** PHP `use` clauses, lists and groups (`use A\{B, C as D}`) expanded: { match, name, alias, kind, spec }. */
+export function phpUses(text) {
+  return [...text.matchAll(PHP_USE)].flatMap((match) => {
+    const prefix = match[3] === undefined ? '' : match[2].trim().replace(/^\\/, '');
+    return (match[3] ?? match[2]).split(',').map((item) => PHP_USE_ITEM.exec(item.trim())).filter(Boolean).map(([, kind, name, alias]) => {
+      const full = `${prefix}${name}`;
+      return { match, name: full, alias, kind: kind ?? match[1] ?? 'class', spec: `class:${full.replace(/\\/g, '/')}.php` };
+    });
+  });
+}
+
+// Same package or namespace = names used without an import: `pkg:` links the
+// Go files of a directory, `ns:<name>` the Java files of a package and the
+// PHP files of a namespace (graph.js resolves both).
+const declared = (text, pattern) => [pattern.exec(text)?.[1]].filter(Boolean).map((name) => `ns:${name}`);
+
 function phpImports(text) {
   const includes = collect(text, [/\b(?:require|include)(?:_once)?\s*\(?\s*['"]([^'"]+)['"]/g]);
-  const uses = collect(text, [/^\s*use\s+([\w\\]+)(?:\s+as\s+\w+)?\s*;/gm]).map((name) => `class:${name.replace(/\\/g, '/')}.php`);
-  return [...includes, ...uses];
+  const uses = phpUses(text).filter((use) => use.kind === 'class').map((use) => use.spec);
+  return [...includes, ...uses, ...declared(text, /^\s*namespace\s+([\w\\]+)\s*(?:;|\{)/m)];
 }
 
 function goImports(text) {
   const block = text.match(/\bimport\s*\(([\s\S]*?)\)/)?.[1] ?? '';
   const single = collect(text, [/^\s*import\s+(?:\w+\s+)?"([^"]+)"/gm]);
-  return [...collect(block, [/"([^"]+)"/g]), ...single].map((spec) => `go:${spec}`);
+  return [...collect(block, [/"([^"]+)"/g]), ...single].map((spec) => `go:${spec}`).concat('pkg:');
 }
 
+// `import static a.b.C.m` and `import static a.b.C.*` depend on class C; a
+// package wildcard names no file.
 function javaImports(text) {
-  return collect(text, [/^\s*import\s+(?:static\s+)?([\w.]+)\s*;/gm])
-    .filter((name) => !name.endsWith('*'))
-    .map((name) => `class:${name.replace(/\./g, '/')}.java`);
+  return [...text.matchAll(/^\s*import\s+(static\s+)?([\w.]+?)(\.\*)?\s*;/gm)]
+    .filter(([, isStatic, , star]) => isStatic || !star)
+    .map(([, isStatic, name, star]) => (isStatic && !star ? name.replace(/\.\w+$/, '') : name))
+    .map((name) => `class:${name.replace(/\./g, '/')}.java`)
+    .concat(declared(text, /^\s*package\s+([\w.]+)\s*;/m));
 }
 
 const EXTRACTORS = new Map([
