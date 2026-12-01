@@ -76,3 +76,18 @@ export async function runCatalogCommand(root, name, options = {}) {
   await flushResultCache(root, run.memo);
   return { ...result, affected };
 }
+
+// Spec 008 (cost wave): the agent's iterative check runs only the affected
+// tests by default, so the red→green loop does not re-run the whole suite each
+// time. An explicit `affected` wins; the proof check (receiptCheck), a CI
+// round, a fresh-cache run and the fast check (no project commands) stay full,
+// and there must be an issue in progress. `affected.iterative_default: false`
+// in quality.yml turns it off. Full-run safety is unchanged: affectedPlan
+// falls back to the full suite on a config/lockfile/policy change or a file
+// outside the graph, and verification.js still rejects an affected receipt.
+export async function iterativeAffected(root, args = {}, issue) {
+  if (args.affected !== undefined) return Boolean(args.affected);
+  if (!issue || args.skipProjectCommands || args.ciRound || args.freshCache) return false;
+  const rule = (await readQuality(root))?.rules?.affected;
+  return rule?.iterative_default ?? true;
+}

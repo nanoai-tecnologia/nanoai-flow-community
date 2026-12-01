@@ -73,7 +73,10 @@ async function snapshotCommit(root, issue, state) {
  * be the tree the check verified, not a later one.
  */
 export async function recordCheckpoint(root, issue, result) {
+  // Only a full-suite green is a verified checkpoint: a rollback target must be a
+  // tree the whole suite passed, never an affected subset (spec 008 cost wave).
   if (!issue || result?.status !== 'passed' || result.projectCommandsRun !== true || !result.stateId) return null;
+  if (result.affected && result.affected.mode !== 'full') return null;
   const state = await treeState(root);
   if (state.stateId !== result.stateId) return null;
   const commit = await snapshotCommit(root, issue, state);
