@@ -62,6 +62,15 @@ Fase 1 detalhada (trava a 1.9.4). Fases F2–F7 ganham requisitos ao abrir cada 
 - **RF-WAIT-3** (pretendido) O receipt registra a espera: tempo esperado, nº de polls e se foi evento ou poll, para o custo de esperar ficar visível (liga a F1-RCP).
 - **RF-WAIT-4** (pretendido) O receptor de webhook e a config do watch são integração permanente: diff neles vira aprovação humana (estende F6/B7). Texto vindo do provedor (nome de job, corpo de review) segue cortado, citado e `untrusted`, como no #73.
 
+### F8b — resiliência e idempotência do cliente HTTP (NOVO; [já] pequeno)
+
+> Lacuna apontada em 2026-12-01 (ADR 0013 do umbrella, proposta): o `scm-http.js` do #73 tem timeout, recusa de redirect com credencial e redação de erro — falta **resiliência**, e a **idempotência** só está no `change-request create`. Endurece o cliente que já existe, sem superfície nova. O lado de **expor** REST para adotantes é decisão de edição (ADR 0013), fora desta spec.
+
+- **RF-HTTP-1** (pretendido) Retry com backoff exponencial e jitter em `429`/`5xx`, honrando `Retry-After`; orçamento de taxa por host e concorrência limitada; disjuntor que para de bater num provedor em falha. Retry só em verbo idempotente ou com chave de idempotência — nunca retry cego de escrita.
+- **RF-HTTP-2** (pretendido) GET condicional por ETag/`If-None-Match` e cursor `since=`, compartilhado com a camada de fallback da F8: um poll sem mudança volta sem corpo e para no host.
+- **RF-HTTP-3** (pretendido) Idempotência uniforme em todo verbo mutante de provedor (hoje só o `change-request create` reusa o aberto): dedupe por estado, com o `stateId` (spec 007) como âncora — escrita sobre um `stateId` já processado é no-op.
+- **RF-HTTP-4** (pretendido) Toda espera e retry entram no receipt (tempo, nº de tentativas, se foi evento/poll/retry), para o custo de esperar e de reagir ficar visível (liga a F1-RCP e à F8).
+
 ### F9 — formato de instruções e saída medido no custo total (NOVO; [eval])
 
 > Lacuna apontada em 2026-12-01: o formato `.md` de rules/skills pensa no uso por IA; será que compactar economiza token sem perder qualidade? O corpus responde: compactar **input** tem chão duro e pode sair pela culatra; a economia segura está na **saída** e em cortar peso morto, não em encoding mais denso (valida a decisão "sem TOON" do blueprint).
