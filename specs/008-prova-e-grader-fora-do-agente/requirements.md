@@ -1,0 +1,62 @@
+# Requisitos — prova e grader fora do agente
+
+Fase 1 detalhada (trava a 1.9.4). Fases F2–F7 ganham requisitos ao abrir cada marco; o esqueleto e as evidências estão abaixo e no `execution-plan.md`. Números dos abstracts foram substituídos pelos do texto integral (corpus `harness-2026`).
+
+## Funcionais — fase 1 (1.9.4)
+
+### F1-ORC — orçamento que impõe
+
+- **RF-ORC-1** `budgetState` passa a devolver `enforce` (além de `warning` da spec 007) quando o orçamento da faixa estoura em tokens ou turnos **e** não houve progresso verificável desde o último marco (progresso = novo critério de aceite marcado, novo arquivo de código alterado com check posterior, ou check que mudou de vermelho para verde). Com `enforce`, o `next` emite um único passo `tool: null` "reporte e decida continuar/abortar" e nenhum outro.
+- **RF-ORC-2** Detector determinístico de laço: `next` marca `loopDetected` quando a mesma sequência de chamadas de ferramenta (nome + argumentos normalizados) se repete `budget.loop_repeats` vezes (padrão 3) sem que o `stateId` (spec 007, A4) mude entre as repetições. Com `loopDetected`, o `next` inclui o passo de parada antes dos demais.
+- **RF-ORC-3** O pool de tentativas por issue (`budget.attempts_per_issue`, padrão 3) é contado em `.nano/state/flow.json` e **não reinicia** num novo `start` da mesma issue; reiniciar exige override humano registrado (mesmo mecanismo do `oracle:tamper`), senão o agente zeraria o contador para contornar o teto.
+- **RF-ORC-4** Nenhuma classe de falha `infra` (spec 007, RF-A7-1) consome tentativa do pool nem conta para `loopDetected`.
+
+### F1-RCP — receipt mais honesto
+
+- **RF-RCP-1** O receipt registra `turns`: número de turnos do agente na issue (passos emitidos pelo `next` que não são `tool: null`). Agrega em `receipt stats` como mediana e p90 por faixa.
+- **RF-RCP-2** O receipt registra `cacheReadRatio` = `cacheRead / (input + cacheRead)` por issue, com os tokens já disponíveis em `usage` (spec 005). Sem `cacheRead`, campo ausente.
+- **RF-RCP-3** O receipt registra `failedAttemptCost`: soma do custo faturado (pelos preços de `.nano/pricing.yml`) das tentativas da issue que não terminaram em `accept`. `receipt stats` reporta `failedAttemptCost` ao lado de `billedCostPerAccepted` (spec 007, A2), para que o custo das tentativas que falharam seja visível e não dilua a métrica de topo.
+- **RF-RCP-4** Receipt 1.3 → 1.4 é aditivo; leitores aceitam 1.3 e 1.4. Receipts com schema diferente só se agregam juntos quando a chave `harness` (spec 007, RF-A2-2) permite.
+
+## Esqueleto das fases seguintes (fora da 1.9.4)
+
+> Requisitos detalhados ao abrir cada marco. As linhas abaixo fixam a intenção e a evidência; não são `CA` ainda.
+
+### F2 — prova fora do alcance do agente
+
+- **RF-PRV-1** (pretendido) Registro de tool calls por fonte independente do agente: o host grava cada chamada e resultado fora do workspace que o agente edita, e o `receipt verify` compara a cadeia de receipts contra esse registro, acusando **omissão** (ação executada e ausente da cadeia), não só adulteração. Evidência: [2610.07459](https://arxiv.org/abs/2610.07459) (cadeia interna pega 0/28 omissões; externa 28/28), [2611.23335](https://arxiv.org/abs/2611.23335) (editar-rodar-restaurar deixa diff limpo).
+- **RF-PRV-2** (pretendido) Âncora externa da cabeça da cadeia: o digest da cabeça é gravado numa fonte que o agente não alcança (arquivo fora da worktree, append-only), para fechar o limite registrado em C3 (acréscimo bem-feito no fim passa).
+- **RF-PRV-3** (pretendido) `receipt verify` mede **completude** (todas as ações executadas estão na cadeia) além de integridade (a cadeia não foi editada), e trata rótulos de papel achatados na compactação como evento, não como texto ([2610.29869](https://arxiv.org/abs/2610.29869)).
+
+### F3 — grader e oráculo fora do processo
+
+- **RF-GRD-1** (pretendido) Re-grade pelo host em checkout limpo: a grade que vale é a reproduzida pelo host sobre a árvore de conteúdo (spec 007, `stateId`/`contentTree`), não a que a sessão do agente relata; divergência é achado. Evidência: [2611.23335](https://arxiv.org/abs/2611.23335), [2609.08149](https://arxiv.org/abs/2609.08149).
+- **RF-GRD-2** (pretendido) Oráculos ocultos (`.nano/hidden/**`, testes ocultos do eval) verificados como ausentes de qualquer commit, ref, stash ou reflog que a worktree do agente alcança. Evidência: [2609.17817](https://arxiv.org/abs/2609.17817) (testes ocultos recuperados do histórico git do container).
+- **RF-GRD-3** (pretendido) `oracle:tamper` amplia os padrões: special-casing de `__eq__`/assert lendo bytecode/frames ([2606.07379](https://arxiv.org/abs/2606.07379)), stub de dependência, patch de `conftest`/stdlib, leitura de objetos git para achar o esperado. Verificador executável só roda em processo/container isolado ([2607.18575](https://arxiv.org/abs/2607.18575): sem isolamento, precisão 45%→9%).
+- **RF-GRD-4** (pretendido) Quarentena: execução marcada por `oracle:tamper` nunca alimenta memória curada, contexto semente, worktrees irmãs nem `integrate`. Evidência: [2609.04170](https://arxiv.org/abs/2609.04170), [2610.12822](https://arxiv.org/abs/2610.12822).
+
+### F4 — estatística do eval e do evolve
+
+- **RF-EVL-1** (pretendido) `pass^k` com variância exata (não `p^k`, viesado para cima — [2611.19614](https://arxiv.org/abs/2611.19614)); `k > n` (execuções independentes) nunca reportado sem rótulo ([2609.09245](https://arxiv.org/abs/2609.09245)).
+- **RF-EVL-2** (pretendido) Decisão **pareada por tarefa** com IC agrupado por tarefa e MDE impressa; compliance filtrada antes da qualidade (execução que violou regra sai antes de escolher a melhor — [2609.33812](https://arxiv.org/abs/2609.33812)); rótulo `unknown` explícito quando o IC cruza o limiar.
+- **RF-EVL-3** (pretendido) `evolve verify` centra em flips pass→fail acima do piso de ruído A/A, com correção para testes múltiplos; held-out disjunto do que o proponente vê; decomposição do ganho (overfit, compute extra, residual). Evidência: [2610.22466](https://arxiv.org/abs/2610.22466) (held-out sozinho engana), [2611.17610](https://arxiv.org/abs/2611.17610) (melhor-de-N no mesmo conjunto = 24,6% falsa certificação).
+
+### F6 — plano de controle e cadeia de suprimentos
+
+- **RF-SUP-1** (pretendido) Diff que toca workflows de CI, allow-rules do agente ou branch protection é classificado como plano de controle e vira aprovação humana (estende B7 da spec 007). Evidência: [2611.23251](https://arxiv.org/abs/2611.23251), [2610.22987](https://arxiv.org/abs/2610.22987).
+- **RF-SUP-2** (pretendido) `deps:verify`: nome + registro + versão + CVE, exigindo a última release, com mensagem corretiva. Resolve import→distribuição para evitar falso positivo. Evidência: [2607.15143](https://arxiv.org/abs/2607.15143) (gate de origem não cobre a dimensão versão), [2605.17062](https://arxiv.org/abs/2605.17062) (alucinação de pacote persiste 3,6–5,0%).
+- **RF-SUP-3** (pretendido) Texto oculto (comentários HTML etc.) de issue/PR removido no `start`, com a autoridade das instruções limitada ao plano confiável. Evidência: [2611.28763](https://arxiv.org/abs/2611.28763), [2609.08371](https://arxiv.org/abs/2609.08371).
+- **RF-SUP-4** (pretendido) Lockfile SHA-256 da config emitida (`nanoctl emit`), skills e servidores MCP com versão fixa; check `context:` para MCP sem versão fixa. Evidência: [2606.26924](https://arxiv.org/abs/2606.26924), [2609.07360](https://arxiv.org/abs/2609.07360).
+
+### F7 — juiz LLM nunca é gate (paralela)
+
+- **RF-JDG-1** (pretendido) Invariante exercitada pelo eval: nenhum score agregado nem juiz LLM autoriza `accept` ou merge; só gate determinístico. Evidência: [2610.29143](https://arxiv.org/abs/2610.29143), [2609.39717](https://arxiv.org/abs/2609.39717).
+- **RF-JDG-2** (pretendido) Quando houver juiz, só como conselheiro alimentado por certificado de evidência (excertos, comparação contrastiva), com taxa de falso-aceite medida e reportada. Evidência: [2606.16062](https://arxiv.org/abs/2606.16062), [2611.33639](https://arxiv.org/abs/2611.33639).
+
+## Não funcionais
+
+- **RNF-01** Nenhuma dependência nova; Node ≥ 20.
+- **RNF-02** O detector de laço (RF-ORC-2) e o cálculo de `turns`/`cacheReadRatio`/`failedAttemptCost` (F1-RCP) não acrescentam chamada a modelo nem rede: zero-token.
+- **RNF-03** O registro externo de ações (F2) e o re-grade em checkout limpo (F3) correm no host, não no engine; o engine só compara hashes. Sob carga (eval rodando), o engine não dispara o re-grade — ele é tarefa do host/CI.
+- **RNF-04** Receipt 1.3 → 1.4 aditivo; `receipt verify` aceita as duas versões.
+- **RNF-05** Mensagens em pt-BR; `--json` imprime o payload da tool.

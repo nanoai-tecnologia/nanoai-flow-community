@@ -5,6 +5,7 @@ import { runCatalogCommand } from './affected-run.js';
 import { truncateOutputs } from './receipt-format.js';
 import { createWorkItem, decomposeWorkItem } from './work-items.js';
 import { createChangeRequest } from './scm.js';
+import { scmStatus } from './scm-status.js';
 import { createSpec, listSpecs } from './specs.js';
 import { createAdr } from './adr.js';
 import { createWorktree } from './git.js';
@@ -35,7 +36,7 @@ import { memoryBuild } from './memory.js';
 import { evolveScan, evolveVerify } from './evolution.js';
 import { SURFACE, resolveSurfaceCall, surfaceStep } from './mcp-surface.js';
 import { checkFlow, startFlow, acceptFlow, receiptFlow, doctorFlow, overviewFlow, rankFlow, integrateFlow } from './flow.js';
-import { DETAILS } from './concise.js';
+import { DETAILS, conciseReceipt, detailOf } from './concise.js';
 import { TIERS } from './next.js';
 import { validTier } from './tier.js';
 
@@ -63,7 +64,10 @@ function overrideFromAgent(root, args) {
 // self-evolution scan, or the verdict of an issue's prediction with `issue`.
 function receiptTool(root, args) {
   if (args.evolve) return args.issue ? evolveVerify(root, args) : evolveScan(root, args);
-  return args.memory === 'build' ? memoryBuild(root) : receiptFlow(root, args);
+  if (args.memory === 'build') return memoryBuild(root);
+  const { concise, ...rest } = args;
+  const compact = concise && detailOf(args.detail) !== 'full';
+  return receiptFlow(root, rest).then((result) => (compact && result?.summary?.receiptId ? conciseReceipt(result) : result));
 }
 
 async function generateCiFile(root, provider) {
@@ -97,7 +101,7 @@ const TOOLS = [
   { name: 'nano_detect_stacks', description: 'Detecção data-driven de stacks; detailed=true varre subdiretórios. Extensível via .nano/stacks.json.', inputSchema: schema({ detailed: bool('Varre subdiretórios de monorepo.') }), run: async (root, args) => (args.detailed ? detectStacksDetailed(root) : (await detectStacks(root)).map(({ id, priority, gates }) => ({ id, priority, gates }))) },
   { name: 'nano_bench', description: 'Gera BENCH.md com tarefas, rubrica e protocolo cego. O host é runner/juiz; o kernel não chama LLM.', inputSchema: schema({ stack: str('Filtra tasks por stack.'), write: bool('false = não grava BENCH.md.') }), run: (root, args) => bench(root, args) },
   { name: 'nano_watch_status', description: 'Retorna o último estado dos gates executados pelo watch.', inputSchema: schema(), run: (root) => watchStatus(root) },
-  { name: 'nano_overview', description: 'Gera OVERVIEW.md do legado. deep=true anexa protocolo semântico para o host executar. graph consulta o grafo de imports: deps, dependents, impact (arquivo, arquivo#símbolo ou "diff"), map (mapa ranqueado com orçamento de tokens), symbols (arquivo) e callers (arquivo#símbolo).', inputSchema: schema({ deep: bool('Anexa protocolo de camada 2.'), write: bool('false = não grava.'), detail, graph: { type: 'object', description: 'Consulta ao grafo.', properties: { query: { type: 'string', enum: ['deps', 'dependents', 'impact', 'map', 'symbols', 'callers'] }, target: str('Arquivo[#símbolo] ou "diff".'), depth: { type: 'integer', description: 'Padrão 5.' }, base: str('Ref base do diff.') }, required: ['query'] } }), run: (root, args) => (args.graph ? graphQuery(root, args.graph) : overviewFlow(root, args)) },
+  { name: 'nano_overview', description: 'Visão do legado (read-only; write=true grava OVERVIEW.md). deep=true anexa protocolo semântico para o host executar. graph consulta o grafo de imports: deps, dependents, impact (arquivo, arquivo#símbolo ou "diff"), map (mapa ranqueado com orçamento de tokens), symbols (arquivo) e callers (arquivo#símbolo).', inputSchema: schema({ deep: bool('Anexa protocolo de camada 2.'), write: bool('true = grava.'), detail, graph: { type: 'object', description: 'Consulta ao grafo.', properties: { query: { type: 'string', enum: ['deps', 'dependents', 'impact', 'map', 'symbols', 'callers'] }, target: str('Arquivo[#símbolo] ou "diff".'), depth: { type: 'integer', description: 'Padrão 5.' }, base: str('Ref base do diff.') }, required: ['query'] } }), run: (root, args) => (args.graph ? graphQuery(root, args.graph) : overviewFlow(root, args)) },
   { name: 'nano_assess', description: 'Mapeia gaps do legado e gera MIGRATION.md por severidade, com correções.', inputSchema: schema({ deep: bool('Anexa protocolo semântico.'), write: bool('false = não grava.') }), run: (root, args) => assess(root, args) },
   { name: 'nano_onboarding_score', description: 'Mede auto-suficiência de onboarding e cobertura de IDEs.', inputSchema: schema(), run: (root) => onboardingScore(root) },
   { name: 'nano_onboarding', description: 'Gera ONBOARDING.md do estado real do projeto.', inputSchema: schema({ write: bool('false = não grava.') }), run: (root, args) => onboardingGuide(root, args) },
@@ -120,7 +124,8 @@ const TOOLS = [
   { name: 'nano_add_decision', description: 'Registra uma decisão operacional datada no docs/decision-log.md. Use para decisões do dia a dia; decisão de arquitetura relevante vai em ADR via nano_create_adr.', inputSchema: schema({ text: str('Decisão.') }, ['text']), run: (root, args) => appendDecision(root, args.text) },
   { name: 'nano_check_scope', description: 'Valida arquivos alterados contra escopo do papel.', inputSchema: schema({ role: str('Papel em .nano/agents.'), base: str('Ref base.') }, ['role']), run: (root, args) => checkScope(root, args.role, args.base) },
   { name: 'nano_review_change_request', description: 'Avança estado de review de change request local.', inputSchema: schema({ id: str('Id.'), state: str('Estado.'), note: str('Nota.') }, ['id', 'state']), run: (root, args) => reviewChangeRequest(root, args.id, args.state, args.note) },
-  { name: 'nano_create_change_request', description: 'Cria change request pelo adapter explicitamente escolhido ou usa fallback local.', inputSchema: schema({ title: str('Título.'), from: str('Branch origem.'), to: str('Branch destino.'), provider: str('Id do adapter; padrão local.'), body: str('Descrição.') }, ['title', 'from', 'to']), run: (root, args) => createChangeRequest(root, args.provider ?? 'local', args) },
+  { name: 'nano_create_change_request', description: 'Cria change request no SCM escolhido por --provider ou opt-in do usuário (idempotente); senão, local.', inputSchema: schema({ title: str('Título.'), from: str('Branch origem.'), to: str('Branch destino.'), provider: str('Adapter; padrão local.'), body: str('Descrição.') }, ['title', 'from', 'to']), run: (root, args) => createChangeRequest(root, args.provider, args, { fromAgent: true }) },
+  { name: 'nano_scm_status', description: 'Lê o SCM remoto (habilitado por credencial): PRs da branch/issue, CI da head e review. Sem credencial devolve hint.', inputSchema: schema(), run: (root, args) => scmStatus(root, args) },
   { name: 'nano_log_override', description: 'Registra correção humana pós-receipt para backtest de confiança.', inputSchema: schema({ note: str('Correção realizada.') }, ['note']), run: (root, args) => overrideFromAgent(root, args) },
   { name: 'nano_read_file', description: 'Lê arquivo UTF-8 dentro da raiz do projeto. Traversal e symlink escape são bloqueados.', inputSchema: schema({ path: str('Caminho relativo ao projeto.') }, ['path']), run: async (root, args) => ({ content: await readText(await sandboxed(root, args.path)) }) },
   { name: 'nano_write_file', description: 'Escreve arquivo dentro da raiz do projeto. Traversal e symlink escape são bloqueados.', inputSchema: schema({ path: str('Caminho relativo ao projeto.'), content: str('Conteúdo completo.') }, ['path']), run: async (root, args) => writeText(await sandboxed(root, args.path), args.content ?? '').then(() => ({ ok: true })) },

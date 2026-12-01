@@ -6,6 +6,124 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+## [1.9.4] - 2026-12-01
+
+### Added
+- **O check afetado ignora o board e o bookkeeping do `.nano/`** (spec 008, correção da onda de custo). `nano_start` escreve `.nano/trace-input.json`; como ele não está no grafo, o plano de afetados caía para a suíte completa em toda iteração, anulando o ganho no uso real (um agente que roda o fluxo). Agora arquivos de dado sob `.nano/` (trace-input, agents, runbooks, base, model) não selecionam teste nem forçam completo; `.nano/policies`, `.nano/commands.yml` e `.nano/project.yml` seguem forçando a suíte completa.
+- **Check iterativo roda só os testes afetados por padrão** (spec 008, onda de custo). O check do agente durante a issue (`nano_check`/`nanoctl check` com issue e base) passa a rodar o subconjunto que alcança o diff, reusando a estrutura de afetados da spec 006 (`test`, `coverage` e o `check` composto leem o mesmo subconjunto). A suíte completa roda sob demanda: o `receiptCheck`, o `accept`, uma rodada de CI, um run com cache fresco e o check sem comandos do projeto seguem completos, e o `next` manda rodar a suíte inteira antes de aceitar. Mudança em config/lockfile/catálogo/policy ou arquivo fora do grafo cai para a suíte completa, e `verification.js` continua recusando receipt afetado como prova. `affected.iterative_default: false` em `quality.yml` desliga. Corta a espera do laço vermelho→verde, a maior fatia do tempo de parede, sem afrouxar a prova de conclusão.
+- **Orçamento que impõe sem teto cego** (spec 008, fase 1, F1-ORC).
+  - Orçamento da faixa estourado só para o fluxo (`enforce`) quando não houve progresso verificável desde a última chamada que o achou estourado. Progresso = check verde numa árvore e num conteúdo que nunca ficaram verdes na issue (critério marcado conta; voltar a uma árvore verde não). Com progresso, o agente segue atrás do passo de progresso. Tarefa sem passo restante não recebe a parada.
+  - Detector determinístico de laço: a mesma sequência de 1 a 3 chamadas de fluxo (ferramenta + issue + faixa; flags extras não contam) repetida `budget.loop_repeats` vezes (padrão 3) sem mudar o `stateId` põe um passo de parada na frente do `next`.
+  - Pool de tentativas por issue (`budget.attempts_per_issue`, padrão 3): árvores reprovadas em código (`failedTrees` no `flow.json`), que o `start` não zera. Esgotado, escala; zerar exige `nanoctl override add --issue <id> --finding budget:attempts`.
+  - Falha `infra` não gasta tentativa nem conta para o laço. Tudo zero-token.
+- **Receipt 1.4** (spec 008, fase 1, F1-RCP), aditivo sobre o 1.3: `turns` com `turnsSource` (`usage` ou `next`), `cacheReadRatio` e `failedAttemptCost` (custo das sessões da issue que não chegaram ao aceite). `receipt stats` mostra o custo das tentativas sem aceite logo abaixo do custo faturado por tarefa aceita, e `cacheReadRatio` por faixa e modelo.
+- **SCM remoto na Community, habilitado por credencial** (decisão humana de 2026-11-27, ADR 0012 do umbrella, que substitui a ADR 0008 §4 nessa parte). GitHub (com GHES), GitLab (com self-managed), Bitbucket Cloud (Bearer ou app password) e Azure DevOps (novo).
+  - **Provedor:** `--provider` > `scm.provider` em `.nano/project.yml` > host do remote `origin`.
+  - **Credencial:** `process.env`, depois o `.env` do projeto (só leitura), depois o login do CLI (`gh auth token`, `glab config get token`, `az account get-access-token`). Sem credencial, o provedor fica desligado, o change request vai para o registro local e a saída diz qual variável ou login habilita. Nenhum segredo é impresso.
+  - **Leitura:** `nanoctl scm status --json` (contrato único dos 4 provedores: `providers[]`, `changeRequests[]` com `issueIds` pelo trace-input e pela branch, `reviewDecision` e `reviews[]`, `ci` com o histórico de execuções por branch), `change-request status`, `ci status [--logs]` e `review comments`. No MCP: `nano_inspect { target: "scm" }`, sem parâmetro novo no `tools/list`.
+  - **Reparo de CI:** em `check --ci-round`, cada job remoto que falhou na head entra como gate com o fim do log, e o fluxo de reparo da spec 007 (B7) o lê como uma falha local.
+  - `change-request create` é idempotente: reusa o PR/MR aberto da branch com o mesmo destino (destino diferente é erro). Sem `--provider` ou sem o opt-in do usuário (`remoteChangeRequests` em `~/.nano/scm.json` ou `NANO_SCM_REMOTE_CHANGE_REQUESTS=1`), fica local: abrir PR é publicação. A publicação entra no receipt (`autonomy.published`).
+  - `scm status --json` traz também `issues[]` e `milestones[]` abertos (primeira página, `truncated` quando há mais; Bitbucket sem tracker e quadro sem permissão devolvem `boardHint`). Só leitura.
+- **Segurança do SCM remoto: o destino do token nunca vem dos arquivos do projeto.** Modelo de ameaça igual ao do `integrity-mirror.js`: barra o agente cujas escritas ficam dentro do projeto; um agente com shell irrestrito do mesmo usuário alcança `~/.nano`, e a garantia final é o CI num checkout limpo.
+  - Hosts públicos fixos; GHES, GitLab self-managed, Bitbucket próprio e Azure DevOps Server só pela allowlist do usuário (`NANO_*_URL` no ambiente ou `~/.nano/scm.json`). `.nano/project.yml`, o `.env` do projeto e o remote git escolhem entre hosts liberados, nunca acrescentam um. Repositório só do remote (host liberado) ou do ambiente, com formato validado.
+  - Toda requisição autenticada confere host e https (localhost só com `NANO_SCM_ALLOW_LOCALHOST=1`); redirect é erro, e o download assinado de log segue sem credencial.
+  - Corpo de erro e log de CI passam por redação (tokens conhecidos e formatos `ghp_`, `github_pat_`, `glpat-`, Bearer/Basic); o log de CI é marcado `untrusted`.
+  - `scm.provider: local` desliga o remoto no projeto; o `init` passa a gravar `auto`. `scm status` não abre o CLI dos outros provedores.
+  - CI sem veredito (erro de leitura, nenhum job, lista truncada) reprova a rodada de CI como infra; nunca fica verde. Com `origin`, também reprova quando o remoto não é legível (host fora da allowlist, sem credencial, `scm.provider: local` no projeto); só o opt-out do usuário (`NANO_SCM_REMOTE=off` ou `"remote": false` em `~/.nano/scm.json`) pula. CI pendente pede para aguardar sem alterar código e não conta rodada.
+  - Check-runs e reviews do GitHub e jobs do GitLab paginados (todos os pipelines do sha; o job mais novo vence). Azure casa o build do PR (`refs/pull/N/merge`) e trata `partiallySucceeded` como falha.
+  - Texto vindo de fora (nome e log de job, issues, milestones, títulos de PR, corpos de review, assinaturas de falha) sai cortado, citado («…») e marcado `untrusted` no check, no `next` e no `scm status`.
+  - PR remoto pedido pelo agente (MCP) exige o opt-in do usuário; a flag do agente sozinha não publica.
+  - Redação sem tamanho mínimo para credenciais conhecidas, nas formas crua, JSON escapada e base64 (Basic); padrões `gldt-`, `glrt-`, `ATBB` e JWT. O erro HTTP é redigido antes do corte.
+  - O download de log sem credencial só segue para hosts de download assinado do provedor (GitHub: `*.actions.githubusercontent.com`, `*.blob.core.windows.net`), nunca IP literal, com corpo limitado. Toda requisição tem timeout.
+  - `*.visualstudio.com` saiu dos hosts públicos: o legado só vale com a URL da org na allowlist do usuário.
+
+- **Mutação restrita ao diff também em Python.** O `accept --issue` gera os mesmos mutantes do JS/TS em arquivos `.py` mudados: comparação, `and`/`or`, `True`/`False`, aritmético, `return` → `None` e `if`/`elif` negado. String, comentário e docstring ficam intactos; `**`, `//`, `->` e `:=` nunca viram operador. Mesma cópia isolada, orçamento e faixas (`complex` por padrão); usa o `affected_command` do catálogo e roda sem cache de bytecode, para um `.pyc` velho não esconder mutante.
+- **Mutação: só falha de teste mata.** Mutante que não compila sai como `invalid` (checagem com `node --check` ou `compile` do Python); timeout, erro de import/sintaxe/spawn e teste instável saem como `timeout`, `error` e `unstable`, fora do placar. Sem morto nem sobrevivente, o status é `inconclusive`.
+- **Grafo de símbolos para Go, Java e PHP.** `symbols`, `callers` e `impact arquivo#símbolo` deixam de responder `supported: false` nessas linguagens. Extração léxica (`precision: "lexical"`), com fallback quando há dúvida:
+  - Go: funções, métodos (`Tipo.Método`), tipos, `var`/`const`; chamadas `pkg.Nome` com alias, em pacote de vários arquivos.
+  - Java: classes e membros (`Classe.membro`), `import` e `import static` (que agora também liga o grafo de arquivos); `new Classe()` vira dúvida `instance-use`.
+  - PHP: funções, classes, métodos e constantes; `use` com alias, lista e grupo, e `Classe::membro`; `use function`/`use const` e `require`/`include` viram dúvida. HTML fora de `<?php` e heredoc/nowdoc não são lidos como código.
+  - Mesmo pacote sem import (diretório Go, pacote Java, namespace PHP) vira aresta do grafo de arquivos e dúvida `package-scope` na consulta de símbolo: a seleção de testes nunca encolhe em silêncio, e teste Go/Java do mesmo pacote passa a ser alcançado.
+  - Nome ambíguo (`A.run` e `B.run`) cai para o arquivo com `ambiguous-symbol`. A marca do `graph.json` é por linguagem: mudar uma relê só os arquivos dela.
+- **Exports CommonJS analisados.** `module.exports = { a, b: c }`, `module.exports = nome` e `exports.x = …` dizem o que sai do módulo, sem a dúvida `commonjs-exports`. Formas ilegíveis continuam com a dúvida, e o `check --affected` por símbolo agora cai para o arquivo nelas em vez de não selecionar teste nenhum.
+- **Uso real chega ao receipt sem `--usage-from`.** O hook Stop grava `transcript_path`, `session_id` e a hora em `.nano/state/transcript.json`, na raiz do projeto (`CLAUDE_PROJECT_DIR`, senão a raiz do git), só quando caminho ou sessão mudam. Com `usage.adapter: transcript-jsonl`, o `receipt` lê esse transcript: tokens, turnos e custo alimentam o orçamento por faixa, o aviso de 70% e o custo faturado.
+  - O ponteiro fica na área do agente, então é validado: só vale um `.jsonl` com o nome da sessão, dentro da raiz de transcripts do host (`~/.claude/projects`, ou `CLAUDE_CONFIG_DIR`; `~/.codex/sessions`) e da sessão atual quando o host a exporta (`CLAUDE_CODE_SESSION_ID`). Fora disso, o receipt sai sem uso e com `usageReason`, sem ler o arquivo.
+  - O receipt registra a proveniência (`usage.provenance`: `stop-hook` com sessão e hora, ou `usage-from`). O caminho nunca entra no receipt.
+- **Fila do semáforo em ordem de chegada.** Quem espera vaga deixa um ticket com o seu peso, e a vaga liberada vai para o mais antigo que cabe agora. Um pedido leve passa à frente de um pesado que não caberia (backfill). Ticket de PID morto, parado há 15 s ou com JSON inválido parado há 15 s não segura ninguém. Fail-open mantido.
+- **`doctor` sugere assinar os receipts.** Quando o último receipt não tem assinatura, o aviso `receipt-unsigned` mostra os passos (chave SSH, `allowed_signers`, `receipt.sign`, `require_signature`). `require_signature` continua desligado por padrão: ligar é decisão humana. Passos também no README.
+- **RNF-04 medido.** `tests/graph-budget.test.js`: grafo incremental com 1 arquivo tocado em 5 mil arquivos, < 1 s ou até 4× a listagem crua.
+
+### Changed
+- `providerCapabilities` diz a verdade: `pipelines`, `reviews` e `status` só com o provedor habilitado; `pipelineLogs` falso no Bitbucket.
+- Templates de CI instalam `@nanoai-tecnologia/nano-flow@<versão do engine>` (fixada) e rodam o check completo do projeto (antes: `npm install -g . || true` e `--skip-project-commands`). Novo `azure-pipelines`.
+- Orçamento de rede (`tests/network-egress.test.js`): sai `remote-adapters.js`, entram `scm-http.js` (único ponto de rede do SCM, travado no host do SCM do projeto) e `scm-credentials.js`; `gh`, `glab` e `az` passam a contar como saída via processo.
+- **`nano_overview` é read-only por padrão.** Só grava o `OVERVIEW.md` com `write: true`. A CLI `nanoctl overview` segue gravando (sem `--json`). Com `deep`, o protocolo de camada 2 volta no retorno, com ou sem arquivo. O `onboarding-score` não exige mais o `OVERVIEW.md`.
+- **Economia de tokens, primeira onda.** A decomposição do custo da k=5 da 1.9.3, por execução, é esta:
+
+  | Tipo de token | Volume | US$ | Fatia |
+  |---|---|---|---|
+  | Entrada sem cache | ~0 | ~0 | ~0% |
+  | Escrita em cache | 101 mil tokens | 0,81 | 33% |
+  | Leitura de cache | 4,39 milhões (50 turnos relendo o contexto) | 0,88 | 36% |
+  | Saída | 40 mil tokens | 0,80 | 31% |
+  | Total | | 2,49 | |
+
+  O Nano responde por cerca de 16% desse custo: 3,5 mil tokens fixos no contexto e 13 chamadas por tarefa. Esta onda corta turnos e bytes que o próprio engine causava:
+  - **`start` sem trace-input:** o erro operacional (exit 2) traz o arquivo exato a escrever, citando o caminho realmente procurado. Antes, o agente gastava de 3 a 8 chamadas tateando com `inspect` e `plan`, criando spec e work item que o `start` não lê.
+    - Os campos `<...>` do template reprovam o DoR (`placeholder`) até serem preenchidos, e o próprio agente os preenche.
+    - Issue ausente lista os ids que existem no arquivo.
+    - Issue sem critério segue pedindo humano: o critério é o oráculo do projeto.
+  - **Check verde:** já traz o que o primeiro accept avisaria (critérios a marcar, coluna e responsável). O agente atualiza o quadro uma vez e o accept passa na primeira chamada; antes, eram dois accepts por tarefa. Na faixa trivial, que não tem accept, isso não é calculado.
+  - **`nano_receipt` pelo MCP:** devolve o essencial, cerca de 0,6 KB contra 6 KB: status, id, `schemaVersion`, falhas com `fix` cortado, autonomia com `gateFailures`, assinatura e próximo passo. `detail: "full"` e o alias antigo `nano_generate_receipt` mantêm o receipt completo.
+  - **Código enxuto (SOLID sem especulação):** a orientação aparece no passo do `start`, uma vez por tarefa, e vira a regra 11 do próprio repositório. Menos código escrito é menos saída e menos contexto relido nos turnos seguintes.
+- **`oracle:snapshot` com autonomia pelo escopo da issue.** Relato de campo: o gate pedia humano a cada teste atualizado.
+  - Agora pode mudar sem humano o teste existente ligado à issue, de duas formas:
+    - listado em `files` no `start` (só teste rastreado, com glob expandido; o que não vira escopo volta em `integrity.scopeDropped`);
+    - ou que, na versão da base, importa direto um arquivo de código que o diff muda de verdade, não só comentário ou espaço. Import acrescentado durante a tarefa não dá escopo, e mexer num módulo hub não libera a suíte inteira.
+  - Esse teste precisa aparecer no mesmo diff que o `oracle:tamper` julga (mesma base e memo), para seguir barrando afrouxamento: teste apagado, esvaziado, skip ou menos asserts. O tamper agora pega queda no número de asserts, não só quando chega a zero. O gate lista esses testes em `scopedTests`; grafo indisponível vira `scopeNote`.
+  - O escopo do `start` fica no snapshot, coberto pelo espelho. `files` acrescentado depois não o amplia, e uma entrada sem espelho não usa escopo.
+  - Repetir a mesma falha de oracle no accept também escala para humano.
+  - Teste fora do escopo, teste ignorado pelo git, config de teste, runner e contrato seguem congelados.
+  - Diante de `oracle:snapshot` ou `oracle:tamper`, o `next` manda o agente reverter e repetir o check; o `fix` começa pelo que ele faz sozinho. O override humano fica na última linha, para mudança intencional fora do escopo.
+  - A regra que o `start` devolve diz isso de antemão.
+
+### Fixed
+- Normalização de change requests do host: GitLab `opened` vira `open`; Azure DevOps `active`/`completed`/`abandoned` viram `open`/`merged`/`closed`, com `refs/heads/` removido.
+- **Falha de teste real não sai mais como `infra`.** Um marcador de runner no fim da saída (TAP `not ok N`, `--- FAIL:` do go, resumo "Testes que falharam") vence a regex de rede/disco: um teste que imprime `ECONNREFUSED` volta a contar para o `escalate_after`. Palavras genéricas (`✖`, `FAIL`, `FAILED`) não contam, porque erro de infra também as imprime.
+- **Linha de evidência no `acceptance-criteria.md` não vence o check.** Uma linha `Evidência:` sem recuo, fora de um item checkbox (depois de linha em branco), vale como nota depois do check verde. Linha que continua um `- [ ]` (recuada, ou colada sem linha em branco) é texto do critério, e mudar critério continua exigindo outro check.
+- **Config de teste dentro de manifesto entra no `oracle:snapshot`.** O snapshot cobria `jest.config.js`, `pytest.ini` e afins, mas não a mesma config guardada no `package.json` (`jest`, `mocha`, `ava`, `c8`, `nyc`, `vitest`… e os scripts `test*`, `pretest`, `coverage*`), no `pyproject.toml` (`[tool.pytest…]`, `[tool.coverage…]`) ou no `setup.cfg` (`[tool:pytest]`, `[coverage:*]`). Como teste novo não reprova o gate, um arquivo novo em `tests/` ligado por `jest.setupFiles` mudava como todos os testes existentes rodam sem ninguém ver.
+  - Agora só essa fatia do manifesto é oráculo; dependência, versão e os outros scripts seguem livres.
+  - Os scripts que um script de teste roda por nome também contam, transitivamente: `npm run`, `yarn`, `pnpm`, `run-s`, `run-p`.
+  - No TOML, a fatia pega chave pontilhada, tabela inline e cabeçalho com espaço ou aspas. Array de várias linhas e string `"""` não encerram a seção.
+  - Manifesto sem config de teste fica fora do snapshot. Acrescentar config de teste nele depois do `start` reprova.
+  - `vitest.workspace.*`, `wdio.conf.*` e `karma.conf.ts` entram como config de teste.
+- **Limites do `oracle:snapshot` fechados.**
+  - **Snapshot à prova de edição.** O `.nano/state/integrity.json` fica na área do agente. Agora cada snapshot tem um espelho fora do projeto (`~/.nano/integrity`), um arquivo por projeto e issue, com a chave pelo caminho real.
+    - Snapshot apagado, editado ou com o espelho sumido reprova. O `start` só regrava a linha de base com o override específico `oracle:snapshot:.nano/state/integrity.json`: um override genérico dado para outra diferença não cobre isso.
+    - `NANO_INTEGRITY_DIR` acrescenta um diretório, mas não esconde o padrão.
+    - Diretório sem escrita grava `mirrored: false` e segue.
+  - **Override preso ao conteúdo.** Liberar o `oracle:snapshot` grava o hash do que foi aprovado; editar de novo o arquivo liberado volta a reprovar.
+  - **Arquivos apontados pela config.** É oráculo inteiro, onde quer que esteja, o que a config de teste aponta:
+    - `setupFiles`, `globalSetup`, `require` do mocha (também sem aspas no YAML);
+    - `node --import`/`--loader`, `-p` do pytest, `pytest_plugins`, `-c`/`--config`.
+
+    O mesmo vale para o script dos comandos de teste dentro de `build/` ou `dist/`. Arquivo apontado, ou dentro de `__mocks__`, não é isento como teste novo.
+  - **Configs lidas pelo runner em uso.** `babel.config.*`/`.babelrc*` sob jest, `.swcrc` sob `@swc/jest`, `tsconfig.json` sob ts-jest ou ts-node, e `vite.config.*` que cita vitest, também em subpastas com manifesto. Entram também `pytest.toml` e `jasmine.json`.
+  - **Runner instalado.** Impressão digital por conteúdo, com links simbólicos registrados e não seguidos. Um arquivo travado conta como ilegível em vez de derrubar o check. `npm ci` da mesma versão não reprova. Entram:
+    - os pacotes do runner e o que ele carrega (snapshot, mocks, environments, reporters, transforms) e o que a config carrega (`preset`, `testEnvironment`, `transform`, `--require tsx`), no `node_modules` da raiz e de cada pasta com manifesto;
+    - helpers (`chai`, `sinon`, `tsx`, `ts-node`): instalar um novo é livre, editar a cópia que já existia reprova;
+    - todo venv, em qualquer profundidade (pasta com `pyvenv.cfg`, também em `.tox`/`.nox`), com `pytest`, `_pytest`, `pluggy` e `coverage`, mais o que o Python roda sozinho: `*.pth`, `sitecustomize`, `usercustomize` e plugins `[pytest11]`. Instalar um plugin pytest novo, que carrega sozinho em todo teste, pede humano.
+  - **Versão do runner.** A versão declarada (`package.json`, `pyproject.toml`, `requirements*.txt`) e a travada (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, só versão e integrity) entram na fatia. `pytest-mock` e `@types/jest` seguem livres.
+  - **Issues começadas em engine anterior.** Os tipos que o snapshot antigo não tinha reprovam como adicionados até o humano confirmar uma vez; depois o `start` regrava completo. Reconstruir pelo git foi descartado, porque a data de commit é gravável.
+  - **Outros.** `readHistory` pula linha inválida em vez de derrubar `check` e `accept`. A suíte aponta `NANO_INTEGRITY_DIR` para um diretório temporário.
+- **Regra do `oracle:snapshot` dita no `start`.** Na matriz k=5 da 1.9.3, todas as execuções de T4 e T6 acrescentaram um teste num arquivo de teste existente, reprovaram no gate e refizeram o teste num arquivo novo. O `start` agora devolve `integrity.rule`: testes, configs e scripts de teste e o contrato ficam congelados até o fechamento, e teste novo vai em arquivo novo. Quando o gate reprova por arquivo de teste existente alterado, a segunda linha do `fix` traz a mesma orientação, curta o bastante para não ser cortada. O gate não muda: liberar segue só por override humano.
+- **Nomes de tool da superfície atual nos textos ao agente.** Citavam `nano_run_check`, `nano_generate_receipt`, `nano_list_commands`, `nano_run_command`, `nano_trace` e `nano_init`, que ficaram fora do `tools/list` desde a superfície consolidada:
+  - o `fix` do `verification:state` e o do `nano:project`;
+  - o `AGENTS.md` padrão, o rodapé dos contextos locais e o `ONBOARDING.md`;
+  - os modelos de DoD e de change request, as regras de `.nano/base` e o `extension/CLAUDE.md`.
+
+  Agora citam `nano_check`, `nano_receipt`, `nano_inspect` e `nano_setup`.
+
 ## [1.9.3] - 2026-11-26
 
 Medido no eval da spec 007 (`develop-031f91e`, k=3, 6 tarefas, 18/18 com testes ocultos e receipt verdes): por rodada, 23,3 suítes contra 46,0 na 1.6.2 (-49%, significativo) e 45,3 na 1.8.0; custo US$ 14,61 contra 15,10 (1.6.2) e 17,96 (1.8.0); tempo de parede 122,9 min contra 158,8 e 206,3.

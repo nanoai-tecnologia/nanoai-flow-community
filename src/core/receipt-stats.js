@@ -1,5 +1,6 @@
 import { readReceipts } from './receipt-store.js';
 import { percentile, billingPricing, taskBill, billedCost, tokenTotals, autonomySpread, harnessGroups, sampleWarnings } from './receipt-groups.js';
+import { failedParts, isAccepted } from './receipt-measures.js';
 
 export { percentile };
 export { renderStats } from './receipt-stats-view.js';
@@ -52,7 +53,7 @@ function taskOf(issue, receipts, pricing) {
   };
 }
 
-const accepted = (receipt) => receipt.status === 'passed' && receipt.capabilities?.accept?.status === 'passed';
+const accepted = isAccepted;
 
 function summarize(tasks) {
   const priced = tasks.filter((task) => task.cost);
@@ -64,6 +65,7 @@ function summarize(tasks) {
     turns: spread(tasks.map((task) => task.usage.turns)),
     attempts: spread(tasks.map((task) => task.usage.attempts)),
     cacheHitRate: spread(tasks.map(cacheRate)),
+    cacheReadRatio: spread(tasks.map(cacheRate)), // spec 008 name (RF-RCP-2); cacheHitRate stays for readers of 1.3
     autonomy: autonomySpread(tasks)
   };
 }
@@ -83,9 +85,19 @@ function byIssue(receipts, pricing) {
   return [...tasks.values()].filter((items) => items.some(accepted)).map((items) => taskOf(items[0].issue, items, pricing));
 }
 
+// Spec 008, RF-RCP-3: billed cost of every session (issue + transcript) that
+// never reached accept, accepted issues or not, on the manifest of the tasks.
+function failedCost(receipts, measured, pricing) {
+  const hash = measured[0].toolsHash;
+  const parts = failedParts(receipts.filter((item) => item.issue && (item.harness?.toolsHash ?? null) === hash));
+  const bill = parts.length ? taskBill(parts, pricing) : null;
+  if (parts.length && !bill) return { failedAttemptCost: null, failedAttemptCostReason: 'tentativa sem preço do modelo em .nano/pricing.yml' };
+  return { failedAttemptCost: { ...(bill ?? { currency: measured[0].billed?.currency ?? null, amount: 0 }), sessions: parts.length } };
+}
+
 // Views that aggregate every task (headline, overall, byTier, byModel) exist
 // only while all tasks share one manifest; otherwise `groups` is the answer.
-function wholeViews(measured, billing, options) {
+function wholeViews(measured, billing, options, receipts) {
   if (new Set(measured.map((task) => task.toolsHash)).size > 1) {
     return { billedCostPerAccepted: null, billedCostReason: 'manifestos de harness diferentes (toolsHash): veja groups' };
   }
@@ -93,7 +105,7 @@ function wholeViews(measured, billing, options) {
   const byTier = options.by === 'model' ? undefined : groupBy(measured, (task) => [task.tier]);
   const byModel = options.by === 'tier' ? undefined : groupBy(measured, (task) => task.models);
   return {
-    billedCostPerAccepted, ...(reason ? { billedCostReason: reason } : {}), warnings: sampleWarnings(measured.length), tokens: tokenTotals(measured),
+    billedCostPerAccepted, ...(reason ? { billedCostReason: reason } : {}), ...failedCost(receipts, measured, billing.pricing), warnings: sampleWarnings(measured.length), tokens: tokenTotals(measured),
     overall: summarize(measured), ...(byTier ? { byTier } : {}), ...(byModel ? { byModel } : {})
   };
 }
@@ -108,5 +120,5 @@ export async function receiptStats(root, options = {}) {
   const legacy = receipts.filter((item) => !item.issue).length;
   const counts = { receipts: receipts.length, accepted: tasks.length, withUsage: measured.length, withoutUsage: tasks.length - measured.length + legacy };
   if (!measured.length) return { status: 'skipped', reason: 'nenhuma tarefa aceita com usage: declare usage.adapter em .nano/project.yml', ...counts };
-  return { status: 'passed', ...counts, ...wholeViews(measured, billing, options), groups: harnessGroups(measured, billing) };
+  return { status: 'passed', ...counts, ...wholeViews(measured, billing, options, receipts), groups: harnessGroups(measured, billing) };
 }

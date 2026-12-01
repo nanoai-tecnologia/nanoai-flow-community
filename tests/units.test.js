@@ -110,8 +110,8 @@ test('decomposeWorkItem gera as 6 partes padrão', async () => {
 });
 
 test('providerCapabilities distingue local de remoto', () => {
-  assert.equal(providerCapabilities('local').mode, 'local-first');
-  assert.equal(providerCapabilities('github').pipelines, true);
+  assert.equal(providerCapabilities('local').mode, 'local');
+  assert.equal(providerCapabilities('github', true).pipelines, true);
 });
 
 // Core behind the routing tests moved to mcp.test.js (callTool) and

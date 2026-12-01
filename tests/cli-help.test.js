@@ -27,7 +27,7 @@ const INVOCATIONS = [
   ['check'], ['receipt'], ['ci', 'generate', '--provider', 'local'], ['spec', 'create', 'x'], ['spec', 'list'],
   ['adr', 'create', 'x'], ['worktree', 'create', 'feature', '1', 'x'], ['work-item', 'create', 'x'],
   ['work-item', 'decompose', 'x'], ['change-request', 'create', '--title', 't'],
-  ['change-request', 'review', '1', '--state', 'approved'], ['scaffold'], ['hooks', 'install'],
+  ['change-request', 'review', '1', '--state', 'approved'], ['change-request', 'status'], ['scm', 'status'], ['ci', 'status'], ['review', 'comments'], ['scaffold'], ['hooks', 'install'],
   ['baseline', 'create'], ['scope', 'check', 'reviewer'], ['scope', 'roles'], ['milestone', 'create', 'x'],
   ['brief', 'create', 'x'], ['decision', 'add', 'x'], ['evolve', 'scan'], ['evolve', 'verify', '--issue', 'EVO-1'], ['runtime', 'start'], ['mcp'], ['help'], []
 ];

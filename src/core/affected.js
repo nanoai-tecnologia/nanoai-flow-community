@@ -44,6 +44,15 @@ export async function changedFiles(root, base) {
 const full = (reason, extra = {}) => ({ mode: 'full', tests: [], fallbackReason: reason, ...extra });
 const nonDocument = (file) => !matchesAny(file, IGNORED) || file.startsWith('.nano/');
 
+// Engine bookkeeping and board input under `.nano/` (trace-input, the agent
+// files, runbooks, base, model) are data the gates read, not code the suite
+// imports: a change there never alters which project tests pass, so it neither
+// selects tests nor forces the full suite. The config/lockfile/catalog/policy
+// paths in CONFIG have already forced the full suite above, so what remains
+// here is safe to skip (spec 008 cost wave: `start` writes `.nano/trace-input.json`,
+// which otherwise sent every iterative check to the full suite).
+const boardData = (file) => file.startsWith('.nano/') && !isTestFile(file);
+
 /**
  * Plan of an affected run. `{ mode: 'affected', tests, changed, totalTests }`
  * or `{ mode: 'full', fallbackReason }`. The affected plan also carries what
@@ -60,7 +69,7 @@ export async function affectedPlan(root, options = {}) {
   if (!changed) return full('sem git: não há diff para calcular os testes afetados');
   const forced = changed.filter((file) => matchesAny(file, [...CONFIG, ...(options.fullOn ?? [])]));
   if (forced.length) return full(`mudança em config/lockfile/catálogo/policy: ${forced.slice(0, 3).join(', ')}`);
-  const relevant = changed.filter(nonDocument).filter((file) => !matchesAny(file, options.ignore ?? []));
+  const relevant = changed.filter(nonDocument).filter((file) => !matchesAny(file, options.ignore ?? []) && !boardData(file));
   const outside = relevant.filter((file) => !graph.nodes[file]);
   if (outside.length) return full(`arquivo fora do grafo: ${outside.slice(0, 3).join(', ')}`);
   const totalTests = Object.keys(graph.nodes).filter(isTestFile).length;

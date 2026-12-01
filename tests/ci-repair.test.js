@@ -75,8 +75,8 @@ test('CA-B7-4: falha de teste no diff → elegível, com teste e arquivo:linha',
   assert.equal(go.eligible, true, 'caminho relativo ao pacote casa pelo sufixo');
   const steps = nextForCheck(red(commandCheck(TAP)), { issue: 'I-1', repair: repairPlan(commandCheck(TAP), { root: ROOT, changed: ['src/login.js'] }) });
   assert.equal(steps[0].tool, 'nano_run_check');
-  assert.match(steps[0].why, /reparo: login rejeita senha vazia falhou em src\/login\.js:7/);
-  assert.match(steps[0].fix[0], /^src\/login\.js:7: test login rejeita senha vazia — corrija o código do diff sem afrouxar o teste/);
+  assert.match(steps[0].why, /reparo: «login rejeita senha vazia» falhou em src\/login\.js:7/);
+  assert.match(steps[0].fix[0], /^src\/login\.js:7: test «login rejeita senha vazia» — corrija o código do diff sem afrouxar o teste/);
   assert.equal(steps[0].model_hint, 'efficient', 'reparo localizado é mecânico');
 });
 

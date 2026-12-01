@@ -16,7 +16,9 @@ Depois desta spec, o resultado de um agente usando o Nano Engine depende menos d
 - [x] (2026-11-24) **Marco A4+A5** — verificação (#37): `stateId` numa chamada `git status` (107–134 ms num repo limpo de 10 mil arquivos), `verification:state` no `accept`, snapshot `oracle:snapshot` por issue (249 ms para 2 mil arquivos de teste). CA-13..CA-18.
 - [x] (2026-11-24) **Marco A2+A6+A7** — medição (#39): receipt 1.2 com `harness`, `autonomy`, `commands`/`failureClass`; `billedCostPerAccepted` no topo do `stats`, grupos por `{ tier, toolsHash }`; aviso de orçamento a 70%. CA-07..CA-09, CA-19..CA-22.
 - [x] (2026-11-24) **Fora do mapa, achados do eval do engine** — saída do CI cortada (#38); `affected` ignorado na action `command` e aceite que descobria um gap por chamada (#40).
-- [ ] **Fechamento da onda A** — eval k = 5 contra a 1.6.2 (CA-23) e release.
+- [x] (2026-11-27) **Fechamento da onda A** — eval k = 5 contra a 1.6.2 (CA-23) e release.
+  - (2026-11-26) Releases 1.9.1–1.9.3 com os atritos achados no eval; matriz medida com k = 3 (ver Medições).
+  - (2026-11-27) Matriz k = 5 da release 1.9.3 contra a 1.6.2 (decisão humana: rodar k = 5): 60 de 60 execuções passaram, qualidade igual, custo igual e suítes rodadas -53% fora do ruído. CA-01 e CA-23.
 - [x] (2026-11-24) **Onda B** — requisitos em `wave-b/` (CA-B1..CA-B8 marcados).
   - **B3+B4+B6** (#43): critérios ocultos, canários, `nano_accept { action: "abort" }`, contexto semente no `start`, DoR com perguntas em lote. `tools/list` 8.521 bytes.
   - **B7+B8** (#44): autonomia por plano com plano de controle sempre humano no código (inclui `.nano/hidden/**`), reparo de CI com abstenção, escalonamento por histórico, `model_hint`.
@@ -77,6 +79,10 @@ Números dos abstracts; PDFs completos não foram lidos. Esforço: P pequeno, M 
 
 ## Decisões
 
+- **Autonomia pelo escopo da issue (RF-A5-4, 2026-11-27).**
+  - Relato de campo: "o oracle pergunta muito". O `next` do `oracle:snapshot` era passo humano, e qualquer edição em teste existente reprovava; na k=5, 10 de 11 reprovações eram edições legítimas.
+  - Decisão humana entre três modelos (escopo da issue, autonomia máxima, só orientação): escopo da issue.
+  - Troca aceita: um valor esperado alterado num teste no escopo passa sem humano. Quem julga isso são os critérios ocultos (B3) e a revisão do PR; o afrouxamento visível (teste apagado, esvaziado, skip, menos asserts) segue com o `oracle:tamper`.
 - **Eval fora da Community (RF-A0-3).** Se tarefas e testes ocultos vivessem no repositório que o agente edita, o próprio ciclo de evolução (C1) poderia lê-los ou editá-los — o caso do DGM. Repositório separado, criado por humano.
 - **Snapshot complementa o diff, não substitui.** `oracle:tamper` continua julgando o diff; o snapshot cobre arquivo ignorado, mudança fora do git e reinício do `start`.
 - **Aviso de regra condicional é aviso, não falha.** A evidência mede menor obediência, não erro; reprovar travaria projetos com regras legítimas.
@@ -94,7 +100,7 @@ Números dos abstracts; PDFs completos não foram lidos. Esforço: P pequeno, M 
 - (2026-11-24) O teto de +400 caracteres das regras emitidas (CA-22 da spec 005) estava em +391; a regra de precedência coube só enxugando outras linhas (+382).
 - (2026-11-24) Com `harness.gates` completo, a linha do `receipts.jsonl` passou de 20% do receipt em pasta (CA-22 da spec 006: 22,0%). A linha omite `gates` (é exatamente o conjunto de nomes de `checks`) e `readReceipts` reconstrói.
 - (2026-11-24) Reprovar o `accept --issue` por critério pendente quebrava o CA-05 da spec 005 (o fluxo que só segue `next[0]` virava loop de `nano_accept`). A correção (#40) antecipa critérios e quadro como aviso na primeira chamada.
-- (2026-11-24) A classificação `infra` procura códigos de rede/disco no fim da saída: um teste que falha por bug real e imprime `ECONNREFUSED` sairia como `infra`. Endurecer usando os nomes de teste que falharam (agora no fim do stderr, #38) como sinal de `code`.
+- (2026-11-24) A classificação `infra` procura códigos de rede/disco no fim da saída: um teste que falha por bug real e imprime `ECONNREFUSED` sairia como `infra`. Endurecer usando os nomes de teste que falharam (agora no fim do stderr, #38) como sinal de `code`. Feito em 2026-11-27: marcador de runner no fim da saída (TAP `not ok N`, `--- FAIL:`, "Testes que falharam") vence a regex de infra; palavras genéricas (`✖`, `FAIL`, `FAILED`) ficaram de fora porque erro de infra também as imprime.
 - (2026-11-24) O teste `RNF-06` (transcript de 10 MB em < 500 ms) falha sob carga no runner do CI (745 ms com 6 jobs). Trocar por limite relativo afrouxa um oráculo de desempenho: decisão humana pendente.
 - (2026-11-25) Decidido: serializar o CI, sem afrouxar limite (#53). `push` só em `main`, um run por PR e matriz com `max-parallel: 1`.
 - (2026-11-25) Eval parcial (33 de 60 execuções): a 1.8.0 custou ~19% mais que a 1.6.2 (US$ 3,12 contra 2,62 por execução; 164 contra 135 turnos; `nano_check` 4,6 contra 2,2 chamadas), com qualidade igual (100%). Retrabalho criado pelo engine:
@@ -103,9 +109,75 @@ Números dos abstracts; PDFs completos não foram lidos. Esforço: P pequeno, M 
   Corrigido com aval humano: o check verde grava a árvore de conteúdo, o accept compara conteúdo e aceita diff só de marcação de critério, e os scans ignoram a contabilidade do engine. A matriz em curso mede a 1.8.0, sem essas correções.
   A revisão independente pegou um furo antes do merge: o `stateId` é medido antes dos comandos, e gravar o conteúdo depois deixaria passar arquivo reescrito pelo check (`eslint --fix`, snapshot). Só grava quando a árvore não mudou durante o check, e só em check completo. Limite que já vinha do RF-A4-1 e segue: arquivo ignorado pelo git que os testes leem não entra nem no `stateId` nem no conteúdo.
 
+- (2026-11-26) Auditoria de todos os gaps do eval de develop: retrabalho restante criado pelo engine e corrigido na 1.9.3 — nota de fechamento depois do check (4 de 18 execuções, #60), receipt depois de commit rodando a suíte de novo (#61), projeto em subpasta e comando que lê git no cache (#62), `state` da issue tratado como conteúdo (#63).
+- (2026-11-26) O `oracle:snapshot` ainda custa ciclos na T4 (o agente estende um teste existente, o gate reprova, ele refaz em teste novo). Uma extensão autodeclarada pelo agente foi prototipada e descartada: a revisão adversarial achou bypasses (declaração e snapshot em arquivos graváveis pelo agente; `t.skip()`, `return` antecipado, comentário de bloco, redefinição em Python). O gate segue liberado só por humano.
+- (2026-11-27) Na matriz k = 5 o `oracle:snapshot` reprovou em todas as execuções de T4 (`tests/cli-help.test.js`) e T6 (`tests/mcp.test.js`, `tests/compat.test.js`), sempre por um teste acrescentado num arquivo existente; o agente refez em arquivo novo e passou sem humano. O gate não muda; o atrito é o agente só descobrir a regra depois de reprovar. Corrigido no #68: o `start` diz a regra e o `fix` orienta arquivo novo.
+- (2026-11-27) A revisão do #68 achou config de teste fora do oráculo: `jest.setupFiles` no `package.json` ligando um arquivo de teste novo mudava todos os testes sem gate ver. O #69 põe no snapshot só a fatia de teste dos manifestos (`package.json`, `pyproject.toml`, `setup.cfg`). A revisão adversarial registrou 6 limites, todos fechados no PR seguinte, por decisão humana ("resolva todos os limites"):
+  - o `integrity.json`, gravável pelo agente, ganhou espelho fora do projeto (`~/.nano/integrity`): apagar ou editar o snapshot reprova, e o `start` só regrava com override humano;
+  - os arquivos que a config aponta (`setupFiles`, `globalSetup`, `require`, `-p`, `pytest_plugins`, `-c`) viraram oráculo inteiro;
+  - `babel.config.*`, `tsconfig.json` e `vite.config.*` entram quando o runner que os lê está em uso;
+  - scripts de teste e arquivos apontados entram mesmo dentro de `SKIP_DIRS`; o runner instalado em `node_modules` ou no venv recebe impressão digital por conteúdo;
+  - a versão do runner, declarada ou travada, entra na fatia;
+  - issues de snapshot antigo reprovam nos tipos novos até o humano confirmar uma vez.
+
+  A revisão adversarial desse PR achou mais 11 críticos e 19 riscos, corrigidos no mesmo PR:
+  - override genérico liberava o snapshot apagado;
+  - arquivo apontado pela config era isento como "teste novo";
+  - o override não prendia o conteúdo aprovado;
+  - flags `--import`/`--loader` e caminhos sem aspas ficavam de fora;
+  - `.pth`, `sitecustomize` e plugins `[pytest11]` ficavam de fora;
+  - pacotes que o runner carrega ficavam de fora;
+  - leitura travada derrubava o check;
+  - `@types/jest` e `resolved` do lockfile causavam falso positivo;
+  - o espelho tinha chave pelo caminho não resolvido, um arquivo só (corrida entre sessões), erro de leitura tratado como apagado, e `NANO_INTEGRITY_DIR` escondendo o registro.
+
+  A linha de base pelo git para snapshot antigo foi descartada: commit retrodatado se passa por commit anterior ao start.
+
+  Modelo de ameaça, registrado no código (`integrity-mirror.js`): o snapshot para um agente cujas escritas ficam dentro do projeto (camada de permissões, deny list do eval). Um agente com shell irrestrito, rodando como o mesmo usuário do SO, alcança o `~/.nano` e o `.nano/history.jsonl` (onde `nanoctl override add` grava). Contra ele, a garantia é o CI em checkout e instalação limpos, mais o `oracle:tamper` no diff do PR. Ainda fica de fora:
+  - os arquivos apontados contam só no primeiro nível;
+  - outras dependências que o runner carrega além da lista seguem confiáveis;
+  - scripts que um script de teste chama por nome (`npm run lint` dentro do `test`) viram oráculo de propósito: editar esse lint pede humano.
+
 ## Medições
 
 Base 1.6.2 a registrar com A0 (k = 5): sucesso nos testes ocultos, tempo, tokens por tipo, custo faturado e idas ao humano por tarefa T1–T6.
+
+(2026-11-26) Eval `nanoai-flow-eval`, Opus 5.5, esforço high, T1–T6, **k = 3** (a 1.6.2 tem 4 execuções em T1). Total por rodada, média e IC 95%; resultado completo em `results/matrix-develop-031f91e.md` do repositório do eval.
+
+| Por rodada | v1.6.2 | v1.8.0 | develop-75724de | develop-031f91e (≈ 1.9.3) |
+|---|---|---|---|---|
+| Testes ocultos | 100% | 100% | 100% | 100% |
+| Receipt passed | 100% | 100% | 94% | 100% |
+| Suítes rodadas | 46,0 [41,0–51,0] | 45,3 | 35,7 | **23,3 [9,2–37,5]** |
+| Tempo de parede (min) | 158,8 | 206,3 | 144,2 | 122,9 |
+| Custo faturado (US$) | 15,10 [13,09–17,12] | 17,96 | 14,99 | 14,61 [10,43–18,79] |
+| Tool calls | 474,7 | 584,0 | 450,3 | 453,7 |
+| Idas ao humano | 0 | 0 | 0 | 0 |
+
+- Contra a 1.6.2, só suítes rodadas sai do ruído (-49%, ganho); qualidade sem perda; tempo -23% e custo -3% dentro do ruído.
+- Contra a 1.8.0: custo -19%, tempo -40%, tool calls -22%.
+- `verification:state` depois de check verde: 3 de 18 execuções (7 de 18 em develop-75724de; 12 de 16 na 1.8.0). Duas são legítimas (o agente mudou `files`, labels e milestone da issue); a terceira (`state: doing` junto da coluna) foi corrigida no #63.
+- Amostra em develop-e379d91 (T1 e T4, k = 1): as duas passaram (ocultos 97/97 e 112/112, receipt verde) sem gap de atrito; T4 em 33,9 min.
+- Confusões conhecidas: as versões rodaram em dias diferentes e em sequência, não intercaladas; checks completos do desenvolvimento (#62) disputaram a máquina com o eval durante parte da rodada develop-031f91e (T4-r1 com 61,5 min, suíte de ~330 s), o que infla tempo, não tokens nem custo.
+
+(2026-11-27) Mesmo eval com **k = 5**: release 1.9.3 (`db95905`, 30 execuções novas) contra a 1.6.2 (19 execuções anteriores + 11 novas). Total por rodada, média e IC 95%; resultado completo em `results/matrix-k5-1.6.2-vs-1.9.3.md` do repositório do eval.
+
+| Por rodada | v1.6.2 | v1.9.3 | Δ | Veredito |
+|---|---|---|---|---|
+| Testes ocultos | 100% [89–100] | 100% [89–100] | 0 | dentro do ruído |
+| Receipt passed | 100% [89–100] | 100% [89–100] | 0 | dentro do ruído |
+| pass^5 por tarefa | 1,00 em T1–T6 | 1,00 em T1–T6 | 0 | — |
+| Suítes rodadas | 42,8 [37,0–48,6] | **20,2 [16,8–23,6]** | -53% | **ganho** |
+| Tempo de parede (min) | 148,3 [125,8–170,9] | 113,6 [92,7–134,5] | -23% | dentro do ruído |
+| Custo faturado (US$) | 14,92 [13,99–15,85] | 14,93 [14,03–15,84] | 0% | dentro do ruído |
+| Tokens de saída (mil) | 229,8 [211,8–247,8] | 239,9 [225,8–254,0] | +4% | dentro do ruído |
+| Tool calls | 469,2 [454,5–483,9] | 481,4 [457,0–505,8] | +3% | dentro do ruído |
+| Idas ao humano | 0 | 0 | 0 | dentro do ruído |
+
+- Nenhuma perda fora do ruído, em nenhuma tarefa nem métrica. Fora do ruído, só ganhos: suítes rodadas no total, em T2, T3 e T5, e tempo de parede em T5 (-55%).
+- Custo faturado empata: a onda A tirou suítes e tempo, não tokens. T4 (+10%) e T6 (+17%) custam mais, dentro do ruído; nas duas o `oracle:snapshot` reprovou em 10 de 10 execuções (ver Surpresas).
+- `verification:state` depois de check verde: 4 de 30 execuções, todas por conteúdo mudado depois do check (ExecPlan, requisitos e contrato da spec, `files` da issue, linha de evidência no `acceptance-criteria.md`, que aceita só marcação). (2026-11-27) A linha de evidência sem recuo, fora de um item checkbox, passou a valer como nota nesse arquivo; linha que continua um `- [ ]` segue texto do critério.
+- Confusões conhecidas: a 1.6.2 juntou execuções de dias diferentes; três execuções da 1.9.3 passaram de 40 min (T2-r2, T2-r4, T4-r5); na T2-r2 uma única suíte levou 28 min sem esperar vaga no semáforo e a seguinte, com o mesmo código, 3 min. Isso infla tempo de parede, não tokens nem custo.
 
 ## Retrospectiva
 

@@ -40,10 +40,14 @@ function lastAbort(events) {
   return abort ? { reason: abort.reason, criteria: abort.criteria ?? [], at: abort.at } : null;
 }
 
+// Remote publications (a PR opened or reused on the SCM), as recorded by scm.js.
+const published = (events) => events.filter((event) => event.type === 'publish').map(({ type, ...event }) => event);
+
 export function autonomyOf(entry = {}, now = new Date().toISOString()) {
   const events = Array.isArray(entry.events) ? entry.events : [];
   const asked = questions(events);
   const abort = lastAbort(events);
+  const publications = published(events);
   return {
     humanSteps: events.filter((event) => event.type === 'human').length,
     unattendedMaxS: events.length ? unattendedMaxS(events, now) : 0,
@@ -51,6 +55,7 @@ export function autonomyOf(entry = {}, now = new Date().toISOString()) {
     checks: entry.checks ?? 0,
     ...(entry.eventsDropped ? { partial: true } : {}),
     ...(asked ? { questions: asked } : {}),
-    ...(abort ? { abort } : {})
+    ...(abort ? { abort } : {}),
+    ...(publications.length ? { published: publications } : {})
   };
 }

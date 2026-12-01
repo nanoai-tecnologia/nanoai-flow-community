@@ -103,3 +103,17 @@ test('grafo (core): deps de src/core/runner.js incluem commands.js (MCP em parit
   const result = await graphQuery(ROOT, { query: 'deps', target: 'src/core/runner.js' });
   assert.ok(result.graph.files.includes('src/core/commands.js'));
 });
+
+test('spec 008: mudança só em .nano/trace-input.json não força a suíte completa (board, não código)', async () => {
+  const { affectedPlan } = await import('../src/core/affected.js');
+  const dir = await project();
+  await writeFile(path.join(dir, '.nano/trace-input.json'), '{"schemaVersion":"1.0","issues":[]}\n');
+  const board = await affectedPlan(dir);
+  assert.equal(board.mode, 'affected', board.fallbackReason);
+  assert.deepEqual(board.tests, [], 'board sozinho não alcança teste de projeto');
+  await writeFile(path.join(dir, 'src/b.js'), 'export const b = () => 2;\n'); // reaches tests/a.test.js
+  const withCode = await affectedPlan(dir);
+  assert.deepEqual([withCode.mode, withCode.tests], ['affected', ['tests/a.test.js']], 'o board junto do código não atrapalha a seleção');
+  await writeFile(path.join(dir, '.nano/project.yml'), 'project:\n  name: x\nscm:\n  provider: local\n'); // config still forces full
+  assert.equal((await affectedPlan(dir)).mode, 'full', 'config em .nano ainda força completo');
+});

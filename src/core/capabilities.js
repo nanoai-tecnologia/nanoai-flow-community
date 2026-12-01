@@ -30,6 +30,7 @@ export const CAPABILITIES = [
   { name: 'worktree', cli: 'worktree create', mcp: ['nano_create_worktree'], help: 'worktree create <tipo> <id> <título> (checkout/índice/HEAD separados; runtime compartilhado)' },
   { name: 'work-item', cli: 'work-item create', mcp: ['nano_create_work_item', 'nano_decompose_work_item'], help: 'work-item create <título> [--spec NNN-slug] [--milestone M1] [--tier trivial|standard|complex]\n  work-item decompose <título|issue> [--spec NNN-slug] (issue com subtarefas no trace-input: plano DAG em ondas)' },
   { name: 'change-request', cli: 'change-request create', mcp: ['nano_create_change_request', 'nano_review_change_request'], help: 'change-request create --title <t> --from <b> --to <b> [--provider ...]\n  change-request review <id> --state <...> [--note <n>]' },
+  { name: 'scm', cli: 'scm status | change-request status | ci status | review comments', mcp: ['nano_scm_status'], help: 'scm status | change-request status | ci status | review comments [--provider github|gitlab|bitbucket|azure] [--branch <b>] [--id <pr>] [--logs] [--json]\n  (lê o SCM remoto em JSON; cada provedor liga quando há credencial, senão devolve hint)' },
   { name: 'scaffold', cli: 'scaffold', mcp: ['nano_scaffold'], help: 'scaffold                       (estrutura de referência do squad)' },
   { name: 'hooks', cli: 'hooks install', mcp: ['nano_install_hooks'], help: 'hooks install                  (pre-commit e pre-push com os gates)' },
   { name: 'baseline', cli: 'baseline create', mcp: ['nano_create_baseline'], help: 'baseline create                (aceita a dívida atual; união monotônica)' },
@@ -54,7 +55,7 @@ export const CAPABILITY_EDITIONS = {
   sync: 'SHARED_CORE', watch: 'COMMUNITY', override: 'COMMUNITY', commands: 'SHARED_CORE',
   check: 'SHARED_CORE', receipt: 'COMMUNITY', ci: 'SHARED_CORE', spec: 'COMMUNITY',
   adr: 'COMMUNITY', worktree: 'COMMUNITY', 'work-item': 'COMMUNITY',
-  'change-request': 'SHARED_CORE', scaffold: 'COMMUNITY', hooks: 'COMMUNITY',
+  'change-request': 'SHARED_CORE', scm: 'COMMUNITY', scaffold: 'COMMUNITY', hooks: 'COMMUNITY',
   baseline: 'SHARED_CORE', scope: 'SHARED_CORE', milestone: 'COMMUNITY',
   brief: 'COMMUNITY', decision: 'COMMUNITY', evolve: 'COMMUNITY'
 };
@@ -70,11 +71,11 @@ export function capabilityEdition(name) {
 // feature: Community is the whole core for the developer and the repository
 // (full SDD, repository analysis, full doctor, local data that never leaves
 // the machine). Enterprise adds what only makes sense above one repository:
-// advanced stack packs, specialized roles, organizational policies, remote
-// change requests, the Intelligence MCP and the nanoai-flow-intelligence
-// skill — overlay content, not CLI capabilities. Remote change requests are
-// gated by provider in scm.js; the capability itself (local fallback) is
-// Community.
+// advanced stack packs, specialized roles, organizational policies,
+// the Intelligence MCP and the nanoai-flow-intelligence skill — overlay
+// content, not CLI capabilities. Remote SCM (change requests, CI, review) is
+// Community since the human decision of 2026-11-27 (umbrella ADR 0012),
+// enabled per provider by the credential found (scm.js).
 export const OFFERINGS = ['COMMUNITY', 'ENTERPRISE'];
 
 export const CAPABILITY_OFFERING = {
@@ -87,7 +88,7 @@ export const CAPABILITY_OFFERING = {
   // Full SDD (ADR 0008 §2).
   spec: 'COMMUNITY', adr: 'COMMUNITY', 'work-item': 'COMMUNITY', milestone: 'COMMUNITY',
   brief: 'COMMUNITY', decision: 'COMMUNITY', worktree: 'COMMUNITY', scaffold: 'COMMUNITY',
-  'change-request': 'COMMUNITY',
+  'change-request': 'COMMUNITY', scm: 'COMMUNITY',
   // Repository analysis with local maturity and history (ADR 0008 §2).
   overview: 'COMMUNITY', assess: 'COMMUNITY', onboarding: 'COMMUNITY',
   'onboarding-score': 'COMMUNITY', bench: 'COMMUNITY', doctor: 'COMMUNITY',

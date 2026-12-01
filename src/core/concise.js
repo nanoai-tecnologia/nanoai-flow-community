@@ -13,7 +13,7 @@ export function detailOf(value) {
 const count = (value) => (Array.isArray(value) ? value.length : 0);
 
 function failedEntry(check) {
-  const entry = { name: check.name, ...(check.message ? { message: check.message } : {}), ...(check.failureClass ? { failureClass: check.failureClass } : {}), ...(check.fix ? { fix: check.fix } : {}) };
+  const entry = { name: check.name, ...(check.message ? { message: check.message } : {}), ...(check.failureClass ? { failureClass: check.failureClass } : {}), ...(check.fix ? { fix: check.fix } : {}), ...(check.untrusted ? { untrusted: true } : {}) };
   if (Array.isArray(check.findings) && check.findings.length) entry.findings = check.findings.length;
   if (Array.isArray(check.violations) && check.violations.length) entry.violations = check.violations.slice(0, 3);
   return entry;
@@ -30,6 +30,8 @@ export function conciseCheck(result) {
     ...(result.affected ? { affected: result.affected } : {}),
     // Spec 007, B1: a reused result must not read as a fresh run.
     ...(result.cached ? { cached: result.cached.map((item) => ({ command: item.command, at: item.at })) } : {}),
+    // CI round with a remote SCM: which provider answered, or what would enable it.
+    ...(result.remoteCi ? { remoteCi: result.remoteCi } : {}),
     summary: { total: checks.length, failed: failed.length, warnings: warnings.length },
     failed: failed.map(failedEntry),
     ...(warnings.length ? { warnings } : {})
@@ -77,4 +79,26 @@ export function stableOrder(value) {
   const keys = Object.keys(value);
   const ordered = [...keys.filter((key) => !VOLATILE.has(key)).sort(), ...VOLATILE_KEYS.filter((key) => keys.includes(key))];
   return Object.fromEntries(ordered.map((key) => [key, stableOrder(value[key])]));
+}
+
+// Spec 007, token economy: the receipt the agent gets back over MCP. The full
+// receipt (cache, gates, in-toto, its own decisions echoed) is ~6 KB and was
+// written into the context of every task; the agent needs the verdict, what
+// failed and where the receipt lives. `detail: "full"` keeps everything.
+// Dropped here (kept by `detail: "full"`): cache entries, capabilities, the
+// harness manifest, in-toto digests, the checkpoint and the decisions the
+// agent itself sent (only their count stays).
+const RECEIPT_KEYS = ['schemaVersion', 'status', 'issue', 'tier', 'receiptId', 'headSha', 'exitCode', 'projectCommandsRun', 'usage', 'usageReason'];
+const FIX_LINES = 3;
+const FIX_MAX = 160;
+const clipFix = (fix) => fix?.slice(0, FIX_LINES).map((line) => (line.length > FIX_MAX ? `${line.slice(0, FIX_MAX - 1)}…` : line));
+
+export function conciseReceipt(result) {
+  const summary = result.summary;
+  const kept = Object.fromEntries(RECEIPT_KEYS.filter((key) => summary[key] !== undefined && summary[key] !== null).map((key) => [key, summary[key]]));
+  const failed = (summary.checks ?? []).filter((check) => check.status === 'failed').map((check) => failedEntry({ ...check, fix: clipFix(check.fix) }));
+  const { checks, humanSteps, gateFailures } = summary.autonomy ?? {};
+  const autonomy = summary.autonomy ? { autonomy: { checks, humanSteps, ...(gateFailures ? { gateFailures } : {}) } } : {};
+  const signature = result.signature ? { signature: result.signature } : {};
+  return { dir: result.dir, ...signature, summary: { ...kept, failed, ...autonomy, decisions: (summary.decisions ?? []).length }, ...(result.next ? { next: result.next } : {}) };
 }

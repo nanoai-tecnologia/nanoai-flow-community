@@ -3,6 +3,7 @@ import { readText } from './fs.js';
 import { specResolver, testsReaching, isTestFile, walk } from './graph.js';
 import { decode } from './analyzers/symbol-common.js';
 import { supportsSymbols, localView } from './analyzers/symbols.js';
+import { closure, topLevelUse } from './symbol-view.js';
 
 // Symbol-level queries over the import graph (spec 007, C4): `symbols`,
 // `callers` and `impact <file>#<symbol>`. Lexical, never complete: every
@@ -14,6 +15,9 @@ const LIMIT = 50;
 export const PRECISION = 'lexical';
 // Doubts whose file may run the symbol unseen: impact reaches their tests too.
 const QUIET = new Set(['wildcard-reexport']);
+// Same package (`pkg:`) or namespace (`ns:`): names used without an import.
+const IMPLICIT = /^(?:pkg|ns):/;
+const AMBIGUOUS = Symbol('ambiguous');
 
 export function splitSymbol(target) {
   const at = typeof target === 'string' ? target.lastIndexOf('#') : -1;
@@ -34,11 +38,12 @@ export function fallbackOf(state) {
 }
 
 function newState(graph) {
-  const resolve = specResolver(graph.nodes);
+  // A Go import resolves to every file of the package.
+  const resolve = specResolver(graph.nodes, graph.module);
   const memo = new Map();
   const resolveOnce = (rel, spec) => {
     const key = `${rel}\0${spec}`;
-    if (!memo.has(key)) memo.set(key, resolve(rel, spec)[0] ?? null);
+    if (!memo.has(key)) memo.set(key, resolve(rel, spec));
     return memo.get(key);
   };
   return { graph, resolve: resolveOnce, callers: new Map(), reexports: new Set(), seen: new Set(), reasons: new Set(), read: new Set(), reach: new Set() };
@@ -46,7 +51,7 @@ function newState(graph) {
 
 function relationTo(state, dependent, target) {
   const record = decode(state.graph.nodes[dependent].sym);
-  const hits = (spec) => state.resolve(dependent, spec) === target;
+  const hits = (spec) => state.resolve(dependent, spec).includes(target);
   return {
     bindings: record.bindings.filter((item) => hits(item.spec)),
     reexports: record.reexports.filter((item) => hits(item.spec)),
@@ -96,10 +101,19 @@ function walkName(state, file, name) {
   return undefined;
 }
 
+// A file of the same package or namespace uses the names unqualified, with no
+// import to read: it is a file to read, and impact reaches its tests.
+function packageScope(state, file) {
+  for (const dependent of state.graph.dependents[file] ?? []) {
+    if (state.graph.nodes[dependent].imports.some((spec) => IMPLICIT.test(spec) && state.resolve(dependent, spec).includes(file))) doubt(state, 'package-scope', dependent);
+  }
+}
+
 /** Files that use any of `names` exported by `file` (re-exports followed). */
 export function callersOf(graph, file, names) {
   const state = { ...newState(graph), more: new Map(), defaultExpression: new Set() };
   for (const name of names) walkName(state, file, name);
+  packageScope(state, file);
   return state;
 }
 
@@ -113,8 +127,12 @@ async function viewOf(root, file) {
   return text === null ? null : localView(file, text);
 }
 
+// Exact name first; then an exported name or `Owner.name`, ambiguous when two symbols match (`A.run`, `B.run`).
 function findSymbol(view, name) {
-  return view.symbols.find((symbol) => symbol[0] === name) ?? view.symbols.find((symbol) => symbol[4].includes(name)) ?? null;
+  const exact = view.symbols.find((symbol) => symbol[0] === name);
+  const loose = [...new Set(view.symbols.filter((symbol) => symbol[4].includes(name) || symbol[0].endsWith(`.${name}`)).map((symbol) => symbol[0]))];
+  if (exact || loose.length < 2) return exact ?? view.symbols.find((symbol) => symbol[0] === loose[0]) ?? null;
+  return AMBIGUOUS;
 }
 
 // Unsupported language, file outside the graph or unknown symbol: the answer is the file fallback.
@@ -136,6 +154,7 @@ export async function symbolWalk(root, graph, query, file, symbol, options = {})
   const view = await viewOf(root, file);
   const declared = view && findSymbol(view, symbol);
   const reexported = decode(graph.nodes[file].sym).reexports.some((item) => item.exported === symbol || item.imported === '*');
+  if (declared === AMBIGUOUS) return blind(graph, query, file, symbol, 'ambiguous-symbol');
   if (!declared && !reexported) return blind(graph, query, file, symbol, 'symbol-not-found');
   const group = declared && options.closure ? closure(view, declared) : [declared].filter(Boolean);
   // CommonJS: exported names are unknown; assume the declared name and say so.
@@ -145,27 +164,6 @@ export async function symbolWalk(root, graph, query, file, symbol, options = {})
   if (commonjs) doubt(state, 'commonjs-exports', file);
   if (declared && topLevelUse(view, group)) doubt(state, 'top-level-use', file);
   return { query, target: file, symbol, precision: PRECISION, supported: true, found: true, view, declared, group, state };
-}
-
-/** Top-level symbols of `view` whose body (transitively) uses `start`. */
-export function closure(view, start) {
-  const names = new Set([start[0]]);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const symbol of view.symbols) {
-      if (names.has(symbol[0])) continue;
-      if (![...names].some((name) => view.refs(name).some((line) => line >= symbol[2] && line <= symbol[3]))) continue;
-      names.add(symbol[0]);
-      grew = true;
-    }
-  }
-  return view.symbols.filter((symbol) => names.has(symbol[0]));
-}
-
-/** True when a symbol of `group` is used by module-level code (runs at import). */
-export function topLevelUse(view, group) {
-  const inside = (line) => view.symbols.some((symbol) => line >= symbol[2] && line <= symbol[3]);
-  return group.some((symbol) => view.refs(symbol[0]).some((line) => !inside(line)));
 }
 
 export async function callersQuery(root, graph, file, symbol) {
@@ -196,7 +194,7 @@ function withoutState(result) {
 function importsOf(state, file, bindings) {
   const groups = new Map();
   for (const item of bindings) {
-    const from = state.resolve(file, item.spec) ?? item.spec;
+    const from = state.resolve(file, item.spec)[0] ?? item.spec;
     groups.set(from, new Set([...(groups.get(from) ?? []), item.imported]));
   }
   return [...groups].sort(([a], [b]) => (a < b ? -1 : 1)).map(([from, names]) => ({ from, names: [...names].sort() }));

@@ -34,29 +34,38 @@ async function copyFiles(root, dir, files) {
   }
 }
 
-async function linkDependencies(root, dir) {
+async function linkDependencies(root, dir, links) {
   const ignored = await gitRun(root, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory']);
   const names = String(ignored.stdout ?? '').split('\0').map((entry) => entry.replace(/\/$/, '')).filter((name) => LINKED.has(name));
-  const links = [];
   for (const name of names) {
     const link = path.join(dir, name);
     await fs.symlink(path.join(root, name), link, process.platform === 'win32' ? 'junction' : 'dir').then(() => links.push(link), () => {});
   }
-  return links;
 }
 
-/** Temporary copy of the tree (tracked + untracked, not ignored) with dependency dirs linked. */
+/** Temporary copy of the tree (tracked + untracked, not ignored) with dependency dirs linked; a failure removes it. */
 export async function makeWorkspace(root) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'nano-mutation-'));
-  const listed = await gitRun(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
-  await copyFiles(root, dir, [...new Set(String(listed.stdout ?? '').split('\0').filter(Boolean))]);
-  const links = await linkDependencies(root, dir);
-  await initRepository(dir);
-  return { dir, links };
+  const space = { dir: await fs.mkdtemp(path.join(os.tmpdir(), 'nano-mutation-')), links: [] };
+  try {
+    const listed = await gitRun(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
+    await copyFiles(root, space.dir, [...new Set(String(listed.stdout ?? '').split('\0').filter(Boolean))]);
+    await linkDependencies(root, space.dir, space.links);
+    await initRepository(space.dir);
+    return space;
+  } catch (error) {
+    await dropWorkspace(space);
+    throw error;
+  }
 }
 
-// Links go first and alone: removing the copy must never walk into the real dependencies.
+const unlinkOne = (link) => fs.unlink(link).catch(() => fs.rmdir(link)).then(() => true, (error) => error.code === 'ENOENT');
+
+// Links go first and alone — the recorded ones and any other link at the top
+// of the copy (a junction included): removing the copy must never walk into
+// the real dependencies. A link that will not go keeps the copy on disk.
 export async function dropWorkspace(space) {
-  for (const link of space.links) await fs.unlink(link).catch(() => fs.rmdir(link).catch(() => {}));
-  await fs.rm(space.dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+  const entries = await fs.readdir(space.dir, { withFileTypes: true }).catch(() => []);
+  const links = new Set([...space.links, ...entries.filter((entry) => entry.isSymbolicLink()).map((entry) => path.join(space.dir, entry.name))]);
+  const removed = await Promise.all([...links].map(unlinkOne));
+  if (removed.every(Boolean)) await fs.rm(space.dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
 }

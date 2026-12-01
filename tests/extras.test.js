@@ -132,7 +132,7 @@ test('i18n: language en muda cabeçalhos de OVERVIEW e MIGRATION', async () => {
   await writeFile(path.join(root, '.nano/project.yml'), 'project:\n  name: x\n  language: en\n');
   const { overview } = await import('../src/core/overview.js');
   const { assess } = await import('../src/core/assess.js');
-  await overview(root);
+  await overview(root, { write: true });
   await assess(root);
   assert.match(await readFile(path.join(root, 'OVERVIEW.md'), 'utf8'), /## Summary/);
   assert.match(await readFile(path.join(root, 'MIGRATION.md'), 'utf8'), /Legacy → AI-First standard/);

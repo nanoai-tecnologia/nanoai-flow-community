@@ -9,7 +9,7 @@ Este projeto usa **Nano Flow**. O contrato operacional vive em `.nano/` e as fer
 1. **Nunca invente comandos de build/test/lint.** Consulte o catálogo com `nano_inspect` (`commands`) e execute via `nano_check` (`command`).
 2. **Toda alteração de código termina com validação.** Rode `nano_check`; check falhando = tarefa não concluída.
 3. **Antes de escrever código, rode o gate de entrada.** Use `nano_start` com o id da issue.
-4. **Toda tarefa concluída gera evidência.** Rode `nano_generate_receipt`.
+4. **Toda tarefa concluída gera evidência.** Rode `nano_receipt`.
 5. **Respeite `.nano/policies/` e `.nano/permissions.yml`.**
 6. **Merge/deploy em produção é humano.**
 7. **Trabalho paralelo exige coordenação umbrella.** Worktree não isola runtime ou serviços.
@@ -21,4 +21,4 @@ Siga `next[0]` de cada resposta; `tool: null` = pare e peça decisão humana; `f
 
 ## Fluxo padrão (SDD)
 
-`nano_trace` → `nano_start` → implementação → `nano_check` → `nano_accept` → `nano_receipt`.
+`nano_inspect` (`trace`) → `nano_start` → implementação → `nano_check` → `nano_accept` → `nano_receipt`.

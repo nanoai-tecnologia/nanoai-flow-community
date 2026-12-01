@@ -66,7 +66,7 @@ function render(data) {
     `# ONBOARDING — primeiro dia\n\n> ${stamp} (${new Date().toISOString()}). Regenere com \`nanoctl onboarding\`.`,
     `## 1. O projeto em um minuto\n\nStacks: **${data.stacks.join(', ')}** · entry points: ${entries} · maturidade atual: **${data.report.score}/100** (${data.report.total} gaps abertos em MIGRATION.md).`,
     `## 2. Setup\n\n${setupBlock(data.commands)}`,
-    `## 3. Comandos do dia a dia\n\n${commandsBlock(data.commands)}\n\nNunca invente comando: \`.nano/commands.yml\` é a fonte. Agentes usam \`nano_list_commands\`.`,
+    `## 3. Comandos do dia a dia\n\n${commandsBlock(data.commands)}\n\nNunca invente comando: \`.nano/commands.yml\` é a fonte. Agentes usam \`nano_inspect\` (\`commands\`).`,
     '## 4. Como trabalhamos\n\nIdeia → Brief → Spec/ExecPlan → Work item → Worktree → Código → Trace → Accept → Check → Receipt → Change Request → Review → Merge humano. Em paralelo: uma issue, branch, worktree e responsabilidade por executor; runtime e serviços externos continuam compartilhados.',
     `## 5. Sua primeira task\n\n1. ${firstTask(data.report)}`,
     `## 6. Quem procurar\n\n${ownersBlock(data.codeowners)}`,

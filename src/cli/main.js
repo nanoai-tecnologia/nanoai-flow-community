@@ -6,6 +6,7 @@ import { detectEdition } from '../core/edition.js';
 import { helpRequest, renderHelpFor } from './help.js';
 import { printFlow, flowArgs } from './flow-cli.js';
 import { load, call } from './modules.js';
+import { runScm } from './scm-cli.js';
 
 // Core modules load per subcommand (./modules.js): help, the edition gate and
 // argument parsing stay static and cheap; everything else is imported on use.
@@ -28,7 +29,9 @@ function checkOptions(args) {
     role: args.role,
     base: args.base,
     inputPath: args.input,
-    affected: Boolean(args.affected)
+    // Omit `affected` unless a flag was given, so `nanoctl check --issue X` gets
+    // the iterative default like MCP; `--full` forces the whole suite.
+    ...(args.full ? { affected: false } : args.affected === undefined ? {} : { affected: Boolean(args.affected) })
   };
 }
 
@@ -74,6 +77,7 @@ export async function main(argv) {
   const result = (await runCore(root, cmd, sub, rest, args))
     ?? (await runSquad(root, cmd, sub, rest, args))
     ?? (await runGovernance(root, cmd, sub, rest, args))
+    ?? (await runScm(root, cmd, sub, args))
     ?? (await runAnalysis(root, cmd, sub, args));
   if (result === undefined) throw new Error(`Unknown command: ${cmd} ${sub ?? ''}`);
   return result;
@@ -178,7 +182,7 @@ async function runSquad(root, cmd, sub, rest, args) {
   if (cmd === 'worktree' && sub === 'create') return print(await call('git', 'createWorktree', root, rest[0], rest[1], rest.slice(2).join(' ')));
   if (cmd === 'work-item' && sub === 'create') return print(await call('workItems', 'createWorkItem', root, rest.join(' '), await workItemOptions(args)));
   if (cmd === 'work-item' && sub === 'decompose') return print(await call('workItems', 'decomposeWorkItem', root, rest.join(' '), await workItemOptions(args)));
-  if (cmd === 'change-request' && sub === 'create') return print(await call('scm', 'createChangeRequest', root, args.provider ?? 'local', args));
+  if (cmd === 'change-request' && sub === 'create') return print(await call('scm', 'createChangeRequest', root, args.provider, args));
   return undefined;
 }
 

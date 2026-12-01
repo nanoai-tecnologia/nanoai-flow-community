@@ -107,8 +107,8 @@ test('oferta: Community é o core inteiro — SDD, análise e doctor completo (A
     assert.equal(CAPABILITY_OFFERING[name], 'COMMUNITY', `${name} deve ser oferta Community`);
   }
   // What Enterprise adds (advanced packs, specialized roles, organizational
-  // policies, remote change request, Intelligence MCP) is overlay content, not a
-  // CLI capability; remote change request is gated by provider in scm.js.
+  // policies, Intelligence MCP) is overlay content, not a CLI capability; remote
+  // SCM is Community, enabled per provider by credential (umbrella ADR 0012).
   const enterprise = Object.entries(CAPABILITY_OFFERING).filter(([, o]) => o !== 'COMMUNITY').map(([n]) => n);
   assert.deepEqual(enterprise, [], `capability fora da Community sem decisão de produto: ${enterprise.join(', ')}`);
 });

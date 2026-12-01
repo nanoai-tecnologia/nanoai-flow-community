@@ -77,7 +77,7 @@ function scopeContent(rules, dir, rootFile) {
     `# Contexto local — ${dir}`,
     critical,
     `> Escopo local: regras críticas duplicadas da raiz. Contexto completo: releia o \`${rootFile}\` da raiz.`,
-    '> Entrega exige `nano_run_check` verde e `nano_generate_receipt`.',
+    '> Entrega exige `nano_check` verde e `nano_receipt`.',
     '> Fonte única: `.nano/model/rules.md` — edite lá e rode `nanoctl emit`.'
   ].join('\n\n') + '\n';
 }

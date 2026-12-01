@@ -17,8 +17,9 @@ export const CEREMONY_DEFAULTS = {
   escalate_after: 3,
   ci_rounds: 2,
   // Spec 007, RF-A6-1: share of the tier budget that triggers the progress step;
-  // a tier may override it in tiers.<tier>.budget.warn_pct.
-  budget: { warn_pct: 70 },
+  // a tier may override it in tiers.<tier>.budget.warn_pct. Spec 008: repeats
+  // that make a loop (RF-ORC-2), failed trees an issue may spend (RF-ORC-3).
+  budget: { warn_pct: 70, loop_repeats: 3, attempts_per_issue: 3 },
   // Spec 007, RF-B8-5: model hint per phase of a `next` step (capable|efficient).
   model_hints: MODEL_HINT_DEFAULTS,
   tiers: {
@@ -45,7 +46,7 @@ export function normalizeCeremony(raw = {}) {
     sensitive_paths: list(raw.sensitive_paths, SENSITIVE_DEFAULTS),
     escalate_after: positive(raw.escalate_after, CEREMONY_DEFAULTS.escalate_after),
     ci_rounds: positive(raw.ci_rounds, CEREMONY_DEFAULTS.ci_rounds),
-    budget: { warn_pct: positive(raw.budget?.warn_pct, CEREMONY_DEFAULTS.budget.warn_pct) },
+    budget: Object.fromEntries(Object.entries(CEREMONY_DEFAULTS.budget).map(([key, value]) => [key, positive(raw.budget?.[key], value)])),
     model_hints: normalizeModelHints(raw.model_hints),
     tiers
   };
@@ -60,10 +61,12 @@ export function tierPolicy(ceremony, tier) {
   return ceremony.tiers[tier] ?? ceremony.tiers[ceremony.default_tier];
 }
 
-// Budget of a tier with its effective warn_pct (tier key, else the top-level one).
+// Budget of a tier with its effective warn_pct, loop_repeats and
+// attempts_per_issue (tier key, else the top-level one, else the default).
 export function tierBudget(ceremony, tier) {
   const budget = tierPolicy(ceremony, tier).budget ?? {};
-  return { ...budget, warn_pct: positive(budget.warn_pct, ceremony.budget?.warn_pct ?? CEREMONY_DEFAULTS.budget.warn_pct) };
+  const shared = Object.entries(CEREMONY_DEFAULTS.budget).map(([key, value]) => [key, positive(budget[key], positive(ceremony.budget?.[key], value))]);
+  return { ...budget, ...Object.fromEntries(shared) };
 }
 
 // Emitted by init and proposed by sync (block YAML: the core parser does not
@@ -75,8 +78,12 @@ default_tier: standard
 escalate_after: 3
 ci_rounds: 2
 # Acima de warn_pct do orçamento da faixa (tokens ou turnos), o next pede um passo de progresso ao humano.
+# Estourado sem progresso verificável, o next para. loop_repeats: repetições que fazem um laço;
+# attempts_per_issue: árvores reprovadas por issue antes de escalar (zerar exige override humano).
 budget:
   warn_pct: 70
+  loop_repeats: 3
+  attempts_per_issue: 3
 # Dica de modelo por fase do next, neutra de fornecedor: capable ou efficient (outro valor volta ao padrão).
 model_hints:
   spec: capable

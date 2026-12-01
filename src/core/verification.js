@@ -110,7 +110,7 @@ export async function stateGap(root, issue, options = {}) {
   return {
     message: `${STALE_CHECK} (${last.at}): o aceite não vale para um estado que nenhum check viu.`,
     evidence: { lastCheck: last.stateId, current: state.stateId, ...(content.current ? { lastContent: last.contentTree, currentContent: content.current } : {}) },
-    fix: [`verification:state: ${STALE_CHECK}; rode o check e repita o aceite: ${run} (MCP: nano_run_check)`]
+    fix: [`verification:state: ${STALE_CHECK}; rode o check e repita o aceite: ${run} (MCP: nano_check)`]
   };
 }
 
@@ -137,7 +137,7 @@ async function markedGap(root, { last, state, content, run }, options) {
   return {
     message: `${STALE_CHECK} (${last.at}) só nas marcações e notas, mas o trace reprova o estado atual: ${gaps.map((item) => `${item.kind} (${item.entityId})`).join(', ')}.`,
     evidence: { lastCheck: last.stateId, current: state.stateId, lastContent: last.contentTree, currentContent: content.current, trace: gaps },
-    fix: [`verification:state: corrija o card ou critério apontado pelo trace (nanoctl trace) ou rode o check: ${run} (MCP: nano_run_check)`]
+    fix: [`verification:state: corrija o card ou critério apontado pelo trace (nanoctl trace) ou rode o check: ${run} (MCP: nano_check)`]
   };
 }
 

@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import { exists } from './fs.js';
 import { appendHistory, readHistory } from './history.js';
 import { readReceipts } from './receipt-store.js';
+import { SNAPSHOT, snapshotApproval } from './integrity.js';
 
 // Override backtest (MS 2024 white paper): every human correction on agent
 // output after the receipt becomes an event. A high rate means context/gates
@@ -11,8 +12,11 @@ import { readReceipts } from './receipt-store.js';
 // `issue` + `finding` (`<kind>:<file>` of oracle:tamper, or `tier:<tier>`)
 // turn the override into the human release of that one finding (spec 005,
 // RF-18 and RF-26). Without them it is the classic post-receipt correction.
+// An oracle:snapshot release also records the content it approves: a later
+// edit of the same file is a new difference, not covered by this override.
 export async function logOverride(root, note, scope = {}) {
   const extra = { ...(scope.issue ? { issue: String(scope.issue) } : {}), ...(scope.finding ? { finding: String(scope.finding) } : {}) };
+  if (extra.issue && extra.finding?.startsWith(SNAPSHOT)) extra.approved = await snapshotApproval(root, extra.issue, extra.finding);
   await appendHistory(root, { type: 'override', note, ...extra });
   return overrideStats(root);
 }

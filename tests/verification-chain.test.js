@@ -44,7 +44,7 @@ test('CA-C3-1: receipt 1.3 reconstrói o Statement in-toto v1 ligado à tree do 
   const files = { 'tests/a.test.js': 'abc' };
   await put(root, '.nano/state/integrity.json', JSON.stringify({ issues: { 'I-1': { createdAt: '2026-11-24T00:00:00.000Z', files } } }));
   const { summary } = await receipt(root, {}, { issue: 'I-1' });
-  assert.equal(summary.schemaVersion, '1.3');
+  assert.equal(summary.schemaVersion, '1.4');
   const statement = receiptStatement(await latestReceipt(root));
   assert.equal(statement._type, STATEMENT_TYPE);
   assert.equal(statement.predicateType, PREDICATE_TYPE);
