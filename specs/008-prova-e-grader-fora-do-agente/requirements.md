@@ -53,6 +53,24 @@ Fase 1 detalhada (trava a 1.9.4). Fases F2–F7 ganham requisitos ao abrir cada 
 - **RF-JDG-1** (pretendido) Invariante exercitada pelo eval: nenhum score agregado nem juiz LLM autoriza `accept` ou merge; só gate determinístico. Evidência: [2610.29143](https://arxiv.org/abs/2610.29143), [2609.39717](https://arxiv.org/abs/2609.39717).
 - **RF-JDG-2** (pretendido) Quando houver juiz, só como conselheiro alimentado por certificado de evidência (excertos, comparação contrastiva), com taxa de falso-aceite medida e reportada. Evidência: [2606.16062](https://arxiv.org/abs/2606.16062), [2611.33639](https://arxiv.org/abs/2611.33639).
 
+### F8 — esperas sem polling (NOVO; ausente do corpus e do mapa da 007)
+
+> Lacuna apontada em 2026-12-01: o agente que espera CI, pipe ou review fica chamando `scm status` em loop — cada poll é um turno e tokens, mesmo sem status novo. O corpus (9 frentes) não traz isso como alavanca; o `scm status` do #73 é só pull. É autonomia **e** custo: o agente não fica de babá do pipe e não queima token enquanto nada muda.
+
+- **RF-WAIT-1** (pretendido) Primitiva de espera provider-neutral (`scm watch` / `nano_wait`) que bloqueia até mudar algo relevante (CI verde/vermelho, pipeline novo, comentário de review, MR mergeado/fechado) e devolve só o **delta**, não o status inteiro. Dedupe por digest: resultado sem mudança é `{ changed: false }` e **não gasta turno do agente** — a espera corre no host/engine, que só acorda o agente no delta.
+- **RF-WAIT-2** (pretendido) Três camadas, local-first e portáteis: (1) **webhook** onde o usuário liga um (push dos 4 provedores para um receptor local ou um arquivo que o host escreve) — event-driven, zero poll; (2) **fallback condicional** com `If-None-Match`/ETag ou cursor `since=`, para um poll sem mudança voltar sem corpo e parar no host; (3) **backoff adaptativo** casado com a duração típica do pipe, com teto e deadline.
+- **RF-WAIT-3** (pretendido) O receipt registra a espera: tempo esperado, nº de polls e se foi evento ou poll, para o custo de esperar ficar visível (liga a F1-RCP).
+- **RF-WAIT-4** (pretendido) O receptor de webhook e a config do watch são integração permanente: diff neles vira aprovação humana (estende F6/B7). Texto vindo do provedor (nome de job, corpo de review) segue cortado, citado e `untrusted`, como no #73.
+
+### F9 — formato de instruções e saída medido no custo total (NOVO; [eval])
+
+> Lacuna apontada em 2026-12-01: o formato `.md` de rules/skills pensa no uso por IA; será que compactar economiza token sem perder qualidade? O corpus responde: compactar **input** tem chão duro e pode sair pela culatra; a economia segura está na **saída** e em cortar peso morto, não em encoding mais denso (valida a decisão "sem TOON" do blueprint).
+
+- **RF-FMT-1** (pretendido, [eval]) Qualquer mudança de formato (compactar rules/skills, densificar o bloco emitido) é medida no **custo total entrada+saída**, não só nos tokens de input. A saída é precificada 3–5× mais e incha por "verbosidade compensatória" sob ambiguidade: a ~50% de retenção, 1,2% de expansão de saída já anula a economia. Evidência: [2603.23525](https://arxiv.org/abs/2603.23525), [2608.01056](https://arxiv.org/abs/2608.01056).
+- **RF-FMT-2** (pretendido, [eval]) Comprimir contexto de controle (rules/skills) tem chão de confiabilidade: abaixo de ~50% de retenção a falha aparece como erro de tool-call/parsing, não resposta errada. Toda compactação de rule passa por A/B com k execuções, medindo sucesso nos ocultos, não só tamanho. Evidência: [2608.01056](https://arxiv.org/abs/2608.01056), [2602.11988](https://arxiv.org/abs/2602.11988).
+- **RF-FMT-3** (pretendido) Economia segura primeiro: cortar peso morto (visão geral do repo não melhora resolução e soma 20–23% de custo; dedup do bloco emitido) e manter o prefixo byte-estável para o cache-read ficar barato — rende mais que densificar o que sobra. Evidência: [2602.11988](https://arxiv.org/abs/2602.11988), [2601.06007](https://arxiv.org/abs/2601.06007).
+- **RF-FMT-4** (pretendido) Compressão de **saída** por regras determinísticas keep/strip que preservam string exata (erros, paths, nomes de teste), nunca por sumarização LLM (que monta instrução maliciosa a partir de fragmentos — *relinking*). Estende o `concise.js` atual. Evidência: [2604.19572](https://arxiv.org/abs/2604.19572), [2606.21732](https://arxiv.org/abs/2606.21732).
+
 ## Não funcionais
 
 - **RNF-01** Nenhuma dependência nova; Node ≥ 20.
