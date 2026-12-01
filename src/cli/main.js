@@ -29,7 +29,9 @@ function checkOptions(args) {
     role: args.role,
     base: args.base,
     inputPath: args.input,
-    affected: Boolean(args.affected)
+    // Omit `affected` unless a flag was given, so `nanoctl check --issue X` gets
+    // the iterative default like MCP; `--full` forces the whole suite.
+    ...(args.full ? { affected: false } : args.affected === undefined ? {} : { affected: Boolean(args.affected) })
   };
 }
 

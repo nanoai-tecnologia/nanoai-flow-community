@@ -1,4 +1,5 @@
 import { runCheck, receiptCheck } from './checks.js';
+import { iterativeAffected } from './affected-run.js';
 import { start } from './start.js';
 import { accept, acceptPreview } from './accept.js';
 import { generateReceipt } from './receipt.js';
@@ -38,12 +39,18 @@ import { recordQuestions, abortIssue, nextForAbort } from './issue-events.js';
 
 export { flowContext, issueTier, usageForFlow } from './flow-context.js';
 
+// Spec 008 (cost wave): the agent's iterative check runs the affected subset by default.
+async function iterativeCheck(root, args, issue, tier) {
+  const affected = await iterativeAffected(root, args, issue);
+  return withRemoteCi(root, await runCheck(root, { ...args, affected, issue, tiers: tiersFor(issue, tier) }), args);
+}
+
 export async function checkFlow(root, args = {}) {
   const detail = detailOf(args.detail);
   const issue = issueOf(args);
   const before = await issueState(root, issue);
   const tier = await issueTier(root, issue, { inputPath: args.inputPath, state: before });
-  const raw = await withRemoteCi(root, await runCheck(root, { ...args, issue, tiers: tiersFor(issue, tier) }), args);
+  const raw = await iterativeCheck(root, args, issue, tier);
   const result = { ...raw, checks: withFixes(raw.checks) };
   const state = await recordCheck(root, issue, result, { ciRound: Boolean(args.ciRound) && result.remoteCi?.state !== 'pending', sig: callSig('check', args) }); // waiting on CI is not a round
   // Spec 007, B5: a green check is the new checkpoint; a worse one offers the way back.

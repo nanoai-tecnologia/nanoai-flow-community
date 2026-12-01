@@ -121,7 +121,7 @@ function failedCheckNext(result, ctx) {
   const failed = (result.checks ?? []).filter((item) => item.status === 'failed');
   const issue = ctx.issue;
   if (onlyProofMissing(failed, result)) {
-    return [call('nano_run_check', { issue, skipProjectCommands: false }, 'falta a prova de verificação: rode o check completo', failed[0].fix)];
+    return [call('nano_run_check', { issue, skipProjectCommands: false, affected: false }, 'falta a prova de verificação: rode o check completo', failed[0].fix)];
   }
   const first = failed[0] ?? { name: 'check' };
   // Infra only (RF-A7-1): repeat the check; no escalation hint.
@@ -143,11 +143,17 @@ function exitStep(ctx, why) {
   return call('nano_accept', { issue: ctx.issue }, prep.length ? `${why}; atualize o quadro como o fix diz e aceite uma vez` : `${why}; validar o aceite`, prep.length ? prep : undefined);
 }
 
+// Spec 008 (cost wave): the iterative check ran the affected subset. A green
+// subset is not completion, so before accept the agent runs the full suite
+// once (`affected: false`); verification.js rejects an affected receipt anyway.
+const affectedOnly = (result) => result.affected && result.affected.mode !== 'full';
+
 export function nextForCheck(result, ctx = {}) {
   return withGuard(ctx, () => {
     if (result.status !== 'passed') return failedCheckNext(result, ctx);
+    if (affectedOnly(result)) return [call('nano_run_check', { issue: ctx.issue, affected: false }, 'testes afetados verdes; rode a suíte completa antes de aceitar', ['o check afetado é atalho de desenvolvimento; só a suíte completa prova conclusão'])];
     const proven = !ctx.requireProof || ctx.proof?.proven || result.projectCommandsRun;
-    if (!proven) return [call('nano_run_check', { issue: ctx.issue, skipProjectCommands: false }, 'check rápido verde; rode o check completo para gerar a prova')];
+    if (!proven) return [call('nano_run_check', { issue: ctx.issue, skipProjectCommands: false, affected: false }, 'check rápido verde; rode o check completo para gerar a prova')];
     return [exitStep(ctx, 'check verde')];
   });
 }
@@ -185,7 +191,7 @@ export function nextForAccept(report, ctx = {}) {
     const hidden = hiddenStep(gaps);
     if (hidden) return [hidden];
     const stale = gaps.find((gap) => gap.kind === 'verification:state');
-    if (stale) return [call('nano_run_check', { issue }, 'a árvore mudou depois do último check; rode o check e repita o aceite', gapFix(stale))];
+    if (stale) return [call('nano_run_check', { issue, affected: false }, 'a árvore mudou depois do último check; rode o check completo e repita o aceite', gapFix(stale))];
     if (report.status === 'passed' || report.status === 'skipped') return [call('nano_generate_receipt', { issue }, 'aceite aprovado; gerar o receipt')];
     const blocker = gaps.find((gap) => ['blocker', 'high'].includes(gap.severity)) ?? gaps[0];
     return [call('nano_accept', { issue }, `corrija ${blocker?.kind ?? 'o aceite'} e repita o aceite`, gapFix(blocker))];
