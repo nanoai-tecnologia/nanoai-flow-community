@@ -14,10 +14,10 @@ import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
 import { verificationProof } from './verification.js';
 import { tamperGate } from './tamper.js';
+import { depsGate } from './deps-verify.js';
 import { snapshotChecks } from './integrity.js';
 import { treeState } from './tree-state.js';
 import { classified } from './failure-class.js';
-
 // The gates of `check` (static, policy, governance, execution), without the
 // capability reports and the --affected priming that checks.js adds on top.
 // Split so a test of one gate imports only what gates need: the code graph stops
@@ -169,6 +169,7 @@ async function appendExecutionGates(root, quality, options, checks) {
   if (!options.skipProjectCommands && projectReady) await runProjectCommand(root, options, checks);
   await coverageGate(root, quality, options, checks);
   await catalogGate(root, options, 'audit', 'security:dependencies', checks);
+  checks.push(await depsGate(root)); // spec 008 09-1: hallucinated/unpinned dep vs lockfile
   await catalogGate(root, options, 'e2e', 'quality:e2e-smoke', checks);
   if (!options.skipProjectCommands) {
     const report = await observability(root, { run: true });
