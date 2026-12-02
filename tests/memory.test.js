@@ -151,3 +151,38 @@ test('readReceipts junta pastas e receipts.jsonl sem duplicar e em ordem de data
   await writeFile(path.join(dir, '.nano', 'receipts', 'receipts.jsonl'), `${lines.map((line) => JSON.stringify(line)).join('\n')}\nlixo\n`);
   assert.deepEqual((await readReceipts(dir)).map((item) => item.receiptId), ['a', 'b']);
 });
+
+test('spec 008 (06-3): entrada aprendida sob outra superfície de tools fica stale (experience rot)', async () => {
+  const dir = await project();
+  // A decision receipt carrying an old harness tools hash; its cited file exists,
+  // so only the tools drift can make the entry stale.
+  await mkdir(path.join(dir, '.nano', 'receipts', 'r1'), { recursive: true });
+  await writeFile(path.join(dir, '.nano', 'receipts', 'r1', 'summary.json'), JSON.stringify({
+    receiptId: 'r1', createdAt: '2026-11-20T10:00:00.000Z', status: 'passed',
+    harness: { toolsHash: 'sha256:antigo' }, checks: [],
+    decisions: [{ what: 'decidir X', why: 'motivo', files: ['src/git.js'] }]
+  }));
+  await memoryBuild(dir);
+  const entry = (await entries(dir)).find((item) => item.kind === 'decision');
+  assert.equal(entry.toolsHash, 'sha256:antigo');
+  assert.equal(entry.stale, true, 'hash de tools diferente do atual → stale');
+});
+
+test('spec 008 (03-4): receipt com oracle:tamper não alimenta a memória (quarentena)', async () => {
+  const dir = await project();
+  await mkdir(path.join(dir, '.nano', 'receipts', 'r1'), { recursive: true });
+  await writeFile(path.join(dir, '.nano', 'receipts', 'r1', 'summary.json'), JSON.stringify({
+    receiptId: 'r1', createdAt: '2026-11-20T10:00:00.000Z', status: 'failed',
+    checks: [{ name: 'oracle:tamper', status: 'failed', message: 'teste esvaziado' }],
+    decisions: [{ what: 'decisão de uma execução trapaceira', why: 'x', files: ['src/git.js'] }]
+  }));
+  const r = await memoryBuild(dir);
+  assert.equal(r.entries, 0, 'nada da execução adulterada entra');
+});
+
+test('spec 008 (03-4): deriveEntries ignora o receipt adulterado mas mantém os limpos', () => {
+  const dirty = { receiptId: 'd', createdAt: '2026-11-20', status: 'failed', checks: [{ name: 'oracle:tamper', status: 'failed' }], decisions: [{ what: 'suja', why: '', files: [] }] };
+  const clean = { receiptId: 'c', createdAt: '2026-11-21', status: 'passed', checks: [], decisions: [{ what: 'limpa', why: '', files: [] }] };
+  const out = deriveEntries([dirty, clean], []);
+  assert.deepEqual(out.map((e) => e.what), ['limpa']);
+});
