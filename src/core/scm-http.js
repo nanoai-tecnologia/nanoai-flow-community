@@ -16,7 +16,7 @@ const realSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // A GET is safe to repeat; a POST only on 429, where the server rejected it
 // before running, so it did not execute. A write that may have run is never
-// retried (spec 008 F8b: resiliência sem duplicar escrita).
+// retried, so resilience never duplicates a write (spec 008 F8b).
 const retryable = (method, status) => RETRYABLE.has(status) && (method === 'GET' || status === 429);
 
 // Honor Retry-After (seconds); else exponential backoff with jitter, capped.

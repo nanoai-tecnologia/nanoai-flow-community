@@ -7,6 +7,9 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 ## [Unreleased]
 
 ### Added
+- **Espera sem polling no SCM (spec 008, F8).** `nanoctl scm wait --for ci|change-request|review` bloqueia no host, lê o status com backoff exponencial (teto configurável) e só volta quando o alvo fica terminal (CI não-pendente, MR mergeado/fechado), quando o digest muda, ou no deadline — o agente faz uma chamada, não um loop, e não gasta token enquanto nada muda. Devolve o delta com `polls`, `waitedMs`, `reason` e `via`. Usa o cliente resiliente (F8b) e o GET condicional. Só CLI/host (não acrescenta ferramenta MCP, para não mexer no orçamento do `tools/list`).
+
+### Added
 - **Cliente HTTP do SCM resiliente (spec 008, F8b).** Toda chamada a provedor repete em `429`/`5xx` com backoff exponencial e jitter, honrando `Retry-After`. Retry só em verbo seguro: um `GET` sempre; um `POST` só em `429` (rejeitado antes de rodar), nunca em `5xx` (pode ter executado) — resiliência sem duplicar escrita. `GET` condicional por ETag (`client.getIf(target, etag)`): com etag, um `304` volta `{ notModified: true }` sem corpo; sem etag, volta `{ etag, data }`. Base para as esperas sem polling (F8). `maxRetries` e `sleep` são injetáveis (teste determinístico).
 
 ## [1.9.4] - 2026-12-01
