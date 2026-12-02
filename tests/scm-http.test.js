@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { httpClient } from '../src/core/scm-http.js';
 import { fakeFetch, reply, seq } from './scm-fakes.js';
 
-// Spec 008, F8b: resiliência (retry/backoff com Retry-After, só em verbo
-// seguro) e GET condicional (ETag) do cliente HTTP do SCM.
+// Spec 008, F8b: HTTP client resilience (retry/backoff with Retry-After, safe
+// verbs only) and conditional GET (ETag).
 
 const bearer = { scheme: 'bearer', secret: 'tok' };
 const client = (fetch, extra = {}) => {
