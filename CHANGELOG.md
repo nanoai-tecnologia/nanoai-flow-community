@@ -7,6 +7,9 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 ## [Unreleased]
 
 ### Added
+- **Export OpenTelemetry GenAI dos receipts (spec 008, 09-3).** `nanoctl receipt --otel` imprime OTLP/JSON (ResourceSpans): cada receipt vira um span `invoke_workflow` com os atributos da convenção GenAI (`gen_ai.operation.name`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`/`output_tokens`/`cache_read_input_tokens`) e os campos do engine (`nano.turns`, `nano.state_id`, `nano.tools_hash`, `nano.cost_usd`, `nano.status`); receipt vermelho marca o span como ERROR. Zero-token: o engine só mapeia e imprime; o host despacha o OTLP. Abre a observabilidade do Enterprise para fornecedores externos.
+
+### Added
 - **Espera sem polling no SCM (spec 008, F8).** `nanoctl scm wait --for ci|change-request|review` bloqueia no host, lê o status com backoff exponencial (teto configurável) e só volta quando o alvo fica terminal (CI não-pendente, MR mergeado/fechado), quando o digest muda, ou no deadline — o agente faz uma chamada, não um loop, e não gasta token enquanto nada muda. Devolve o delta com `polls`, `waitedMs`, `reason` e `via`. Usa o cliente resiliente (F8b) e o GET condicional. Só CLI/host (não acrescenta ferramenta MCP, para não mexer no orçamento do `tools/list`).
 
 ### Added
