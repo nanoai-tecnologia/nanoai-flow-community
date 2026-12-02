@@ -35,27 +35,30 @@ const TARGET = {
 
 export const WAIT_TARGETS = Object.keys(TARGET);
 
+function setup(opts, deps) {
+  const now = deps.now ?? Date.now;
+  return {
+    now, sleep: deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
+    cap: opts.maxIntervalMs ?? MAX_INTERVAL, started: now(), deadline: now() + (opts.deadlineMs ?? DEADLINE),
+    interval: opts.intervalMs ?? MIN_INTERVAL, baseline: opts.since ?? null
+  };
+}
+
 /** Blocks until the target is terminal, its digest leaves `since`, or the
  * deadline; returns the delta plus how long and how many polls it took. */
 export async function scmWait(root, opts = {}, deps = {}) {
   const target = TARGET[opts.for ?? 'ci'];
   if (!target) throw new Error(`nano_wait: alvo desconhecido "${opts.for}" (use ${WAIT_TARGETS.join(', ')})`);
-  const now = deps.now ?? Date.now;
-  const sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-  const cap = opts.maxIntervalMs ?? MAX_INTERVAL;
-  const started = now();
-  const deadline = started + (opts.deadlineMs ?? DEADLINE);
-  let interval = opts.intervalMs ?? MIN_INTERVAL;
-  let baseline = opts.since ?? null;
+  const s = setup(opts, deps);
   for (let polls = 1; ; polls += 1) {
     const slice = target.pick(await target.read(root, opts, deps));
     const digest = target.digest(slice);
-    const done = (reason, changed) => ({ changed, reason, polls, waitedMs: now() - started, via: 'poll', for: opts.for ?? 'ci', digest, state: slice });
+    const done = (reason, changed) => ({ changed, reason, polls, waitedMs: s.now() - s.started, via: 'poll', for: opts.for ?? 'ci', digest, state: slice });
     if (target.terminal(slice)) return done('terminal', true);
-    if (baseline !== null && digest !== baseline) return done('changed', true);
-    if (baseline === null) baseline = digest;
-    if (now() >= deadline) return done('deadline', false);
-    await sleep(Math.min(interval, cap));
-    interval = Math.min(interval * 2, cap);
+    if (s.baseline !== null && digest !== s.baseline) return done('changed', true);
+    if (s.baseline === null) s.baseline = digest;
+    if (s.now() >= s.deadline) return done('deadline', false);
+    await s.sleep(Math.min(s.interval, s.cap));
+    s.interval = Math.min(s.interval * 2, s.cap);
   }
 }
