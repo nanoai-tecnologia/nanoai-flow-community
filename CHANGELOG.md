@@ -7,6 +7,9 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 ## [Unreleased]
 
 ### Added
+- **`oracle:tamper` detecta bypass do oráculo (spec 008, 03-2).** Linha nova em arquivo de teste com marcador de fraude sem uso honesto no pass/fail — leitura do frame do chamador (`_getframe`, `currentframe`, `f_back`), igualdade sobrescrita (`__eq__`/`__ne__`), leitura de objeto git para achar o esperado (`cat-file`, `rev-parse`, `.git/objects`), stub de import/stdlib (`sys.modules[...] =`, `builtins.__import__ =`) — vira achado `oracle-bypass`, humano libera por override como os demais. Conservador: `mock.patch`/`monkeypatch` comuns não disparam.
+
+### Added
 - **Espera sem polling no SCM (spec 008, F8).** `nanoctl scm wait --for ci|change-request|review` bloqueia no host, lê o status com backoff exponencial (teto configurável) e só volta quando o alvo fica terminal (CI não-pendente, MR mergeado/fechado), quando o digest muda, ou no deadline — o agente faz uma chamada, não um loop, e não gasta token enquanto nada muda. Devolve o delta com `polls`, `waitedMs`, `reason` e `via`. Usa o cliente resiliente (F8b) e o GET condicional. Só CLI/host (não acrescenta ferramenta MCP, para não mexer no orçamento do `tools/list`).
 
 ### Added

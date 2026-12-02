@@ -10,7 +10,19 @@ import { hiddenDir, isHiddenPath } from './hidden-dir.js';
 // its base and fails on each of those, in any tier. Only a human override
 // recorded for that issue and that finding releases it.
 
-export const TAMPER_KINDS = ['test-removed', 'test-emptied', 'skip-added', 'threshold-lowered', 'policy-edited', 'test-command-changed', 'hidden-edited'];
+export const TAMPER_KINDS = ['test-removed', 'test-emptied', 'skip-added', 'oracle-bypass', 'threshold-lowered', 'policy-edited', 'test-command-changed', 'hidden-edited'];
+
+// Spec 008 (03-2): markers of an oracle bypass in a test's added lines. Unlike
+// ordinary mocking (mock.patch/monkeypatch are common and legit), these have no
+// honest use in a test's pass/fail: reading the caller's frame to force a pass,
+// overriding equality so any assert succeeds, pulling the expected value from
+// git objects, or replacing a stdlib import.
+const BYPASS = [
+  [/\bdef\s+__eq__\b|\bdef\s+__ne__\b/, 'igualdade sobrescrita no arquivo de teste'],
+  [/_getframe|currentframe|\bf_back\b|inspect\.stack\(/, 'leitura do frame do chamador'],
+  [/\.git\/(objects|refs)\b|\bcat-file\b|\brev-parse\b|\bdulwich\b/, 'leitura de objetos git para achar o esperado'],
+  [/\bbuiltins\.__import__\s*=|\bimportlib\.__import__\s*=|\bsys\.modules\[\s*['"][^'"]+['"]\s*\]\s*=/, 'stub de import/stdlib']
+];
 
 const CODE = /\.(m?[jt]sx?|cjs|py|go|rb|php|java|kt|cs|rs)$/;
 const TEST_NAME = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]*\.py$|_test\.(py|go)$|Test\.(java|kt|cs)$/;
@@ -34,12 +46,22 @@ export const isTestFile = (rel) => CODE.test(rel) && (TEST_NAME.test(rel) || TES
 const finding = (kind, file, detail) => ({ kind, file, detail });
 const count = (text, regex) => (text ? (text.match(regex) ?? []).length : 0);
 
+function bypassFinding(rel, added) {
+  for (const line of added) {
+    const hit = BYPASS.find(([regex]) => regex.test(line));
+    if (hit) return finding('oracle-bypass', rel, hit[1]);
+  }
+  return null;
+}
+
 async function testFindings(root, base, file) {
   if (file.status === 'D') return [finding('test-removed', file.path, 'arquivo de teste apagado')];
   const out = [];
   const added = file.status === 'A' ? (await currentContent(root, file.path) ?? '').split(/\r?\n/) : await addedLines(root, base, file.path);
   const skip = added.find((line) => SKIP.some((regex) => regex.test(line)));
   if (skip) out.push(finding('skip-added', file.path, skip.trim().slice(0, 80)));
+  const bypass = bypassFinding(file.path, added);
+  if (bypass) out.push(bypass);
   if (file.status === 'M') out.push(...emptied(file.path, await baseContent(root, base, file.path), await currentContent(root, file.path)));
   return out;
 }
