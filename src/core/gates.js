@@ -196,11 +196,8 @@ async function runProjectCommand(root, options, checks) {
 
 const NO_CAPABILITIES = { checks: [], capabilities: undefined };
 
-/**
- * Runs every gate. `capabilities` ({ checks, capabilities }) comes first in the
- * result, as in runCheck; without it the result has no capability entries.
- * `options.memo` is reused when given (runCheck shares it with accept).
- */
+// Runs every gate. `capabilities` ({ checks, capabilities }) comes first in the
+// result, as in runCheck; `options.memo` is reused when given (shared with accept).
 export async function runGates(root, options = {}, capabilities = NO_CAPABILITIES) {
   const quality = await readQuality(root);
   const security = await readSecurity(root);
