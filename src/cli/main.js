@@ -161,6 +161,7 @@ async function runEvolve(root, sub, args) {
 
 async function runReceipt(root, sub, args) {
   if (sub === 'migrate') return print(await call('flow', 'receiptFlow', root, { migrate: true }));
+  if (sub === 'otel') return print(await call('flow', 'receiptFlow', root, { otel: true }));
   if (sub === 'verify') return printVerify(await call('flow', 'receiptFlow', root, { verify: true }), args);
   if (sub === 'stats') return printStats(await call('flow', 'receiptFlow', root, { stats: true, by: args.by, since: args.since }), args);
   return printFlow(await call('flow', 'receiptFlow', root, receiptOptions(args)), (result) => result.summary.status === 'passed', args);
