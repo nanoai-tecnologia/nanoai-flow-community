@@ -15,9 +15,9 @@ import { observability } from './observability.js';
 import { verificationProof } from './verification.js';
 import { tamperGate } from './tamper.js';
 import { snapshotChecks } from './integrity.js';
+import { hiddenGitGate } from './hidden-git.js';
 import { treeState } from './tree-state.js';
 import { classified } from './failure-class.js';
-
 // The gates of `check` (static, policy, governance, execution), without the
 // capability reports and the --affected priming that checks.js adds on top.
 // Split so a test of one gate imports only what gates need: the code graph stops
@@ -165,6 +165,7 @@ async function appendExecutionGates(root, quality, options, checks) {
   await scopeGate(root, options, checks);
   await verificationProofGate(root, quality, checks, options);
   checks.push(await tamperGate(root, { issue: options.issue, base: options.base, memo: options.memo }));
+  checks.push(await hiddenGitGate(root)); // spec 008 F3: hidden must not be recoverable from the worktree git
   checks.push(...await snapshotChecks(root, options.issue, { base: options.base, memo: options.memo }));
   if (!options.skipProjectCommands && projectReady) await runProjectCommand(root, options, checks);
   await coverageGate(root, quality, options, checks);
