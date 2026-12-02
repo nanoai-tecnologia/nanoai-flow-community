@@ -67,7 +67,10 @@ function codexTargets(rules, skills) {
 }
 
 function criticalSection(rules) {
-  return rules.match(/## Regras obrigatórias\n[\s\S]*?(?=\n## |$)/)?.[0]?.trim() ?? null;
+  // Normalize EOL before matching: a CRLF checkout (Windows) must emit the same
+  // scope as an LF one (Linux); otherwise this \n-anchored regex misses and the
+  // lockfile (spec 008 08-6) diverges across OSes.
+  return rules.replace(/\r\n?/g, '\n').match(/## Regras obrigatórias\n[\s\S]*?(?=\n## |$)/)?.[0]?.trim() ?? null;
 }
 
 function scopeContent(rules, dir, rootFile) {
