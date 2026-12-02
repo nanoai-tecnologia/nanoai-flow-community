@@ -9,7 +9,7 @@
 | 1 | Evidência fora do alcance do agente | **feito** (parte engine) + **host** | `oracle:hidden-git` (PR #90). Re-grade em checkout limpo e âncora externa da cadeia = host (RNF-03). |
 | 2 | `oracle:tamper` ampliado + quarentena | **feito** (tamper) + **a fazer** (quarentena) | Padrões de bypass (PR #88). Quarentena (execução com tamper não alimenta memória/semente/integrate) = a fazer. |
 | 3 | Orçamento que impõe | **feito** | F1-ORC na 1.9.4 (`budget-guard.js`). |
-| 4 | Plano de controle + cadeia de suprimentos | **feito** (controle, deps) + **a fazer** (lockfile, texto oculto) | F6 (PR #86), `deps:verify` (PR #89). Lockfile SHA-256 da config emitida (08-6) e remoção de texto oculto no `start` (09-2) = a fazer. |
+| 4 | Plano de controle + cadeia de suprimentos | **feito** (controle, deps, lockfile) + **a fazer** (texto oculto) | F6 (PR #86), `deps:verify` (PR #89), lockfile `context:lockfile`/`context:mcp-version` (08-6). Remoção de texto oculto no `start` (09-2) = a fazer. |
 | 5 | Frescor por hash | **parcial** + **a fazer** | `context:fresh` e `stateId` já existem (spec 007). Experience-rot (invalidar memória quando muda o hash do `tools/list`/catálogo, 06-3) = a fazer. |
 | 6 | Saída honesta | **feito** (abort) + **parcial** | Abort tipado e `next` com saída honesta (spec 007 B3/B5). Checklist de DoR já existe; `escalations` estruturado no receipt a reforçar. |
 | 7 | Estatística do eval | **eval** | pass^k variância exata, decisão pareada, falsa evolução = `tools/stats.mjs` do repositório do eval, não o engine. |
