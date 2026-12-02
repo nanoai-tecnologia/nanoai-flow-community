@@ -28,6 +28,7 @@ import { nextForDoctor } from './next-doctor.js';
 import { detailOf, conciseCheck, conciseDoctor, conciseOverview, conciseStart } from './concise.js';
 import { receiptStats } from './receipt-stats.js';
 import { migrateReceipts } from './receipt-store.js';
+import { receiptOtel } from './receipt-otel.js';
 import { verifyReceipts } from './receipt-verify.js';
 import { freshCacheFor } from './receipt-sign.js';
 import { recordQuestions, abortIssue, nextForAbort } from './issue-events.js';
@@ -109,10 +110,11 @@ export async function acceptFlow(root, args = {}) {
   return { ...report, ...(await planned(root, issue, ctx, nextForAccept(report, ctx))) };
 }
 
-// Read-only receipt verbs (stats, migrate, verify); null for a receipt write.
+// Read-only receipt verbs (stats, migrate, verify, otel); null for a receipt write.
 function receiptQuery(root, args) {
   if (args.stats) return receiptStats(root, args);
   if (args.migrate) return migrateReceipts(root);
+  if (args.otel) return receiptOtel(root); // spec 008 09-3: export OpenTelemetry GenAI spans
   return args.verify ? verifyReceipts(root) : null;
 }
 
