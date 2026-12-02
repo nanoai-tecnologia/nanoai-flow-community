@@ -181,12 +181,16 @@ export async function emit(root, options = {}) {
   const ides = selectIdes(options.ide, await detectIdes(root), emitters);
   const planned = await Promise.all((await planTargets(root, ides, emitters)).map((target) => targetChange(root, target)));
   const writes = planned.filter((target) => target.action !== 'unchanged');
+  let lock = null;
   if (!options.dryRun) {
     for (const target of writes) await writeTarget(root, target);
+    const { writeConfigLock } = await import('./config-lock.js'); // spec 008 08-6; dynamic to avoid a cycle
+    lock = await writeConfigLock(root);
   }
   return {
     ides,
     dryRun: Boolean(options.dryRun),
+    lock,
     changes: planned.map(({ ide, file, action }) => ({ ide, file, action }))
   };
 }

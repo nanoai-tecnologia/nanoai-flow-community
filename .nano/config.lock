@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "files": {
+    ".agents/skills/nano-project-workflow/SKILL.md": "0f7e0ff69b8fb916428afbcc21c1e4d0b3219c39ae4c4e5a01375421ac1a2e08",
+    ".claude/settings.json": "0bd1a5828acecfb46116b6759ef2a74a3451f189a4ee48d4ec5747127311ef71",
+    ".claude/skills/nano-project-workflow/SKILL.md": "0f7e0ff69b8fb916428afbcc21c1e4d0b3219c39ae4c4e5a01375421ac1a2e08",
+    ".codex/hooks.json": "0bd1a5828acecfb46116b6759ef2a74a3451f189a4ee48d4ec5747127311ef71",
+    ".cursor/rules/nano.mdc": "f680bef86a7b73a43906cfdfd274cea495601efa95fad04960cb281776ddb5f1",
+    ".github/copilot-instructions.md": "8d1f0ee5e1ce7b1da36705fe84dbaf083d685fbe6680073a44ba664f6c971496",
+    ".junie/guidelines.md": "8d1f0ee5e1ce7b1da36705fe84dbaf083d685fbe6680073a44ba664f6c971496",
+    ".nano/hooks/pre-bash.mjs": "01412258e62f45292819404f077dec2b2b09480f6889d287c6ad245b22450b4f",
+    ".nano/hooks/stop-gate.mjs": "f6d67ab29e93d548ee4fc9f02d25123545c2746eaf736eb7a3f3df5f2e2d6f29",
+    ".rules": "8d1f0ee5e1ce7b1da36705fe84dbaf083d685fbe6680073a44ba664f6c971496",
+    ".windsurf/rules/nano.md": "8d1f0ee5e1ce7b1da36705fe84dbaf083d685fbe6680073a44ba664f6c971496",
+    "AGENTS.md": "8d1f0ee5e1ce7b1da36705fe84dbaf083d685fbe6680073a44ba664f6c971496",
+    "CLAUDE.md": "8d1f0ee5e1ce7b1da36705fe84dbaf083d685fbe6680073a44ba664f6c971496"
+  },
+  "mcp": {
+    "nano-flow": {
+      "pinned": true,
+      "spec": "nanoctl"
+    }
+  }
+}

@@ -15,6 +15,7 @@ import { observability } from './observability.js';
 import { verificationProof } from './verification.js';
 import { tamperGate } from './tamper.js';
 import { depsGate } from './deps-verify.js';
+import { lockGate, mcpVersionGate } from './config-lock.js';
 import { snapshotChecks } from './integrity.js';
 import { treeState } from './tree-state.js';
 import { classified } from './failure-class.js';
@@ -170,6 +171,7 @@ async function appendExecutionGates(root, quality, options, checks) {
   await coverageGate(root, quality, options, checks);
   await catalogGate(root, options, 'audit', 'security:dependencies', checks);
   checks.push(await depsGate(root)); // spec 008 09-1: hallucinated/unpinned dep vs lockfile
+  checks.push(await lockGate(root, quality), await mcpVersionGate(root, quality)); // spec 008 08-6: emitted-config lockfile + MCP pinned version
   await catalogGate(root, options, 'e2e', 'quality:e2e-smoke', checks);
   if (!options.skipProjectCommands) {
     const report = await observability(root, { run: true });
@@ -194,11 +196,8 @@ async function runProjectCommand(root, options, checks) {
 
 const NO_CAPABILITIES = { checks: [], capabilities: undefined };
 
-/**
- * Runs every gate. `capabilities` ({ checks, capabilities }) comes first in the
- * result, as in runCheck; without it the result has no capability entries.
- * `options.memo` is reused when given (runCheck shares it with accept).
- */
+// Runs every gate. `capabilities` ({ checks, capabilities }) comes first in the
+// result, as in runCheck; `options.memo` is reused when given (shared with accept).
 export async function runGates(root, options = {}, capabilities = NO_CAPABILITIES) {
   const quality = await readQuality(root);
   const security = await readSecurity(root);
