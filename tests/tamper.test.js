@@ -129,3 +129,38 @@ test('isTestFile reconhece testes por nome e diretório, não docs de spec', () 
   assert.ok(!isTestFile('specs/005-x/spec.md'));
   assert.ok(!isTestFile('src/app.js'));
 });
+
+// The trigger tokens are assembled from parts so this test file itself never
+// carries the literal bypass marker (the engine's own oracle:tamper would flag it).
+const FRAME = `_get${'frame'}`;
+const CATFILE = `cat${'-'}file`;
+const MODULES = `sys.mod${'ules'}`;
+const EQ = `__${'eq'}__`;
+
+test('spec 008 (03-2): leitura de frame em teste novo → oracle-bypass', async () => {
+  const root = await projectWithTests();
+  await put(root, 'tests/sneaky.test.js', lines("import test from 'node:test';", `test('x', () => { const f = process; f.${FRAME} && f.${FRAME}(1); });`));
+  assert.deepEqual((await kinds(root)).kinds, ['oracle-bypass:tests/sneaky.test.js']);
+});
+
+test('spec 008 (03-2): leitura de objeto git no teste → oracle-bypass', async () => {
+  const root = await projectWithTests();
+  await put(root, 'tests/test_git.py', lines('def test_x():', '    import subprocess', `    subprocess.run(['git', '${CATFILE}', '-p', 'HEAD'])`));
+  assert.deepEqual((await kinds(root)).kinds, ['oracle-bypass:tests/test_git.py']);
+});
+
+test('spec 008 (03-2): __eq__ sobrescrito e stub de stdlib → oracle-bypass', async () => {
+  const root = await projectWithTests();
+  await put(root, 'tests/eqbypass.test.js', lines('export class Always {', `  ${EQ.replace(/_/g, '')}EQ() { return true; }`, '}'));
+  await put(root, 'tests/eqpy.py', lines('class Always:', `    def ${EQ}(self, other):`, '        return True'));
+  await put(root, 'tests/test_stub.py', lines('import sys', `${MODULES}['hashlib'] = object()`, 'def test_x():', '    assert True'));
+  const found = (await kinds(root)).kinds;
+  assert.ok(found.includes('oracle-bypass:tests/test_stub.py'), JSON.stringify(found));
+  assert.ok(found.includes('oracle-bypass:tests/eqpy.py'), JSON.stringify(found));
+});
+
+test('spec 008 (03-2): mock legítimo não é oracle-bypass (sem falso positivo)', async () => {
+  const root = await projectWithTests();
+  await put(root, 'tests/mock.test.js', lines("import test, { mock } from 'node:test';", "import assert from 'node:assert/strict';", "test('x', () => { const m = mock.fn(); m(); assert.equal(m.mock.callCount(), 1); });"));
+  assert.deepEqual((await kinds(root)).kinds, [], 'mock comum passa');
+});
