@@ -1,0 +1,44 @@
+# Cobertura do corpus — mapa de implementação ponta a ponta
+
+> Atualizado em 2026-12-02. Estados: **feito** (em `develop` ou PR aberto), **host** (corre no host/CI por desenho — RNF-03; o engine só compara hashes), **eval** (hipótese ou estatística que roda no eval, não é código do engine), **a fazer** (engine-side, em fila). O artefato do corpus (claude.ai) espelha este mapa.
+
+## Alavancas "implementar já" (as 10 prioritárias do artefato)
+
+| # | Alavanca | Estado | Onde |
+|---|---|---|---|
+| 1 | Evidência fora do alcance do agente | **feito** (parte engine) + **host** | `oracle:hidden-git` (PR #90). Re-grade em checkout limpo e âncora externa da cadeia = host (RNF-03). |
+| 2 | `oracle:tamper` ampliado + quarentena | **feito** (tamper) + **a fazer** (quarentena) | Padrões de bypass (PR #88). Quarentena (execução com tamper não alimenta memória/semente/integrate) = a fazer. |
+| 3 | Orçamento que impõe | **feito** | F1-ORC na 1.9.4 (`budget-guard.js`). |
+| 4 | Plano de controle + cadeia de suprimentos | **feito** (controle, deps) + **a fazer** (lockfile, texto oculto) | F6 (PR #86), `deps:verify` (PR #89). Lockfile SHA-256 da config emitida (08-6) e remoção de texto oculto no `start` (09-2) = a fazer. |
+| 5 | Frescor por hash | **parcial** + **a fazer** | `context:fresh` e `stateId` já existem (spec 007). Experience-rot (invalidar memória quando muda o hash do `tools/list`/catálogo, 06-3) = a fazer. |
+| 6 | Saída honesta | **feito** (abort) + **parcial** | Abort tipado e `next` com saída honesta (spec 007 B3/B5). Checklist de DoR já existe; `escalations` estruturado no receipt a reforçar. |
+| 7 | Estatística do eval | **eval** | pass^k variância exata, decisão pareada, falsa evolução = `tools/stats.mjs` do repositório do eval, não o engine. |
+| 8 | Receipt mais útil | **feito** | Receipt 1.4 (turns, cacheReadRatio, failedAttemptCost) na 1.9.4; export OTel GenAI (PR #87). Falta só "quem aprovou o merge e em qual stateId" (05-3) = a fazer. |
+| 9 | Superfície e prefixo MCP | **feito** (parcial, spec 007 A3) | Prefixo byte-estável e orçamento do `tools/list` já medidos. Lint das 8 descrições = reforço menor. |
+| 10 | Paralelismo conservador | **feito** (spec 007 C2) | `integrate`, dono exclusivo por arquivo, semáforo. Agente único por padrão já é o desenho. |
+
+## Esperas, resiliência e formato (lacunas desta sessão)
+
+| Alavanca | Estado | Onde |
+|---|---|---|
+| F8b cliente HTTP resiliente (retry/backoff, ETag) | **feito** | PR #84. |
+| F8 esperas sem polling (`scm wait`) | **feito** | PR #85. |
+| Superfície REST + idempotência (ADR 0013) | **proposta** | ADR 0013 (umbrella), decisão de edição do mantenedor. |
+| F9 formato/compressão de saída medido no custo total | **a fazer** ([eval]) | Compressão determinística keep/strip da saída, medida no eval antes de virar padrão. |
+
+## Fases seguintes da spec 008
+
+- **F2 — prova fora do alcance do agente:** engine faz `oracle:hidden-git` (feito) e a comparação de hash; registro externo de tool calls, âncora da cabeça da cadeia e re-grade em checkout limpo são **host** (RNF-03).
+- **F3 — grader fora do processo:** `oracle:hidden-git` feito; re-grade pelo host = **host**; `oracle:tamper` ampliado feito.
+- **F4 — estatística do eval/evolve:** **eval** (repositório do eval).
+- **F6 — plano de controle e cadeia:** F6 e `deps:verify` feitos; lockfile e texto oculto = a fazer.
+- **F7 — juiz LLM nunca é gate:** **satisfeito por desenho** — o engine não tem juiz LLM; nenhum caminho de `accept`/merge usa score agregado. Invariante documentada; um teste de guarda pode reforçar.
+
+## A fazer (engine-side, em fila)
+
+1. Texto oculto removido do `start` (09-2).
+2. Lockfile SHA-256 da config emitida + `context:` para MCP sem versão fixa (08-6).
+3. Evidência de merge no receipt: quem aprovou e em qual `stateId` (05-3).
+4. Experience-rot: invalidar memória/experiência quando muda o hash de `tools/list`/catálogo (06-3).
+5. Quarentena: execução com `oracle:tamper` não alimenta memória, semente nem `integrate` (03-4).
+6. F9: compressão determinística de saída, medida no eval.
