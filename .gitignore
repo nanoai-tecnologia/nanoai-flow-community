@@ -7,9 +7,6 @@ node_modules/
 .nano/cache/
 .nano/state/
 .nano/usage.json
-# O próprio engine não versiona seu config.lock: a emissão de escopos ainda
-# varia por SO (detectStacksDetailed); adotantes versionam o seu normalmente.
-.nano/config.lock
 
 # Relatorios gerados pelo nanoctl (regeneraveis, nao versionar)
 ACCEPTANCE.json

@@ -109,6 +109,47 @@ test('stop-gate emitido em .nano/hooks é idêntico ao template do gerador (sem 
   assert.equal(lf(emitted), lf(gateScriptTargets()[0].content));
 });
 
+test('pre-bash emitido em .nano/hooks é idêntico ao template do gerador (sem drift, independente de CRLF/LF)', () => {
+  const lf = (text) => text.replace(/\r\n/g, '\n');
+  const emitted = readFileSync(path.join(REPO_ROOT, '.nano/hooks/pre-bash.mjs'), 'utf8');
+  assert.equal(lf(emitted), lf(gateScriptTargets()[1].content));
+});
+
+// Cross-worktree: the hook must read the branch where the commit runs, not the
+// hook process cwd (the main checkout). Otherwise a commit from a worktree reads
+// main and is a false positive. The direct-commit-on-main block stays.
+function runPreBash(dir, command, cwd) {
+  const script = path.join(dir, 'pre-bash.mjs');
+  writeFileSync(script, gateScriptTargets()[1].content);
+  return spawnSync(process.execPath, [script], { input: JSON.stringify({ tool_input: { command }, cwd }), encoding: 'utf8' });
+}
+
+test('pre-bash resolve o branch na worktree do comando, não no checkout do hook', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'nano-pre-bash-'));
+  const worktree = `${dir}-wt`;
+  const git = (args, cwd = dir) => assert.equal(spawnSync('git', args, { cwd, encoding: 'utf8' }).status, 0, args.join(' '));
+  try {
+    git(['init', '-b', 'main']);
+    git(['config', 'user.email', 'test@nano.local']);
+    git(['config', 'user.name', 'Nano Test']);
+    writeFileSync(path.join(dir, 'README.md'), '# x\n');
+    git(['add', '.']);
+    git(['commit', '-m', 'initial']);
+    git(['worktree', 'add', worktree, '-b', 'feat/x']);
+    // cd into the worktree (branch feat/x): allowed, even with the hook on main
+    assert.equal(runPreBash(dir, `cd "${worktree}" && git commit -m x`, dir).status, 0);
+    // no cd: falls back to payload.cwd (the worktree): allowed
+    assert.equal(runPreBash(dir, 'git commit -m x', worktree).status, 0);
+    // commit on the main checkout: blocked (exit 2)
+    assert.equal(runPreBash(dir, 'git commit -m x', dir).status, 2);
+    // a non-commit command: ignored (exit 0)
+    assert.equal(runPreBash(dir, 'git status', dir).status, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(worktree, { recursive: true, force: true });
+  }
+});
+
 test('ccHookTargets emite settings create-only e dois scripts determinísticos', () => {
   const targets = ccHookTargets();
   assert.deepEqual(targets.map((target) => target.file), [
