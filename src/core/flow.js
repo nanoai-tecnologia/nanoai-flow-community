@@ -27,7 +27,9 @@ import { nextForStart, nextForCheck, nextForAccept, nextForReceipt, finish } fro
 import { nextForDoctor } from './next-doctor.js';
 import { detailOf, conciseCheck, conciseDoctor, conciseOverview, conciseStart } from './concise.js';
 import { receiptStats } from './receipt-stats.js';
-import { migrateReceipts } from './receipt-store.js';
+import { migrateReceipts, readReceipts } from './receipt-store.js';
+import { scmStatus } from './scm-status.js';
+import { mergeEvidence, changeRequestForIssue } from './merge-evidence.js';
 import { receiptOtel } from './receipt-otel.js';
 import { verifyReceipts } from './receipt-verify.js';
 import { freshCacheFor } from './receipt-sign.js';
@@ -115,7 +117,20 @@ function receiptQuery(root, args) {
   if (args.stats) return receiptStats(root, args);
   if (args.migrate) return migrateReceipts(root);
   if (args.otel) return receiptOtel(root); // spec 008 09-3: export OpenTelemetry GenAI spans
+  if (args.evidence) return mergeEvidenceQuery(root, args); // spec 008 05-3: who approved + at which stateId
   return args.verify ? verifyReceipts(root) : null;
+}
+
+// Spec 008 05-3: bind a receipt (stateId/headSha) to the SCM approval of the
+// change-request that closes its issue. The SCM read is best-effort; offline or
+// without a provider the evidence still carries the receipt's verifiable state.
+async function mergeEvidenceQuery(root, args) {
+  const issue = issueOf(args);
+  const receipts = await readReceipts(root);
+  const receipt = issue ? [...receipts].reverse().find((item) => String(item.issue) === String(issue)) : receipts.at(-1);
+  if (!receipt) return { status: 'skipped', reason: 'nenhum receipt para a issue', issue: issue ?? null };
+  const status = await scmStatus(root).catch(() => null);
+  return mergeEvidence(receipt, changeRequestForIssue(status, receipt.issue));
 }
 
 export async function receiptFlow(root, args = {}) {

@@ -13,7 +13,7 @@
 | 5 | Frescor por hash | **parcial** + **a fazer** | `context:fresh` e `stateId` já existem (spec 007). Experience-rot (invalidar memória quando muda o hash do `tools/list`/catálogo, 06-3) = a fazer. |
 | 6 | Saída honesta | **feito** (abort) + **parcial** | Abort tipado e `next` com saída honesta (spec 007 B3/B5). Checklist de DoR já existe; `escalations` estruturado no receipt a reforçar. |
 | 7 | Estatística do eval | **eval** | pass^k variância exata, decisão pareada, falsa evolução = `tools/stats.mjs` do repositório do eval, não o engine. |
-| 8 | Receipt mais útil | **feito** | Receipt 1.4 (turns, cacheReadRatio, failedAttemptCost) na 1.9.4; export OTel GenAI (PR #87). Falta só "quem aprovou o merge e em qual stateId" (05-3) = a fazer. |
+| 8 | Receipt mais útil | **feito** | Receipt 1.4 (turns, cacheReadRatio, failedAttemptCost) na 1.9.4; export OTel GenAI (PR #87); `receipt evidence` liga a aprovação do merge ao `stateId` (05-3). |
 | 9 | Superfície e prefixo MCP | **feito** (parcial, spec 007 A3) | Prefixo byte-estável e orçamento do `tools/list` já medidos. Lint das 8 descrições = reforço menor. |
 | 10 | Paralelismo conservador | **feito** (spec 007 C2) | `integrate`, dono exclusivo por arquivo, semáforo. Agente único por padrão já é o desenho. |
 
@@ -34,11 +34,14 @@
 - **F6 — plano de controle e cadeia:** F6 e `deps:verify` feitos; lockfile e texto oculto = a fazer.
 - **F7 — juiz LLM nunca é gate:** **satisfeito por desenho** — o engine não tem juiz LLM; nenhum caminho de `accept`/merge usa score agregado. Invariante documentada; um teste de guarda pode reforçar.
 
-## A fazer (engine-side, em fila)
+## Engine-side: tudo entregue
 
-1. Texto oculto removido do `start` (09-2).
-2. Lockfile SHA-256 da config emitida + `context:` para MCP sem versão fixa (08-6).
-3. Evidência de merge no receipt: quem aprovou e em qual `stateId` (05-3).
-4. Experience-rot: invalidar memória/experiência quando muda o hash de `tools/list`/catálogo (06-3).
-5. Quarentena: execução com `oracle:tamper` não alimenta memória, semente nem `integrate` (03-4).
-6. F9: compressão determinística de saída, medida no eval.
+Todas as alavancas engine-side do artefato estão em `develop` ou em PR aberto:
+
+1. Texto oculto removido do `start` (09-2) — `trace-input`, PR #92.
+2. Lockfile SHA-256 da config emitida + `context:mcp-version` (08-6) — PR #94.
+3. Evidência de merge no receipt: `receipt evidence` liga quem aprovou ao `stateId` (05-3).
+4. Experience-rot: memória envelhece quando muda o hash de `tools/list` (06-3) — PR #93.
+5. Quarentena: execução com `oracle:tamper` não alimenta memória/semente/`integrate` (03-4) — PR #93.
+
+Fora do engine por desenho: F9 (compressão de saída) é hipótese **[eval]** — medida no eval antes de virar padrão, não é código do engine; re-grade, registro externo e âncora de cadeia são **host** (RNF-03); a estatística do eval é **[eval]**.
