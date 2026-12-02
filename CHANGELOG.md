@@ -6,6 +6,9 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Added
+- **Plano de controle amplia para governança e config do harness (spec 008, F6; ADR 0013).** O diff que toca quem decide ganha duas classes novas, sempre humanas: `repo_governance` (branch protection e rulesets como código, `CODEOWNERS`, `settings.yml` do repo) e `harness_config` (`CLAUDE.md`/`AGENTS.md`, `.mcp.json`, `.claude/**`, `.nano/agents/**`, `.nano/hooks/**`, `.nano/model/**`). Mudar quem pode mergear, quem é dono, ou o que o próprio agente pode fazer, exige aprovação humana — como já valia para CI, policies, permissions, gates, hidden e migrations.
+
 ## [1.9.4] - 2026-12-01
 
 ### Added
