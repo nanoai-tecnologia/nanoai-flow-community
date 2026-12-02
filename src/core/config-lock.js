@@ -14,7 +14,10 @@ import { ruleEnabled } from './policy.js';
 
 const LOCK = (root) => path.join(root, '.nano', 'config.lock');
 const LOCK_VERSION = 1;
-const sha = (content) => createHash('sha256').update(content).digest('hex');
+// Normalize line endings so the fingerprint is stable across OSes (a CRLF
+// checkout on Windows and an LF one on Linux emit the same config).
+const normalize = (content) => (Buffer.isBuffer(content) ? content : Buffer.from(content.replace(/\r\n?/g, '\n')));
+const sha = (content) => createHash('sha256').update(normalize(content)).digest('hex');
 const slash = (file) => file.split(path.sep).join('/');
 const sortObj = (obj) => Object.fromEntries(Object.entries(obj).sort(([a], [b]) => (a < b ? -1 : 1)));
 
@@ -47,7 +50,7 @@ async function readMcp(root) {
 export async function configDigest(root) {
   const files = {};
   for (const target of await emittedTargets(root)) {
-    files[slash(target.file)] = sha(Buffer.isBuffer(target.content) ? target.content : Buffer.from(target.content));
+    files[slash(target.file)] = sha(target.content);
   }
   const servers = await readMcp(root);
   const mcp = Object.fromEntries(Object.entries(servers).map(([name, server]) => [name, { ...serverPin(server) }]));
