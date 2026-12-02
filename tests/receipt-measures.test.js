@@ -66,8 +66,8 @@ test('CA-06: stats mostra failedAttemptCost ao lado do custo de topo; turns e ca
   assert.ok(text.indexOf('custo das tentativas') > text.indexOf('custo faturado por tarefa aceita'));
 });
 
-// Spec 008, F6: escalations — saídas honestas (abort) e escalonamentos por
-// streak do event log da issue, tipados, sem veredito agregado.
+// Spec 008, F6: escalations — typed honest exits (abort) and streak escalations
+// read from the issue event log, with no aggregate verdict.
 
 test('F6: escalations lista abortos e o gate que chegou a escalate_after', () => {
   const entry = { events: [
