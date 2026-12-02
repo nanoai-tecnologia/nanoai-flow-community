@@ -15,6 +15,7 @@ import { observability } from './observability.js';
 import { verificationProof } from './verification.js';
 import { tamperGate } from './tamper.js';
 import { depsGate } from './deps-verify.js';
+import { lockGate, mcpVersionGate } from './config-lock.js';
 import { snapshotChecks } from './integrity.js';
 import { hiddenGitGate } from './hidden-git.js';
 import { treeState } from './tree-state.js';
@@ -171,7 +172,7 @@ async function appendExecutionGates(root, quality, options, checks) {
   if (!options.skipProjectCommands && projectReady) await runProjectCommand(root, options, checks);
   await coverageGate(root, quality, options, checks);
   await catalogGate(root, options, 'audit', 'security:dependencies', checks);
-  checks.push(await depsGate(root)); // spec 008 09-1: hallucinated/unpinned dep vs lockfile
+  checks.push(await depsGate(root), await lockGate(root, quality), await mcpVersionGate(root, quality)); // spec 008: deps-verify (09-1) + emitted-config lockfile & MCP pinned (08-6)
   await catalogGate(root, options, 'e2e', 'quality:e2e-smoke', checks);
   if (!options.skipProjectCommands) {
     const report = await observability(root, { run: true });
