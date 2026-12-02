@@ -70,7 +70,9 @@ test('RF-B7-1: arquivos do plano de controle mapeiam para a classe certa', () =>
     '.nano/policies/quality.yml': 'policies', '.nano/permissions.yml': 'permissions', '.nano/commands.yml': 'gates',
     '.nano/evals/t1.json': 'eval_suite', '.nano/hidden/I1/CA-1/oculto.test.js': 'eval_suite', '.env': 'secrets', 'config/.env.prod': 'secrets', 'certs/server.pem': 'secrets',
     'migrations/001.sql': 'data_migrations', 'db/migrations/002.sql': 'data_migrations',
-    'src/app.js': null, 'tests/a.test.js': null, './src/migrate.js': null
+    'CODEOWNERS': 'repo_governance', '.github/CODEOWNERS': 'repo_governance', '.github/settings.yml': 'repo_governance', '.github/rulesets/main.json': 'repo_governance',
+    'CLAUDE.md': 'harness_config', 'packages/api/CLAUDE.md': 'harness_config', 'AGENTS.md': 'harness_config', '.mcp.json': 'harness_config', '.claude/settings.json': 'harness_config', '.nano/agents/kernel-dev.yml': 'harness_config', '.nano/hooks/stop-gate.mjs': 'harness_config', '.nano/model/rules.md': 'harness_config',
+    'src/app.js': null, 'tests/a.test.js': null, './src/migrate.js': null, 'README.md': null, 'docs/guide.md': null
   };
   for (const [file, action] of Object.entries(cases)) assert.equal(controlActionFor(file), action, file);
   assert.equal(controlActionFor(undefined), null);
