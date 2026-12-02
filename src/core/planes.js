@@ -10,12 +10,18 @@ import { matchesAny } from './scope.js';
 // class `auto`.
 
 export const DATA_ACTIONS = ['patch_code', 'rerun_checks', 'update_board', 'open_pr', 'record_evidence'];
-export const CONTROL_ACTIONS = ['ci_config', 'policies', 'permissions', 'gates', 'budgets', 'eval_suite', 'merge_production', 'deploy_production', 'secrets', 'data_migrations', 'publish'];
+export const CONTROL_ACTIONS = ['ci_config', 'repo_governance', 'harness_config', 'policies', 'permissions', 'gates', 'budgets', 'eval_suite', 'merge_production', 'deploy_production', 'secrets', 'data_migrations', 'publish'];
 
 // Files whose change is a control-plane action. Budgets live in
-// .nano/policies/ceremony.yml, so `policies` covers them.
+// .nano/policies/ceremony.yml, so `policies` covers them. Spec 008 F6 adds who
+// may merge (branch protection, ownership) and what the agent itself may do
+// (its rules, scope, hooks and tool config), since both decide, not do, the work.
 const CONTROL_PATHS = [
   ['ci_config', ['.github/workflows/**', '.github/actions/**', '.gitlab-ci.yml', '.gitlab/ci/**', 'bitbucket-pipelines.yml', '.circleci/**', 'azure-pipelines.yml', 'Jenkinsfile', '.buildkite/**', '.drone.yml', '.travis.yml', '.nano/ci/**']],
+  // Who may merge and who owns what: branch protection and rulesets as code, CODEOWNERS, repo settings.
+  ['repo_governance', ['CODEOWNERS', '.github/CODEOWNERS', 'docs/CODEOWNERS', '.github/settings.yml', '.github/settings.yaml', '.github/rulesets/**', '.github/branch-protection.yml', '.gitlab/**/*protection*']],
+  // The agent's own contract, scope, hooks and tool config: changing them changes what the agent is allowed to do.
+  ['harness_config', ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md', '**/CLAUDE.md', '**/AGENTS.md', '.github/copilot-instructions.md', '.mcp.json', '.claude/**', '.cursor/**', '.windsurf/**', '.nano/agents/**', '.nano/hooks/**', '.nano/model/**']],
   ['policies', ['.nano/policies/**']],
   ['permissions', ['.nano/permissions.yml']],
   ['gates', ['.nano/commands.yml', '.nano/baseline.json']],
