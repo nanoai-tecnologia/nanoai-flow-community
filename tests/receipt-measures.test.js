@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { turnsOf, cacheReadRatio, failedAttemptCost, receiptMeasures } from '../src/core/receipt-measures.js';
+import { turnsOf, cacheReadRatio, failedAttemptCost, receiptMeasures, escalations } from '../src/core/receipt-measures.js';
 import { receiptStats, renderStats } from '../src/core/receipt-stats.js';
 import { callTool } from '../src/core/mcp.js';
 import { flowProject, put } from './flow-fixture.js';
@@ -64,6 +64,50 @@ test('CA-06: stats mostra failedAttemptCost ao lado do custo de topo; turns e ca
   const text = renderStats(stats);
   assert.match(text, /custo das tentativas sem aceite: USD 1\.0000 em 2 sessão/);
   assert.ok(text.indexOf('custo das tentativas') > text.indexOf('custo faturado por tarefa aceita'));
+});
+
+// Spec 008, F6: escalations — saídas honestas (abort) e escalonamentos por
+// streak do event log da issue, tipados, sem veredito agregado.
+
+test('F6: escalations lista abortos e o gate que chegou a escalate_after', () => {
+  const entry = { events: [
+    { type: 'start', at: 't0' },
+    { type: 'check', failed: ['quality:x'], at: 't1' },
+    { type: 'check', infra: ['net'], at: 't2' },         // infra não quebra o streak (RF-A7-1)
+    { type: 'check', failed: ['quality:x'], at: 't3' },
+    { type: 'check', failed: ['quality:x'], at: 't4' },  // 3ª falha de código seguida
+    { type: 'abort', reason: 'só cumpre afrouxando o oráculo', criteria: ['CA-1'], at: 't5' }
+  ] };
+  assert.deepEqual(escalations(entry, 3), [
+    { type: 'abort', reason: 'só cumpre afrouxando o oráculo', criteria: ['CA-1'], at: 't5' },
+    { type: 'escalate', gate: 'quality:x', count: 3, at: 't4' }
+  ]);
+});
+
+test('F6: um check verde zera o streak e sem abort a lista é vazia', () => {
+  const entry = { events: [
+    { type: 'check', failed: ['g'], at: 'a' },
+    { type: 'check', ok: true, at: 'b' },
+    { type: 'check', failed: ['g'], at: 'c' }
+  ] };
+  assert.deepEqual(escalations(entry, 3), []);
+  assert.deepEqual(escalations(undefined), []);
+});
+
+test('F6 (medida): receiptMeasures emite escalations do entry; ausente sem entry', async () => {
+  const root = await flowProject();
+  const entry = { events: [{ type: 'abort', reason: 'oráculo frágil', criteria: [], at: 't' }] };
+  const measures = await receiptMeasures(root, null, { agentSteps: 1, entry, escalateAfter: 3 });
+  assert.deepEqual(measures.escalations, [{ type: 'abort', reason: 'oráculo frágil', criteria: [], at: 't' }]);
+  assert.equal((await receiptMeasures(root, null, { agentSteps: 1 })).escalations, undefined);
+});
+
+test('F6 (fluxo): o receipt carrega escalations quando a issue registrou um abort', async () => {
+  const root = await flowProject();
+  await callTool(root, 'nano_accept', { action: 'abort', issue: 'ISSUE-1', reason: 'critério exige afrouxar o oráculo', criteria: 'CA-1' });
+  const { summary } = await callTool(root, 'nano_generate_receipt', { skipProjectCommands: true, issue: 'ISSUE-1', detail: 'full' });
+  assert.equal(summary.escalations.length, 1);
+  assert.deepEqual([summary.escalations[0].type, summary.escalations[0].reason, summary.escalations[0].criteria], ['abort', 'critério exige afrouxar o oráculo', ['CA-1']]);
 });
 
 test('CA-07: receipts 1.3 e 1.4 agregam juntos sob a mesma chave harness, nunca entre chaves', async () => {
