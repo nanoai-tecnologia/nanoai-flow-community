@@ -7,22 +7,35 @@ import { parseRemote } from '../src/core/scm-resolve.js';
 
 const NO_HOME = path.join(tmpdir(), 'nano-scm-no-home');
 
-/** A route answer with a status other than 200 (e.g. a redirect). */
-export const reply = (status, body = {}, location) => ({ __status: status, __location: location, body });
+/** A route answer with a status other than 200, plus optional response headers
+ * (location, and `retryAfter`/`etag` for the resilience tests). */
+export const reply = (status, body = {}, location, headers = {}) => ({ __status: status, __location: location, __headers: headers, body });
 
-/** fetch that answers `routes` ("METHOD substring" → body) and records every call. */
+const header = (answer, name) => {
+  if (name === 'location') return answer.__location ?? null;
+  if (name === 'retry-after') return answer.__headers?.retryAfter ?? null;
+  return answer.__headers?.[name] ?? null;
+};
+
+/** A route that answers its entries in order, one per call (for retry tests). */
+export const seq = (...replies) => ({ __seq: replies });
+
+/** fetch that answers `routes` ("METHOD substring" → body) and records calls. */
 export function fakeFetch(routes = {}) {
   const calls = [];
+  const cursor = {};
   const fetch = async (url, options) => {
     calls.push({ url, method: options.method, headers: options.headers, redirect: options.redirect, body: options.body ? JSON.parse(options.body) : undefined });
     const key = Object.keys(routes).find((route) => {
       const [method, part] = route.split(' ');
       return method === options.method && url.includes(part);
     });
-    const answer = key ? routes[key] : reply(404, { message: 'not found' });
-    const { __status: status = 200, __location: location, body = answer } = answer?.__status ? answer : { body: answer };
-    const text = typeof body === 'string' ? body : JSON.stringify(body);
-    return { ok: status >= 200 && status < 300, status, headers: { get: (name) => (name === 'location' ? location : null) }, text: async () => text };
+    let value = key ? routes[key] : reply(404, { message: 'not found' });
+    if (value?.__seq) { const i = Math.min(cursor[key] ?? 0, value.__seq.length - 1); cursor[key] = (cursor[key] ?? 0) + 1; value = value.__seq[i]; }
+    const answer = value?.__status ? value : { __status: 200, body: value };
+    const status = answer.__status ?? 200;
+    const text = typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body);
+    return { ok: status >= 200 && status < 300, status, headers: { get: (name) => header(answer, name) }, text: async () => text };
   };
   return { fetch, calls };
 }

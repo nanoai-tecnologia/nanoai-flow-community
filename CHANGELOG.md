@@ -6,6 +6,9 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Added
+- **Cliente HTTP do SCM resiliente (spec 008, F8b).** Toda chamada a provedor repete em `429`/`5xx` com backoff exponencial e jitter, honrando `Retry-After`. Retry só em verbo seguro: um `GET` sempre; um `POST` só em `429` (rejeitado antes de rodar), nunca em `5xx` (pode ter executado) — resiliência sem duplicar escrita. `GET` condicional por ETag (`client.getIf(target, etag)`): com etag, um `304` volta `{ notModified: true }` sem corpo; sem etag, volta `{ etag, data }`. Base para as esperas sem polling (F8). `maxRetries` e `sleep` são injetáveis (teste determinístico).
+
 ## [1.9.4] - 2026-12-01
 
 ### Added
