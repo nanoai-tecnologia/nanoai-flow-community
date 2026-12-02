@@ -4,6 +4,7 @@ import { promises as fs } from 'node:fs';
 import { readText, writeText, exists } from './fs.js';
 import { readHistory } from './history.js';
 import { readReceipts } from './memory-sources.js';
+import { harnessOf } from './harness.js';
 
 // Repository memory (spec 006 front 4, blueprint P5). Distilled from what really
 // happened — decisions of green AND red receipts, human overrides and gates
@@ -29,9 +30,10 @@ const idFor = (kind, key) => `m-${createHash('sha1').update(`${kind}\0${key}`).d
 
 function upsert(map, kind, key, fields, seen) {
   const id = idFor(kind, key);
-  const { source, files, ...rest } = fields;
+  const { source, files, toolsHash, ...rest } = fields;
   const current = map.get(id) ?? { id, kind, ...rest, files: [], sources: [], firstSeen: seen, lastSeen: seen, count: 0 };
   current.count += 1;
+  if (toolsHash) current.toolsHash = toolsHash; // spec 008 06-3: newest harness wins; a drift makes the entry stale
   current.files = [...new Set([...current.files, ...(files ?? [])])].sort();
   if (source) current.sources = [...new Set([...current.sources, source])].sort();
   if (seen && (!current.firstSeen || seen < current.firstSeen)) current.firstSeen = seen;
@@ -43,7 +45,7 @@ function upsert(map, kind, key, fields, seen) {
 function decisionEntries(map, receipts) {
   for (const receipt of receipts) {
     for (const decision of receipt.decisions ?? []) {
-      const entry = upsert(map, 'decision', decision.what, { what: decision.what, why: decision.why ?? null, files: decision.files, source: `receipt:${receipt.receiptId}` }, day(receipt.createdAt));
+      const entry = upsert(map, 'decision', decision.what, { what: decision.what, why: decision.why ?? null, files: decision.files, source: `receipt:${receipt.receiptId}`, toolsHash: receipt.harness?.toolsHash }, day(receipt.createdAt));
       entry.outcome = { passed: (entry.outcome?.passed ?? 0) + (receipt.status === 'passed' ? 1 : 0), failed: (entry.outcome?.failed ?? 0) + (receipt.status === 'passed' ? 0 : 1) };
     }
   }
@@ -70,7 +72,7 @@ function failureEntries(map, receipts) {
     const last = list.at(-1);
     const fix = fixAfter(receipts, gate, last.index);
     const what = `gate ${gate} falhou ${list.length}× em ${RECURRING.windowDays} dias${last.check.message ? ` (${last.check.message})` : ''}`;
-    for (const item of list) upsert(map, 'recurring-failure', gate, { what, fix: fix.fix, files: fix.files, source: `receipt:${item.receipt.receiptId}` }, day(item.receipt.createdAt));
+    for (const item of list) upsert(map, 'recurring-failure', gate, { what, fix: fix.fix, files: fix.files, source: `receipt:${item.receipt.receiptId}`, toolsHash: item.receipt.harness?.toolsHash }, day(item.receipt.createdAt));
     Object.assign(map.get(idFor('recurring-failure', gate)), { what, fix: fix.fix });
   }
 }
@@ -81,10 +83,16 @@ function overrideEntries(map, history) {
   }
 }
 
+// Spec 008 (03-4, quarantine): a run the oracle flagged as tampered never feeds
+// the curated memory — neither its decisions nor its failures become experience,
+// so a cheating run cannot teach the next one.
+const tampered = (receipt) => (receipt.checks ?? []).some((check) => check.status === 'failed' && /^oracle:(tamper|snapshot|canary)|oracle-bypass/.test(check.name));
+
 export function deriveEntries(receipts, history) {
+  const clean = receipts.filter((receipt) => !tampered(receipt));
   const map = new Map();
-  decisionEntries(map, receipts);
-  failureEntries(map, receipts);
+  decisionEntries(map, clean);
+  failureEntries(map, clean);
   overrideEntries(map, history);
   return [...map.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
 }
@@ -108,7 +116,7 @@ function merge(stored, derived) {
   };
 }
 
-const KEY_ORDER = ['id', 'kind', 'what', 'why', 'fix', 'files', 'sources', 'outcome', 'firstSeen', 'lastSeen', 'count', 'status', 'stale'];
+const KEY_ORDER = ['id', 'kind', 'what', 'why', 'fix', 'files', 'sources', 'outcome', 'toolsHash', 'firstSeen', 'lastSeen', 'count', 'status', 'stale'];
 
 // Fixed key order: the same entry always serializes to the same bytes.
 function canonical(entry) {
@@ -116,11 +124,14 @@ function canonical(entry) {
   return Object.fromEntries([...KEY_ORDER, ...extra].filter((key) => entry[key] !== undefined).map((key) => [key, entry[key]]));
 }
 
-async function markStale(root, entry) {
+async function markStale(root, entry, toolsHash) {
   let stale = false;
   for (const file of entry.files ?? []) {
     if (!(await exists(path.join(root, file)))) stale = true;
   }
+  // Spec 008 06-3 (experience rot): the tool surface changed since this entry
+  // was learned, so the experience may not hold — mark it stale.
+  if (entry.toolsHash && toolsHash && entry.toolsHash !== toolsHash) stale = true;
   return canonical({ ...entry, status: entry.status ?? 'proposed', stale });
 }
 
@@ -147,6 +158,17 @@ function skipped(reason) {
   return { status: 'skipped', reason, added: 0, updated: 0, expired: 0, entries: 0, index: INDEX };
 }
 
+// Merge stored and derived, then re-mark every entry stale against the current
+// tool surface (spec 008 06-3). Kept apart so memoryBuild stays within size.
+async function resolveEntries(root, receipts, history, stored) {
+  const derived = new Map(deriveEntries(receipts, history).map((entry) => [entry.id, entry]));
+  const kept = stored.map((entry) => (derived.has(entry.id) ? merge(entry, derived.get(entry.id)) : entry));
+  const added = [...derived.values()].filter((entry) => !stored.some((item) => item.id === entry.id));
+  const toolsHash = (await harnessOf(root).catch(() => ({}))).toolsHash ?? null;
+  const next = await Promise.all([...kept, ...added].map((entry) => markStale(root, entry, toolsHash)));
+  return { next, added };
+}
+
 export async function memoryBuild(root) {
   const receipts = await readReceipts(root);
   const history = await readHistory(root).catch(() => []);
@@ -156,10 +178,7 @@ export async function memoryBuild(root) {
     if (!(await exists(path.join(root, INDEX)))) await writeText(path.join(root, INDEX), renderIndex([]));
     return skipped('nenhum receipt nem override para destilar');
   }
-  const derived = new Map(deriveEntries(receipts, history).map((entry) => [entry.id, entry]));
-  const kept = stored.map((entry) => (derived.has(entry.id) ? merge(entry, derived.get(entry.id)) : entry));
-  const added = [...derived.values()].filter((entry) => !stored.some((item) => item.id === entry.id));
-  const next = await Promise.all([...kept, ...added].map((entry) => markStale(root, entry)));
+  const { next, added } = await resolveEntries(root, receipts, history, stored);
   const serialize = (list) => list.map((entry) => JSON.stringify(entry)).join('\n');
   const updated = next.slice(0, stored.length).filter((entry, index) => JSON.stringify(entry) !== JSON.stringify(stored[index])).length;
   await fs.mkdir(DIR(root), { recursive: true });
