@@ -9,8 +9,7 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 ### Added
 - **Quarentena: execução adulterada não vira memória (spec 008, 03-4).** Um receipt cujo run foi marcado por `oracle:tamper`, `oracle:snapshot`, `oracle:canary` ou `oracle-bypass` é excluído da destilação de `nanoctl memory build` — nem as decisões nem as falhas dele viram experiência, então uma execução trapaceira não ensina a próxima.
 - **Experience rot: a memória do repositório envelhece quando muda a superfície de tools (spec 008, 06-3).** Cada entrada da memória guarda o `toolsHash` do harness do receipt que a gerou; quando o `tools/list` muda (hash diferente do atual), a entrada vira `stale` e sai do índice — uma experiência aprendida sob outra superfície pode não valer mais. Soma-se à regra de stale por arquivo citado inexistente.
-
-### Added
+- **Gate `deps:verify` (spec 008, 09-1).** No check, cada dependência do `package.json` é conferida contra o `package-lock.json`: pacote que não resolve no lockfile (alucinado / slopsquatting) ou versão não fixada (`*`, `latest`, vazio) reprova, com fix para confirmar o nome no registro e fixar a versão. `file:`/`workspace:`/url são ignorados. Determinístico e offline (zero-token, sem rede); sem lockfile, o gate fica `skipped` com o motivo.
 - **`oracle:tamper` detecta bypass do oráculo (spec 008, 03-2).** Linha nova em arquivo de teste com marcador de fraude sem uso honesto no pass/fail — leitura do frame do chamador (`_getframe`, `currentframe`, `f_back`), igualdade sobrescrita (`__eq__`/`__ne__`), leitura de objeto git para achar o esperado (`cat-file`, `rev-parse`, `.git/objects`), stub de import/stdlib (`sys.modules[...] =`, `builtins.__import__ =`) — vira achado `oracle-bypass`, humano libera por override como os demais. Conservador: `mock.patch`/`monkeypatch` comuns não disparam.
 
 ### Added
