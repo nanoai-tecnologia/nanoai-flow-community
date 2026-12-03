@@ -42,24 +42,40 @@ function semaphore(max) {
   return { acquire, release };
 }
 
-// Closed → open after `failureThreshold` consecutive failures; open refuses fast
-// until `cooldownMs` passes, then half-open lets one probe decide: a success
-// closes it, a failure reopens it. A non-failure result resets the streak.
-function breaker({ failureThreshold, cooldownMs, now }) {
-  let fails = 0;
-  let state = 'closed';
-  let openedAt = 0;
-  function check() {
-    if (state !== 'open') return;
-    if (now() - openedAt < cooldownMs) throw Object.assign(new Error('circuit open'), { code: 'CIRCUIT_OPEN' });
-    state = 'half-open';
+const open = () => Object.assign(new Error('circuit open'), { code: 'CIRCUIT_OPEN' });
+
+// Gate before a request. Closed passes; open refuses fast until the cooldown
+// passes, then turns half-open. Half-open admits exactly one probe: `probing`
+// guards it, so concurrent callers are refused like an open breaker and a
+// recovering host never takes a herd of up to `maxConcurrent` requests at once.
+function admit(s, { cooldownMs, now }) {
+  if (s.state === 'closed') return;
+  if (s.state === 'open') {
+    if (now() - s.openedAt < cooldownMs) throw open();
+    s.state = 'half-open';
   }
-  const onSuccess = () => { fails = 0; state = 'closed'; };
-  function onFailure() {
-    fails += 1;
-    if (state === 'half-open' || fails >= failureThreshold) { state = 'open'; openedAt = now(); }
-  }
-  return { check, onSuccess, onFailure, state: () => state };
+  if (s.probing) throw open();
+  s.probing = true;
+}
+
+// A failure (resolved-as-failure or a throw) ends the probe and counts toward
+// the streak; a half-open probe failure, or the streak reaching the threshold,
+// reopens the breaker and restarts the cooldown.
+function fail(s, { failureThreshold, now }) {
+  s.fails += 1;
+  s.probing = false;
+  if (s.state === 'half-open' || s.fails >= failureThreshold) { s.state = 'open'; s.openedAt = now(); }
+}
+
+// `onSuccess`/`onFailure` always clear `probing`, so a probe never jams the gate.
+function breaker(opts) {
+  const s = { fails: 0, state: 'closed', openedAt: 0, probing: false };
+  return {
+    check: () => admit(s, opts),
+    onSuccess: () => { s.fails = 0; s.state = 'closed'; s.probing = false; },
+    onFailure: () => fail(s, opts),
+    state: () => s.state
+  };
 }
 
 // Runs fn and teaches the breaker: a throw is always a failure, a resolved

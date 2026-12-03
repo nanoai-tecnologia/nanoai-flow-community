@@ -51,6 +51,26 @@ test('disjuntor: abre após N falhas, recusa rápido e half-open fecha no sucess
   assert.equal(reg.state('h'), 'closed', 'a prova em half-open fecha o disjuntor');
 });
 
+test('disjuntor half-open: sob concorrência só uma sonda chega ao provedor', async () => {
+  const clock = { t: 0 };
+  const reg = governorRegistry({ now: () => clock.t, sleep: async () => {}, capacity: 1000, refillPerSec: 1000, maxConcurrent: 6, failureThreshold: 1, cooldownMs: 1000 });
+  await reg.run('h', async () => ({ status: 503 }), failed);
+  assert.equal(reg.state('h'), 'open');
+  clock.t += 1001;
+  let arrivals = 0;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const probe = async () => { arrivals += 1; await held; return { status: 200 }; };
+  const outcome = (run) => run.then(() => 'ok', (error) => (error.code === 'CIRCUIT_OPEN' ? 'refused' : Promise.reject(error)));
+  const runs = Array.from({ length: 4 }, () => outcome(reg.run('h', probe, failed)));
+  for (let i = 0; i < 20 && arrivals === 0; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(arrivals, 1, 'os outros 3 são recusados antes de bater no provedor');
+  release();
+  const results = await Promise.all(runs);
+  assert.deepEqual([arrivals, results.filter((r) => r === 'ok').length, results.filter((r) => r === 'refused').length], [1, 1, 3]);
+  assert.equal(reg.state('h'), 'closed', 'a sonda que passou fecha o disjuntor');
+});
+
 test('disjuntor: um throw conta como falha e os hosts são isolados', async () => {
   const reg = governorRegistry({ capacity: 1000, refillPerSec: 1000, maxConcurrent: 10, failureThreshold: 1, cooldownMs: 1000 });
   await assert.rejects(() => reg.run('a', async () => { throw new Error('rede'); }), /rede/);
