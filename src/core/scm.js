@@ -90,12 +90,20 @@ async function localFallback(root, ctx, input) {
 }
 
 // Opening a PR is a publication: it lands in each linked issue's event log,
-// which the receipt reads (autonomy.published).
+// which the receipt reads (autonomy.published). Idempotent on the published
+// state (ADR 0013): a re-run that reuses the same open PR finds its publish
+// event already there (same provider and number) and writes nothing, so the log
+// never gains a duplicate even though opening is a non-idempotent provider verb.
+const alreadyPublished = (state, provider, number) =>
+  (state.events ?? []).some((event) => event.type === 'publish' && event.action === 'open_pr' && event.provider === provider && event.number === number);
+
 async function recordPublication(root, input, result) {
   const cr = result.changeRequest;
   const linked = input.issue ? [String(input.issue)] : issueIds(cr, await traceIssues(root));
   const event = { at: new Date().toISOString(), type: 'publish', action: 'open_pr', provider: result.provider, number: cr.id, url: cr.url ?? null, reused: result.reused };
-  for (const issue of linked.length ? linked : [undefined]) await updateIssueState(root, issue, (state) => withEvents(state, [event]));
+  for (const issue of linked.length ? linked : [undefined]) {
+    await updateIssueState(root, issue, (state) => alreadyPublished(state, result.provider, cr.id) ? state : withEvents(state, [event]));
+  }
 }
 
 async function openOrReuse(ctx, input) {

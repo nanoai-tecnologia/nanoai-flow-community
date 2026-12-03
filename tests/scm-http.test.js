@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { httpClient } from '../src/core/scm-http.js';
+import { governorRegistry } from '../src/core/scm-governor.js';
 import { fakeFetch, reply, seq } from './scm-fakes.js';
 
 // Spec 008, F8b: HTTP client resilience (retry/backoff with Retry-After, safe
@@ -47,4 +48,15 @@ test('getIf: 304 volta notModified sem corpo; 200 traz etag e dados e manda If-N
   const { c: c2 } = client(fresh.fetch);
   assert.deepEqual(await c2.getIf('/runs'), { notModified: false, etag: 'W/"b"', data: { state: 'green' } });
   assert.equal(fresh.calls[0].headers['if-none-match'], undefined, 'sem etag não manda If-None-Match');
+});
+
+test('disjuntor por host: após falhas repetidas recusa rápido sem bater no provedor', async () => {
+  const { fetch, calls } = fakeFetch({ 'GET /x': reply(503, { message: 'down' }) });
+  const governor = governorRegistry({ failureThreshold: 2, cooldownMs: 60000, capacity: 1000, refillPerSec: 1000, maxConcurrent: 10 });
+  const { c } = client(fetch, { maxRetries: 0, governor });
+  await assert.rejects(() => c.get('/x'), /HTTP 503/);
+  await assert.rejects(() => c.get('/x'), /HTTP 503/);
+  const before = calls.length;
+  await assert.rejects(() => c.get('/x'), /disjuntor aberto para api\.github\.com/);
+  assert.equal(calls.length, before, 'disjuntor aberto não emite nova requisição');
 });
