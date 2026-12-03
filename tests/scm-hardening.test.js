@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createChangeRequest } from '../src/core/scm.js';
+import { issueState } from '../src/core/flow-state.js';
 import { ciStatus, changeRequestStatus, reviewComments } from '../src/core/scm-read.js';
 import { callTool } from '../src/core/mcp.js';
 import { httpClient } from '../src/core/scm-http.js';
 import { redact } from '../src/core/redact.js';
 import { azureRepo } from '../src/core/scm-azure.js';
 import { providerForHost, trustedHost } from '../src/core/scm-trust.js';
-import { fakeFetch, tmpRoot, deps, reply } from './scm-fakes.js';
+import { fakeFetch, tmpRoot, deps, reply, seq } from './scm-fakes.js';
 
 // Second security review of #73: agent publishing, redaction forms, the
 // unauthenticated hop, timeouts, Azure/GitLab CI and untrusted text.
@@ -22,6 +23,18 @@ test('provider do agente sozinho não publica; com opt-in do usuário publica', 
   assert.equal(calls.length, 0);
   const remote = await createChangeRequest(await tmpRoot(), 'github', input, deps('https://github.com/acme/app', { GH_TOKEN: TOKEN, NANO_SCM_REMOTE_CHANGE_REQUESTS: '1' }, fetch, { fromAgent: true }));
   assert.equal(remote.changeRequest.id, '5');
+});
+
+test('publicar é idempotente: reabrir o mesmo PR não duplica o evento de publish', async () => {
+  const open = { number: 5, state: 'open', head: { ref: 'a' }, base: { ref: 'b' }, html_url: 'https://github.com/acme/app/pull/5' };
+  const { fetch } = fakeFetch({ 'GET /pulls': seq([], [open]), 'POST /pulls': open });
+  const root = await tmpRoot();
+  const env = { GH_TOKEN: TOKEN };
+  const first = await createChangeRequest(root, 'github', { ...input, issue: '7' }, deps('https://github.com/acme/app', env, fetch));
+  const second = await createChangeRequest(root, 'github', { ...input, issue: '7' }, deps('https://github.com/acme/app', env, fetch));
+  assert.deepEqual([first.reused, second.reused], [false, true]);
+  const publishes = (await issueState(root, '7')).events.filter((event) => event.action === 'open_pr');
+  assert.equal(publishes.length, 1, 'o segundo open, reusando o PR, não escreve outro publish');
 });
 
 test('MCP: nano_plan change_request com provider não publica sem opt-in', async () => {

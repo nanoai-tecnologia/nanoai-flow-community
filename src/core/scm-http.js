@@ -1,4 +1,5 @@
 import { redact } from './redact.js';
+import { sharedGovernor } from './scm-governor.js';
 
 // The only network door of the SCM integration. Every request is checked by
 // `allow` (user allowlist + https, scm-trust.js) before it leaves and has a
@@ -81,11 +82,25 @@ async function send(session, method, url, options) {
   return response;
 }
 
+// The retry loop runs inside the per-host governor (ADR 0013): the breaker may
+// refuse before the first attempt, and a retryable final status counts as a
+// provider failure so a sick host trips it. The open breaker is said in pt-BR.
+async function governed(session, method, url, options) {
+  const host = new URL(url).hostname;
+  const failed = (response) => RETRYABLE.has(response.status);
+  try {
+    return await session.governor.run(host, () => send(session, method, url, options), failed);
+  } catch (error) {
+    if (error.code === 'CIRCUIT_OPEN') throw new Error(`${session.provider}: disjuntor aberto para ${host}; aguardando recuperação do provedor`);
+    throw error;
+  }
+}
+
 async function request(session, method, target, { body, follow = false, conditional } = {}) {
   const url = new URL(/^https?:/.test(target) ? target : `${session.baseUrl}${target}`).href;
   session.allow(url);
   const headers = typeof conditional === 'string' ? { ...session.headers, 'if-none-match': conditional } : session.headers;
-  const response = await send(session, method, url, { method, headers, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS), ...(body ? { body: JSON.stringify(body) } : {}) });
+  const response = await governed(session, method, url, { method, headers, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS), ...(body ? { body: JSON.stringify(body) } : {}) });
   if (conditional && response.status === 304) return { notModified: true }; // 304 is Not Modified, not a redirect
   if (isRedirect(response)) {
     if (follow) return unauthenticated(session, response);
@@ -97,10 +112,10 @@ async function request(session, method, target, { body, follow = false, conditio
 }
 
 /** `{ get, post, text }` bound to an allowed base URL and the credential. */
-export function httpClient({ provider, baseUrl, credential, allow, secrets = [], downloadHosts = [], fetchImpl = defaultFetch, maxRetries = MAX_RETRIES, sleep = realSleep }) {
+export function httpClient({ provider, baseUrl, credential, allow, secrets = [], downloadHosts = [], fetchImpl = defaultFetch, maxRetries = MAX_RETRIES, sleep = realSleep, governor = sharedGovernor }) {
   allow(baseUrl);
   const headers = { authorization: authorization(credential), accept: 'application/json', 'content-type': 'application/json', 'user-agent': 'nano-engine' };
-  const session = { provider, baseUrl, allow, headers, fetchImpl, downloadHosts, secrets: [credential.secret, ...secrets], maxRetries, sleep };
+  const session = { provider, baseUrl, allow, headers, fetchImpl, downloadHosts, secrets: [credential.secret, ...secrets], maxRetries, sleep, governor };
   return {
     get: async (target) => parse(await request(session, 'GET', target)),
     post: async (target, body) => parse(await request(session, 'POST', target, { body })),
