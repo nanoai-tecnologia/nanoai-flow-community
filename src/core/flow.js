@@ -27,7 +27,10 @@ import { nextForStart, nextForCheck, nextForAccept, nextForReceipt, finish } fro
 import { nextForDoctor } from './next-doctor.js';
 import { detailOf, conciseCheck, conciseDoctor, conciseOverview, conciseStart } from './concise.js';
 import { receiptStats } from './receipt-stats.js';
-import { migrateReceipts } from './receipt-store.js';
+import { migrateReceipts, readReceipts } from './receipt-store.js';
+import { scmStatus } from './scm-status.js';
+import { mergeEvidence, changeRequestForIssue } from './merge-evidence.js';
+import { receiptOtel } from './receipt-otel.js';
 import { verifyReceipts } from './receipt-verify.js';
 import { freshCacheFor } from './receipt-sign.js';
 import { recordQuestions, abortIssue, nextForAbort } from './issue-events.js';
@@ -109,11 +112,34 @@ export async function acceptFlow(root, args = {}) {
   return { ...report, ...(await planned(root, issue, ctx, nextForAccept(report, ctx))) };
 }
 
-// Read-only receipt verbs (stats, migrate, verify); null for a receipt write.
+// Read-only receipt verbs (stats, migrate, verify, otel); null for a receipt write.
 function receiptQuery(root, args) {
   if (args.stats) return receiptStats(root, args);
   if (args.migrate) return migrateReceipts(root);
+  if (args.otel) return receiptOtel(root); // spec 008 09-3: export OpenTelemetry GenAI spans
+  if (args.evidence) return mergeEvidenceQuery(root, args); // spec 008 05-3: who approved + at which stateId
   return args.verify ? verifyReceipts(root) : null;
+}
+
+// Spec 008 05-3: bind a receipt (stateId/headSha) to the SCM approval of the
+// change-request that closes its issue. The SCM read is best-effort; offline or
+// without a provider the evidence still carries the receipt's verifiable state.
+async function mergeEvidenceQuery(root, args) {
+  const issue = issueOf(args);
+  const receipts = await readReceipts(root);
+  const receipt = issue ? [...receipts].reverse().find((item) => String(item.issue) === String(issue)) : receipts.at(-1);
+  if (!receipt) return { status: 'skipped', reason: 'nenhum receipt para a issue', issue: issue ?? null };
+  const status = await scmStatus(root).catch(() => null);
+  return mergeEvidence(receipt, changeRequestForIssue(status, receipt.issue));
+}
+
+// RF-A7-2: autonomy and RF-B5-3: checkpoint come from the issue's event log;
+// spec 008 F6 reads the same entry for the typed escalations/honest exits.
+async function issueReceipt(root, issue, receiptArgs, check) {
+  const current = issue ? await issueState(root, issue) : null;
+  const autonomy = current ? autonomyOf(current) : undefined;
+  const escalateAfter = current ? (await readCeremony(root)).escalate_after : undefined;
+  return generateReceipt(root, { ...receiptArgs, check, autonomy, entry: current, escalateAfter, checkpoint: current?.checkpoint, agentSteps: current?.agentSteps });
 }
 
 export async function receiptFlow(root, args = {}) {
@@ -128,10 +154,7 @@ export async function receiptFlow(root, args = {}) {
   await recordCheckState(root, issue, check);
   await recordCall(root, issue, 'receipt', args, { stateId: check.stateId });
   await recordCheckpoint(root, issue, check);
-  // RF-A7-2: autonomy only with an issue, from its event log; RF-B5-3: its checkpoint.
-  const current = issue ? await issueState(root, issue) : null;
-  const autonomy = current ? autonomyOf(current) : undefined;
-  const { check: stored, ...result } = await generateReceipt(root, { ...receiptArgs, check, autonomy, checkpoint: current?.checkpoint, agentSteps: current?.agentSteps });
+  const { check: stored, ...result } = await issueReceipt(root, issue, receiptArgs, check);
   const checks = (result.summary.checks ?? []).map((check) => (check.status === 'failed' ? { ...check, fix: fixFor(check) } : check));
   const ctx = await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath });
   return { ...result, ...(await planned(root, issue, ctx, nextForReceipt({ ...result.summary, checks }, ctx))) };

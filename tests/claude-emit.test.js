@@ -3,10 +3,25 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { emit, seedModel } from '../src/core/emitters.js';
+import { emit, seedModel, emittedTargets } from '../src/core/emitters.js';
 import { exists } from '../src/core/fs.js';
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-claude-emit-'));
+
+// Deterministic emission across OSes: a Windows checkout (CRLF) and a Linux one
+// (LF) must emit the SAME target set, or the lockfile (spec 008 08-6) generated
+// on one OS fails on the other. Before the fix the local scope vanished with
+// CRLF because the critical section was matched by a regex anchored on \n.
+async function monorepoEol(eol) {
+  const root = await dir();
+  await seedModel(root);
+  await writeFile(path.join(root, 'package.json'), '{"name":"root"}');
+  await mkdir(path.join(root, 'api'), { recursive: true });
+  await writeFile(path.join(root, 'api', 'requirements.txt'), 'flask\n');
+  const rulesFile = path.join(root, '.nano', 'model', 'rules.md');
+  await writeFile(rulesFile, (await readFile(rulesFile, 'utf8')).replace(/\r?\n/g, eol));
+  return root;
+}
 
 async function monorepo() {
   const root = await dir();
@@ -49,6 +64,13 @@ test('subdiretório com stack própria recebe AGENTS local sem clobber', async (
   await writeFile(local, '# Regra local customizada\n');
   await emit(root, { ide: 'codex' });
   assert.equal(await readFile(local, 'utf8'), '# Regra local customizada\n');
+});
+
+test('emittedTargets é idêntico com rules.md em CRLF ou LF (determinismo cross-OS)', async () => {
+  const targets = async (eol) => (await emittedTargets(await monorepoEol(eol))).map((target) => target.file).sort();
+  const crlf = await targets('\r\n');
+  assert.deepEqual(crlf, await targets('\n'));
+  assert.ok(crlf.includes('api/CLAUDE.md') && crlf.includes('api/AGENTS.md'), 'escopo local deve sair mesmo com CRLF');
 });
 
 test('dry-run não grava scope local', async () => {

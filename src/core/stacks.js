@@ -76,7 +76,8 @@ async function subdirs(root, depth) {
   if (depth <= 0) return [];
   const out = [];
   const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
-  for (const entry of entries.filter((e) => e.isDirectory() && !SKIP_DIRS.has(e.name))) {
+  const dirs = entries.filter((e) => e.isDirectory() && !SKIP_DIRS.has(e.name)).sort((a, b) => (a.name < b.name ? -1 : 1));
+  for (const entry of dirs) {
     const full = path.join(root, entry.name);
     out.push(full, ...(await subdirs(full, depth - 1)));
   }

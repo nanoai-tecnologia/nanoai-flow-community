@@ -13,6 +13,8 @@ function normalize(raw) {
   const decisions = Array.isArray(raw.decisions) ? raw.decisions.filter((item) => typeof item?.what === 'string' && item.what.trim()) : [];
   return {
     receiptId: raw.receiptId, status: raw.status, createdAt: raw.createdAt,
+    // Spec 008 06-3: the harness tools hash so memory can rot when it changes.
+    ...(typeof raw.harness?.toolsHash === 'string' ? { harness: { toolsHash: raw.harness.toolsHash } } : {}),
     checks: Array.isArray(raw.checks) ? raw.checks.map(({ name, status, message }) => ({ name, status, message })) : [],
     decisions: decisions.map((item) => ({ what: item.what.trim(), why: typeof item.why === 'string' ? item.why : null, files: Array.isArray(item.files) ? item.files.filter((file) => typeof file === 'string') : [] }))
   };

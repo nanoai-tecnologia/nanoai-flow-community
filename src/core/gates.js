@@ -14,10 +14,12 @@ import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
 import { verificationProof } from './verification.js';
 import { tamperGate } from './tamper.js';
+import { depsGate } from './deps-verify.js';
+import { lockGate, mcpVersionGate } from './config-lock.js';
 import { snapshotChecks } from './integrity.js';
+import { hiddenGitGate } from './hidden-git.js';
 import { treeState } from './tree-state.js';
 import { classified } from './failure-class.js';
-
 // The gates of `check` (static, policy, governance, execution), without the
 // capability reports and the --affected priming that checks.js adds on top.
 // Split so a test of one gate imports only what gates need: the code graph stops
@@ -165,10 +167,12 @@ async function appendExecutionGates(root, quality, options, checks) {
   await scopeGate(root, options, checks);
   await verificationProofGate(root, quality, checks, options);
   checks.push(await tamperGate(root, { issue: options.issue, base: options.base, memo: options.memo }));
+  checks.push(await hiddenGitGate(root)); // spec 008 F3: hidden must not be recoverable from the worktree git
   checks.push(...await snapshotChecks(root, options.issue, { base: options.base, memo: options.memo }));
   if (!options.skipProjectCommands && projectReady) await runProjectCommand(root, options, checks);
   await coverageGate(root, quality, options, checks);
   await catalogGate(root, options, 'audit', 'security:dependencies', checks);
+  checks.push(await depsGate(root), await lockGate(root, quality), await mcpVersionGate(root, quality)); // spec 008: deps-verify (09-1) + emitted-config lockfile & MCP pinned (08-6)
   await catalogGate(root, options, 'e2e', 'quality:e2e-smoke', checks);
   if (!options.skipProjectCommands) {
     const report = await observability(root, { run: true });
@@ -193,11 +197,8 @@ async function runProjectCommand(root, options, checks) {
 
 const NO_CAPABILITIES = { checks: [], capabilities: undefined };
 
-/**
- * Runs every gate. `capabilities` ({ checks, capabilities }) comes first in the
- * result, as in runCheck; without it the result has no capability entries.
- * `options.memo` is reused when given (runCheck shares it with accept).
- */
+// Runs every gate. `capabilities` ({ checks, capabilities }) comes first in the
+// result, as in runCheck; `options.memo` is reused when given (shared with accept).
 export async function runGates(root, options = {}, capabilities = NO_CAPABILITIES) {
   const quality = await readQuality(root);
   const security = await readSecurity(root);

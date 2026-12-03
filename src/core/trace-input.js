@@ -9,6 +9,14 @@ const DEFAULT_INPUTS = ['.nano/trace-input.json', 'trace-input.json'];
 const array = (value) => (Array.isArray(value) ? value : []);
 const textId = (value, fallback) => String(value ?? fallback ?? '').trim();
 
+// Spec 008 (09-2): strip hidden text an injected issue/PR could carry — HTML
+// comments plus zero-width and bidi control characters — from the prose the
+// agent reads, so an instruction smuggled in an invisible comment carries no
+// authority. Applied to the title, the criteria and the requirement text; ids
+// and structural fields are left untouched.
+const HIDDEN_TEXT = /<!--[\s\S]*?-->|[​-‏‪-‮⁠-⁤﻿]/g;
+const visible = (value, fallback) => textId(value, fallback).replace(HIDDEN_TEXT, '').replace(/[ \t]{2,}/g, ' ').trim();
+
 function requireArray(value, name) {
   if (!Array.isArray(value)) throw new Error(`trace-input inválido: ${name} deve ser array`);
 }
@@ -33,7 +41,7 @@ function normalizeCriterion(value, index) {
   }
   return {
     id: textId(value?.id, `CA-${index + 1}`),
-    text: textId(value?.text ?? value?.title ?? value?.description, `Critério ${index + 1}`),
+    text: visible(value?.text ?? value?.title ?? value?.description, `Critério ${index + 1}`),
     checked: Boolean(value?.checked ?? value?.done ?? value?.completed),
     testCommandRef: value?.testCommandRef ?? value?.test_command_ref ?? value?.testRef ?? null,
     // Spec 007 B3: verified by project-owned hidden files; a canary must fail.
@@ -58,7 +66,7 @@ function normalizeChangeRequest(value, index) {
 
 function normalizeIssue(value, index) {
   return {
-    id: textId(value?.id, `ISSUE-${index + 1}`), title: textId(value?.title ?? value?.titulo, `Issue ${index + 1}`),
+    id: textId(value?.id, `ISSUE-${index + 1}`), title: visible(value?.title ?? value?.titulo, `Issue ${index + 1}`),
     state: textId(value?.state ?? value?.estado, 'open').toLowerCase(), column: value?.column ?? null,
     milestone: value?.milestone ?? null, requirementIds: array(value?.requirementIds).map(String),
     labels: array(value?.labels).map(String), assignees: array(value?.assignees).map(String),
@@ -82,7 +90,7 @@ function evolutionFields(value) {
 
 function normalizeRequirement(value, index) {
   if (typeof value === 'string') return { id: `REQ-${index + 1}`, text: value, epic: null };
-  return { id: textId(value?.id, `REQ-${index + 1}`), text: textId(value?.text ?? value?.title ?? value?.titulo, `Requisito ${index + 1}`), epic: value?.epic ?? null };
+  return { id: textId(value?.id, `REQ-${index + 1}`), text: visible(value?.text ?? value?.title ?? value?.titulo, `Requisito ${index + 1}`), epic: value?.epic ?? null };
 }
 
 function normalizeMilestone(value, index) {
