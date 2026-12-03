@@ -23,7 +23,9 @@ import { receiptMeasures } from './receipt-measures.js';
 // (hash chain, receipt-chain.js), `intoto` (the compact part of the in-toto
 // Statement, receipt-statement.js) and `cached[].digest` (RF-C3-8).
 // Receipt 1.4 (spec 008, F1-RCP): additive over 1.3 — `turns` with
-// `turnsSource`, `cacheReadRatio` and `failedAttemptCost` (receipt-measures.js).
+// `turnsSource`, `cacheReadRatio` and `failedAttemptCost`; spec 008 F6 adds
+// `escalations`, the issue's typed honest exits and gate escalations, still
+// additive (receipt-measures.js).
 export const RECEIPT_SCHEMA_VERSION = '1.4';
 
 let lastStamp = '';

@@ -21,6 +21,34 @@ export function cacheReadRatio(tokens) {
   return Number.isFinite(read) && base > 0 ? round(read / base, 4) : undefined;
 }
 
+// Spec 008, F6 (honest exit): the typed escalations and honest exits the issue
+// recorded in its event log — aborts (the agent declared it cannot meet the
+// criteria without loosening the oracle, RF-B3-5) and each gate whose run of
+// consecutive code failures reached escalate_after, where `next` escalates
+// (RF-23). The receipt carries them explicitly, with no aggregate verdict
+// (RNF-02: arithmetic over the event log the engine already keeps).
+const abortEntry = (event) => ({ type: 'abort', reason: event.reason, criteria: event.criteria ?? [], at: event.at });
+
+// Infra-only check events leave the streak untouched (RF-A7-1), like nextStreak.
+function gateEscalations(events, escalateAfter) {
+  const hits = [];
+  let gate = null, count = 0;
+  for (const event of events.filter((item) => item.type === 'check')) {
+    if (!event.failed && event.infra) continue;
+    const next = event.failed?.[0] ?? null;
+    count = next && next === gate ? count + 1 : next ? 1 : 0;
+    gate = next;
+    if (gate && count === escalateAfter) hits.push({ type: 'escalate', gate, count, at: event.at });
+  }
+  return hits;
+}
+
+export function escalations(entry, escalateAfter = 3) {
+  const events = Array.isArray(entry?.events) ? entry.events : [];
+  const aborts = events.filter((event) => event.type === 'abort').map(abortEntry);
+  return [...aborts, ...gateEscalations(events, escalateAfter)];
+}
+
 export const sessionKey = (receipt) => `${receipt.issue ?? ''}\u0000${receipt.usage?.session ?? receipt.receiptId}`;
 
 // Usage of each session (issue + transcript) with no accepted receipt. A
@@ -50,5 +78,9 @@ export function failedAttemptCost(receipts, issue, usage) {
 export async function receiptMeasures(root, usage, options = {}) {
   const failed = options.issue && usage?.cost ? failedAttemptCost(await readReceipts(root), String(options.issue), usage) : undefined;
   const ratio = cacheReadRatio(usage?.tokens);
-  return { ...turnsOf(usage, options.agentSteps), ...(ratio === undefined ? {} : { cacheReadRatio: ratio }), ...(failed ? { failedAttemptCost: failed } : {}) };
+  const escalated = escalations(options.entry, options.escalateAfter);
+  return {
+    ...turnsOf(usage, options.agentSteps), ...(ratio === undefined ? {} : { cacheReadRatio: ratio }),
+    ...(failed ? { failedAttemptCost: failed } : {}), ...(escalated.length ? { escalations: escalated } : {})
+  };
 }

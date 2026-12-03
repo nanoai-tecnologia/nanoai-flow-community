@@ -133,6 +133,15 @@ async function mergeEvidenceQuery(root, args) {
   return mergeEvidence(receipt, changeRequestForIssue(status, receipt.issue));
 }
 
+// RF-A7-2: autonomy and RF-B5-3: checkpoint come from the issue's event log;
+// spec 008 F6 reads the same entry for the typed escalations/honest exits.
+async function issueReceipt(root, issue, receiptArgs, check) {
+  const current = issue ? await issueState(root, issue) : null;
+  const autonomy = current ? autonomyOf(current) : undefined;
+  const escalateAfter = current ? (await readCeremony(root)).escalate_after : undefined;
+  return generateReceipt(root, { ...receiptArgs, check, autonomy, entry: current, escalateAfter, checkpoint: current?.checkpoint, agentSteps: current?.agentSteps });
+}
+
 export async function receiptFlow(root, args = {}) {
   const query = receiptQuery(root, args);
   if (query) return query;
@@ -145,10 +154,7 @@ export async function receiptFlow(root, args = {}) {
   await recordCheckState(root, issue, check);
   await recordCall(root, issue, 'receipt', args, { stateId: check.stateId });
   await recordCheckpoint(root, issue, check);
-  // RF-A7-2: autonomy only with an issue, from its event log; RF-B5-3: its checkpoint.
-  const current = issue ? await issueState(root, issue) : null;
-  const autonomy = current ? autonomyOf(current) : undefined;
-  const { check: stored, ...result } = await generateReceipt(root, { ...receiptArgs, check, autonomy, checkpoint: current?.checkpoint, agentSteps: current?.agentSteps });
+  const { check: stored, ...result } = await issueReceipt(root, issue, receiptArgs, check);
   const checks = (result.summary.checks ?? []).map((check) => (check.status === 'failed' ? { ...check, fix: fixFor(check) } : check));
   const ctx = await flowContext(root, issue, { state, usage: usageInfo.usage, inputPath: args.inputPath });
   return { ...result, ...(await planned(root, issue, ctx, nextForReceipt({ ...result.summary, checks }, ctx))) };
