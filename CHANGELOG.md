@@ -6,6 +6,8 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+## [1.9.5] - 2026-12-03
+
 ### Added
 - **Evidência de merge no receipt: `receipt evidence` (spec 008, 05-3).** `nanoctl receipt evidence --issue <id>` liga o receipt (seu `stateId` e `headSha`, o estado de árvore verificável) à aprovação do change-request que fecha a issue: quem aprovou (`approvedBy`), o `reviewDecision` e se foi mergeado, lidos do `scm status` (provider-neutral). O engine nunca mergeia — isso continua humano, no host (RNF-03) —, só registra a ligação. A leitura do SCM é best-effort: offline ou sem provedor, a evidência ainda carrega o estado verificável do receipt. Só CLI (não acrescenta ferramenta MCP, para não mexer no orçamento do `tools/list`).
 - **Lockfile da config emitida + MCP com versão fixa (spec 008, 08-6; RF-SUP-4).** `nanoctl emit` grava `.nano/config.lock` com o SHA-256 de cada arquivo emitido (regras do host, `CLAUDE.md`/`AGENTS.md`, skills, scripts de gate) e dos servidores MCP declarados. No check, o gate `context:lockfile` recomputa a emissão atual e reprova quando o fingerprint não bate com o lockfile — mudar `rules.md` ou uma skill sem refazer o lock vira diff visível, não passa despercebido. O gate `context:mcp-version` reprova servidor MCP que um launcher baixaria do registro sem versão fixa (`npx pkg@latest`, pacote sem `@versão`); binário local e `url` passam. Determinístico, offline, zero-token.
