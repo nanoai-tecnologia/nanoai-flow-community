@@ -41,6 +41,7 @@ export const load = {
   scmRead: () => import('../core/scm-read.js'),
   scmStatus: () => import('../core/scm-status.js'),
   scmWait: () => import('../core/scm-wait.js'),
+  sbom: () => import('../core/sbom.js'),
   scope: () => import('../core/scope.js'),
   specs: () => import('../core/specs.js'),
   stacks: () => import('../core/stacks.js'),

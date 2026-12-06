@@ -189,6 +189,8 @@ export async function emit(root, options = {}) {
     for (const target of writes) await writeTarget(root, target);
     const { writeConfigLock } = await import('./config-lock.js'); // spec 008 08-6; dynamic to avoid a cycle
     lock = await writeConfigLock(root);
+    const { writeSbom } = await import('./sbom.js'); // spec 009: keep the CycloneDX SBOM fresh with the config lock
+    await writeSbom(root);
   }
   return {
     ides,

@@ -57,6 +57,7 @@ const EXACT = {
   'contracts:valid': contractFix,
   'workitems:spec-link': findingFix('require_spec_link', 'vincule a spec (specs/NNN-slug) no work item.'),
   'agents:scope': messageFix('.nano/agents/'),
+  'agents:tool-permission': messageFix('.nano/agents/'),
   'git:branch-convention': (check) => [`branch ${check.branch ?? '?'}: branch_convention (architecture.yml) — use feat|fix|chore|hotfix|release/<slug>.`],
   'architecture:neutrality': messageFix('.nano/neutrality.yml'),
   'operations:observability': messageFix('.nano/observability.yml'),
@@ -69,6 +70,7 @@ const EXACT = {
   'commands:check': (check) => [`.nano/commands.yml check: ${check.message ?? 'falhou'}.`, 'rode nano_check { action: "command" } com o comando que falhou para ver a saída completa.'],
   'quality:coverage': commandFix('coverage', 'falhou ou ficou abaixo de min_coverage (quality.yml); adicione testes, não baixe o limite.'),
   'security:dependencies': commandFix('audit', 'dependência vulnerável; atualize ou substitua o pacote.'),
+  'supply-chain:sbom': (check) => [`.nano/sbom.json: ${check.message ?? 'SBOM desatualizado'} — rode nanoctl sbom e versione o diff.`],
   'quality:e2e-smoke': commandFix('e2e', 'smoke ponta a ponta falhou; corrija o fluxo quebrado.'),
   'static:file-lines': () => ['max_file_lines (quality.yml): divida os arquivos listados em file:* em módulos menores.'],
   'static:function-lines': () => ['max_function_lines (quality.yml): extraia funções auxiliares nos itens function:*.']

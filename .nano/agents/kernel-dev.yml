@@ -6,5 +6,14 @@ allowed_paths:
   - bin/**
 forbidden_paths:
   - .nano/permissions.yml
+allowed_tools:
+  - nano_inspect
+  - nano_plan
+  - nano_check
+  - nano_accept
+  - nano_receipt
+  - nano_files
+forbidden_tools:
+  - nano_setup
 cannot:
   - publicar release sem receipt

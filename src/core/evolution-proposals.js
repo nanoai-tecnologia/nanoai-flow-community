@@ -12,7 +12,7 @@ import { matchesAny } from './scope.js';
 
 export const EVOLUTION_LABELS = ['evolution', 'type:evolution'];
 const POLICY_KINDS = new Set(['gate-never-exercised', 'command-never-run']);
-const INTEGRITY_GATE = /^(oracle:|verification:|agents:scope|context:)/;
+const INTEGRITY_GATE = /^(oracle:|verification:|agents:(scope|tool-permission)|context:)/;
 // The cycle's own fitness: changing it is changing the judge.
 const FITNESS_PATHS = ['src/core/evolution*.js'];
 const DIRECTIONS = ['up', 'down'];
