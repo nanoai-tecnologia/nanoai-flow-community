@@ -5,6 +5,16 @@ allowed_paths:
 forbidden_paths:
   - .nano/permissions.yml
   - .nano/policies/**
+allowed_tools:
+  - nano_inspect
+  - nano_start
+  - nano_plan
+  - nano_check
+  - nano_accept
+  - nano_receipt
+  - nano_files
+forbidden_tools:
+  - nano_setup
 cannot:
   - fazer merge em produção
   - enfraquecer guardrails
