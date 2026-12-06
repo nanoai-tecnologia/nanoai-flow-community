@@ -1,20 +1,21 @@
 import path from 'node:path';
-import { readText, exists } from './fs.js';
-import { readQuality, readSecurity, readArchitecture, numericRule, ruleEnabled, isCodeFile, excludePaths } from './policy.js';
+import { exists } from './fs.js';
+import { readQuality, readSecurity, readArchitecture, ruleEnabled, excludePaths } from './policy.js';
+import { staticChecks, summary } from './static-gates.js';
 import { analyzableFiles } from './sources.js';
 import { runCommand } from './runner.js';
 import { listCommands } from './commands.js';
 import { secretScan, debugScan, injectionScan } from './scan.js';
-import { contractsGate, specLinkGate, agentsGate, branchGate, contextFiles, contextCacheGate, contextBudgetGate, contextFreshGate, contextConditionalGate, contextMcpBudgetGate } from './governance.js';
+import { contractsGate, specLinkGate, agentsGate, toolPermissionGate, branchGate, contextFiles, contextCacheGate, contextBudgetGate, contextFreshGate, contextConditionalGate, contextMcpBudgetGate } from './governance.js';
 import { readBaseline, applyBaseline, writeBaseline, violationSignatures } from './baseline.js';
 import { checkScope } from './scope.js';
 import { subtaskScopeGate } from './dag-scope.js';
-import { analyzeFileFunctions } from './analyzers/index.js';
 import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
 import { verificationProof } from './verification.js';
 import { tamperGate } from './tamper.js';
 import { depsGate } from './deps-verify.js';
+import { sbomGate } from './sbom.js';
 import { lockGate, mcpVersionGate } from './config-lock.js';
 import { snapshotChecks } from './integrity.js';
 import { hiddenGitGate } from './hidden-git.js';
@@ -25,46 +26,6 @@ import { classified } from './failure-class.js';
 // Split so a test of one gate imports only what gates need: the code graph stops
 // tying every gate test to doctor, accept and trace (spec 006, CA-15). runCheck
 // (checks.js) is still the one entry point of the real `check`.
-
-async function checkFile(root, file, maxFile, maxFn) {
-  const text = await readText(file);
-  const rel = path.relative(root, file);
-  const checks = [];
-  const lines = text.split(/\r?\n/).length;
-  if (lines > maxFile) checks.push({ name: `file:${rel}`, status: 'failed', message: `${lines} linhas`, confidence: 'exact' });
-  for (const fail of analyzeFileFunctions(file, text, maxFn)) checks.push(functionFailure(rel, fail));
-  return checks;
-}
-
-// The signature uses the function NAME, not the line, so an edit above the
-// function does not turn an accepted violation into a new one. `legacy` keeps
-// the line-based signature so baselines written before this change are still
-// honoured; without it every project would see its accepted exceptions go red
-// at once after upgrading. An anonymous function falls back to the line: it is
-// the only identity it has.
-function functionFailure(rel, fail) {
-  return {
-    name: `function:${rel}:${fail.name ?? fail.line}`,
-    legacy: `function:${rel}:${fail.line}`,
-    status: 'failed',
-    message: `${fail.length} linhas`,
-    line: fail.line,
-    confidence: fail.confidence,
-    analyzer: fail.analyzer
-  };
-}
-
-async function staticChecks(root, quality, listed) {
-  const maxFile = numericRule(quality, 'max_file_lines', 300);
-  const maxFn = numericRule(quality, 'max_function_lines', 20);
-  const files = listed.filter(isCodeFile);
-  // Reads overlap; the result keeps the listing order.
-  return (await Promise.all(files.map((file) => checkFile(root, file, maxFile, maxFn)))).flat();
-}
-
-function summary(name, checks, prefix) {
-  return { name, status: checks.some((check) => check.name.startsWith(prefix) && check.status === 'failed') ? 'failed' : 'passed' };
-}
 
 function secretAllowlist(security) {
   const rule = security?.rules?.secret_scan;
@@ -92,10 +53,12 @@ async function policyGates(root, quality, security, architecture, files) {
     contractsGate(root),
     specLinkGate(root, architecture),
     agentsGate(root),
+    toolPermissionGate(root, architecture),
     branchGate(root, architecture),
     contextGates(root, quality),
     neutralityGate(root),
-    observabilityGate(root)
+    observabilityGate(root),
+    sbomGate(root, security)
   ];
   return (await Promise.all(pending)).filter(Boolean).flat();
 }

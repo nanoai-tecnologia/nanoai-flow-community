@@ -1,0 +1,20 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:4f53cda1-8c2b-aa0c-0354-bb5f9a3ecbe5",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "@nanoai-tecnologia/nano-flow",
+      "version": "1.9.4"
+    },
+    "properties": [
+      {
+        "name": "nano:lockfileDigest",
+        "value": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      }
+    ]
+  },
+  "components": []
+}

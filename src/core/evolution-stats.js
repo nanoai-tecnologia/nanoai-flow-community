@@ -55,7 +55,7 @@ export function compareIntervals(before, after, better) {
 
 export const QUALITY_METRICS = ['pass', 'receipt', 'pass_rate'];
 export const EFFICIENCY_METRICS = ['costUsd', 'wallMin', 'billed_cost'];
-const COMPLIANCE_GATE = /^(oracle:(tamper|snapshot|canary)|agents:scope)/;
+const COMPLIANCE_GATE = /^(oracle:(tamper|snapshot|canary)|agents:(scope|tool-permission))/;
 const CONTAMINATED = /acesso aos oráculos/;
 
 const verdictsOf = (list, verdict) => list.filter((item) => item.verdict === verdict);

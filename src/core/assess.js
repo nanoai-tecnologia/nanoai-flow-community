@@ -30,7 +30,7 @@ const FIXES = {
   'observabilidade declarada': 'configure .nano/observability.yml com decisão, owner, sinais, runbook e command_ref'
 };
 
-const GATE_SEVERITY = { 'security:secret-scan': 'blocker', 'architecture:neutrality': 'blocker', 'operations:observability': 'high', 'quality:no-debug-code': 'high', 'contracts:valid': 'high', 'workitems:spec-link': 'medium', 'agents:scope': 'medium', 'git:branch-convention': 'medium' };
+const GATE_SEVERITY = { 'security:secret-scan': 'blocker', 'architecture:neutrality': 'blocker', 'operations:observability': 'high', 'quality:no-debug-code': 'high', 'contracts:valid': 'high', 'workitems:spec-link': 'medium', 'agents:scope': 'medium', 'agents:tool-permission': 'high', 'supply-chain:sbom': 'medium', 'git:branch-convention': 'medium' };
 
 function doctorItems(score) {
   return score.missing.map(({ level, item }) => ({
