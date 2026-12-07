@@ -26,8 +26,8 @@
     "access": "public"
   },
   "bin": {
-    "nanoctl": "./bin/nanoctl.js",
-    "nano-flow": "./bin/nanoctl.js"
+    "nanoctl": "bin/nanoctl.js",
+    "nano-flow": "bin/nanoctl.js"
   },
   "scripts": {
     "nano": "node ./bin/nanoctl.js",
