@@ -77,6 +77,31 @@ export async function agentsGate(root) {
   return { name: 'agents:scope', status: findings.length ? 'failed' : 'passed', findings };
 }
 
+// Least-privilege over tools, the sibling of allowed_paths: when the rule is on,
+// each role must declare which tools it may use, and no tool may sit in both
+// allowed_tools and forbidden_tools. Closes AIVSS #1 (Tool Misuse) / #2 (Access
+// Control): without the declaration an agent inherits every harness tool.
+function validateAgentTools(name, doc) {
+  const allowed = Array.isArray(doc?.allowed_tools) ? doc.allowed_tools : null;
+  if (!allowed || !allowed.length) return { file: name, message: 'sem allowed_tools (declare as ferramentas de menor privilégio)' };
+  const forbidden = Array.isArray(doc?.forbidden_tools) ? doc.forbidden_tools : [];
+  const overlap = allowed.filter((tool) => forbidden.includes(tool));
+  if (overlap.length) return { file: name, message: `tool em allowed_tools e forbidden_tools: ${overlap.join(', ')}` };
+  return null;
+}
+
+export async function toolPermissionGate(root, architecture) {
+  if (!ruleEnabled(architecture, 'tool_permission', false)) return { name: 'agents:tool-permission', status: 'passed' };
+  const dir = path.join(root, '.nano', 'agents');
+  if (!(await exists(dir))) return { name: 'agents:tool-permission', status: 'passed' };
+  const findings = [];
+  for (const name of (await fs.readdir(dir)).filter((entry) => /\.ya?ml$/.test(entry))) {
+    const finding = validateAgentTools(name, parseYaml(await readText(path.join(dir, name))));
+    if (finding) findings.push(finding);
+  }
+  return { name: 'agents:tool-permission', status: findings.length ? 'failed' : 'passed', findings };
+}
+
 export async function branchGate(root, architecture) {
   if (!ruleEnabled(architecture, 'branch_convention', false)) return { name: 'git:branch-convention', status: 'passed' };
   const branch = await currentBranch(root);

@@ -9,3 +9,8 @@ rules:
     enabled: true
   branch_convention:
     enabled: true
+  # Gate agents:tool-permission (AIVSS Tool Misuse / Access Control). Ligado:
+  # cada .nano/agents/*.yml declara allowed_tools (menor privilégio) e nenhuma
+  # tool fica em allowed_tools e forbidden_tools ao mesmo tempo.
+  tool_permission:
+    enabled: true

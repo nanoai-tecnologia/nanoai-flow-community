@@ -6,6 +6,12 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-06
+
+### Added
+- **Gate `agents:tool-permission`: menor privilégio de ferramentas por papel (spec 009; OWASP/AIVSS Tool Misuse e Access Control).** Regra de policy `architecture.tool_permission`, default OFF (no-op). Ligada, cada `.nano/agents/*.yml` deve declarar `allowed_tools` (lista não vazia) e nenhuma tool pode ficar em `allowed_tools` e `forbidden_tools` ao mesmo tempo — o irmão de `allowed_paths` para o `tools/list` que o agente pode chamar. Severidade `high` no assess, enfileirado no mesmo `policyGates` do `agents:scope`, e classificado human-only no ciclo de evolução (plano de controle). Ligar a regra e popular `allowed_tools` é `modify_guardrails` (decisão humana). Determinístico e offline.
+- **SBOM CycloneDX + gate `supply-chain:sbom` (spec 009; OWASP A03 / AIVSS supply chain).** `nanoctl sbom` (e `nanoctl emit`) emitem `.nano/sbom.json`, inventário CycloneDX 1.5 determinístico (sem timestamp, serial derivado do digest) do conjunto travado no `package-lock.json`. O gate `supply-chain:sbom` (default ON) reprova quando o SBOM versionado não bate mais com o lockfile — dependência não entra nem sobe sem regerar o inventário; passa com aviso quando ainda não há SBOM e é no-op sem lockfile. Determinístico, offline, zero-token.
+
 ## [1.9.5] - 2026-12-03
 
 ### Added

@@ -1,6 +1,6 @@
 {
   "name": "@nanoai-tecnologia/nano-flow",
-  "version": "1.9.5",
+  "version": "1.10.0",
   "description": "Deterministic, zero-token, provider-neutral kernel for AI-First engineering.",
   "type": "module",
   "license": "Apache-2.0",
@@ -26,8 +26,8 @@
     "access": "public"
   },
   "bin": {
-    "nanoctl": "./bin/nanoctl.js",
-    "nano-flow": "./bin/nanoctl.js"
+    "nanoctl": "bin/nanoctl.js",
+    "nano-flow": "bin/nanoctl.js"
   },
   "scripts": {
     "nano": "node ./bin/nanoctl.js",

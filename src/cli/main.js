@@ -144,10 +144,10 @@ async function runCore(root, cmd, sub, rest, args) {
   if (cmd === 'mcp') return (await call('mcp', 'startMcp', root)) ?? true;
   if (cmd === 'ci' && sub === 'generate') return generateCi(root, args.provider ?? 'local');
   if (cmd === 'emit') return print(await call('emitters', 'emit', root, { ide: args.ide, dryRun: Boolean(args['dry-run']) }));
+  if (cmd === 'sbom') return print(await call('sbom', 'writeSbom', root) ?? { skipped: 'sem package-lock.json' });
   if (cmd === 'sync') return print(await call('sync', 'sync', root, { apply: Boolean(args.apply), force: Boolean(args.force) }));
   if (cmd === 'watch') return runWatch(root, sub, args);
-  if (cmd === 'override' && sub === 'add') return print(await call('overrides', 'logOverride', root, rest.join(' '), { issue: args.issue, finding: args.finding }));
-  if (cmd === 'override' && sub === 'stats') return print(await call('overrides', 'overrideStats', root));
+  if (cmd === 'override') return print(sub === 'stats' ? await call('overrides', 'overrideStats', root) : await call('overrides', 'logOverride', root, rest.join(' '), { issue: args.issue, finding: args.finding }));
   if (cmd === 'evolve') return runEvolve(root, sub, args);
   return undefined;
 }
