@@ -8,6 +8,7 @@ import { hiddenDir, isHiddenPath } from './hidden-dir.js';
 import { isManifest, testConfigSlice } from './test-manifest.js';
 import { referencedFiles } from './oracle-refs.js';
 import { runnerEntries } from './oracle-runners.js';
+import { GENERATED_DIRS } from './generated-dirs.js';
 
 // What the oracle snapshot hashes (spec 007, RF-A5-1). Each entry's hash says
 // its kind:
@@ -22,7 +23,7 @@ export const SLICE = 'slice:';
 export const REF = 'ref:';
 export const RUNNER = 'runner:';
 // Build output, dependencies and engine bookkeeping: regenerated, never walked.
-const SKIP_DIRS = new Set(['.git', 'node_modules', '.worktrees', 'dist', 'build', 'out', 'coverage', 'target', 'vendor', '.venv', 'venv', '__pycache__', '.next', '.nuxt', '.turbo', '.cache', '.tox', '.pytest_cache', '.mypy_cache', '.gradle']);
+const SKIP_DIRS = GENERATED_DIRS;
 const SKIP_PATHS = new Set(['.nano/cache', '.nano/state', '.nano/receipts']);
 const CONFIG = /^(?:(?:jest|vitest|karma|playwright|cypress|ava|wdio)\.config\.[cm]?[jt]s(?:on)?|vitest\.workspace\.[cm]?[jt]s(?:on)?|(?:karma|wdio)\.conf\.[cm]?[jt]s|jest\.setup\.[cm]?[jt]s|\.(?:mocharc|nycrc|c8rc|taprc)(?:\.(?:json|ya?ml|[cm]?js))?|pytest\.ini|\.?pytest\.toml|jasmine\.json|tox\.ini|\.coveragerc|conftest\.py|\.?codecov\.ya?ml|phpunit\.xml(?:\.dist)?)$/;
 const CONTRACT = /^\.nano\/(?:policies\/.+|permissions\.yml|commands\.yml)$/;

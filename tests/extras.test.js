@@ -43,6 +43,22 @@ test('detectStacksDetailed: monorepo com apps de stacks diferentes', async () =>
   assert.ok(byDir['apps/web'].includes('node'));
 });
 
+test('detectStacksDetailed: não escopa diretórios de build (Next.js grava package.json em .next)', async () => {
+  const root = await dir();
+  await writeFile(path.join(root, 'package.json'), '{"name":"web","dependencies":{"next":"^14"}}');
+  // Next.js writes its own package.json into the build output; without skipping
+  // it the scan detects a `node` stack in .next and scopes AGENTS.md/CLAUDE.md
+  // there, failing the context:lockfile gate.
+  await mkdir(path.join(root, '.next/types'), { recursive: true });
+  await writeFile(path.join(root, '.next/package.json'), '{"name":"next-build","type":"module"}');
+  await writeFile(path.join(root, '.next/types/package.json'), '{"type":"module"}');
+  await mkdir(path.join(root, 'coverage'), { recursive: true });
+  await writeFile(path.join(root, 'coverage/package.json'), '{"name":"cov"}');
+  const dirs = (await detectStacksDetailed(root)).map((d) => d.dir);
+  assert.ok(dirs.includes('.'), 'o próprio root deve ser escopado');
+  assert.ok(!dirs.some((d) => d === '.next' || d.startsWith('.next/') || d === 'coverage' || d.startsWith('coverage/')), `dir de build vazou no escopo: ${dirs.join(', ')}`);
+});
+
 test('bench: gera BENCH.md com tasks da stack + genéricas e protocolo', async () => {
   const root = await dir();
   await writeFile(path.join(root, 'requirements.txt'), 'flask\n');

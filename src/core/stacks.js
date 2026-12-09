@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import { readText, exists } from './fs.js';
 import { globToRegex } from './scope.js';
 import { STACK_DEFS } from './stack-defs.js';
+import { GENERATED_DIRS } from './generated-dirs.js';
 
 // Data-driven detection engine: no stack name lives here. Rules come from
 // stack-defs.js + .nano/stacks.json (per-project extension, same format).
@@ -69,7 +70,9 @@ export async function primaryStack(root) {
   return stacks[0] ?? null;
 }
 
-const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', '.worktrees', 'vendor', '.nano', 'docs', 'tests', 'specs']);
+// Generated dirs (shared) plus the project-structure dirs a stack scan never
+// descends into: the contract, docs, tests and specs are not app source.
+const SKIP_DIRS = new Set([...GENERATED_DIRS, '.nano', 'docs', 'tests', 'specs']);
 const DETAIL_CAP = 30;
 
 async function subdirs(root, depth) {
