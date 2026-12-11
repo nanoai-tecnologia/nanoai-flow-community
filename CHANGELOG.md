@@ -6,6 +6,14 @@ Nano AI Code Community — kernel determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-11
+
+### Documentação
+- **Spec 010 — economia de tokens no `emit` do contrato.** Entra o pacote de especificação da estratégia de redução de tokens na emissão do contrato operacional (`specs/010-economia-tokens-emit-contrato/`: spec, requirements, critérios de aceite, DoD, plano de execução e contratos). Release docs-only: nenhuma mudança de runtime, comportamento, policy, gate ou ferramenta MCP em relação à 1.10.0.
+
+### Notas
+- **Fix de timeout do consumo resiliente: avaliado e descartado nesta linha.** O ajuste de timeout de consumo (ADR 0013) foi analisado e **não** entra no Community — o kernel já traz cap de 600s e stretch load-aware no cliente resiliente do SCM (ver 1.9.5, F8/F8b), cobrindo o caso sem mudança adicional.
+
 ## [1.10.0] - 2026-12-06
 
 ### Added
