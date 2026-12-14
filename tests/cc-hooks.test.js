@@ -115,13 +115,18 @@ test('pre-bash emitido em .nano/hooks é idêntico ao template do gerador (sem d
   assert.equal(lf(emitted), lf(gateScriptTargets()[1].content));
 });
 
+// Write every hook script so the pre-bash import of ./org-commands.mjs resolves.
+function writeHooks(dir) {
+  for (const target of gateScriptTargets()) {
+    if (target.file.startsWith('.nano/hooks/')) writeFileSync(path.join(dir, path.basename(target.file)), target.content);
+  }
+}
+
 // Cross-worktree: the hook must read the branch where the commit runs, not the
-// hook process cwd (the main checkout). Otherwise a commit from a worktree reads
-// main and is a false positive. The direct-commit-on-main block stays.
+// hook process cwd (main). Otherwise a commit from a worktree is a false positive.
 function runPreBash(dir, command, cwd) {
-  const script = path.join(dir, 'pre-bash.mjs');
-  writeFileSync(script, gateScriptTargets()[1].content);
-  return spawnSync(process.execPath, [script], { input: JSON.stringify({ tool_input: { command }, cwd }), encoding: 'utf8' });
+  writeHooks(dir);
+  return spawnSync(process.execPath, [path.join(dir, 'pre-bash.mjs')], { input: JSON.stringify({ tool_input: { command }, cwd }), encoding: 'utf8' });
 }
 
 test('pre-bash resolve o branch na worktree do comando, não no checkout do hook', () => {
@@ -150,12 +155,13 @@ test('pre-bash resolve o branch na worktree do comando, não no checkout do hook
   }
 });
 
-test('ccHookTargets emite settings create-only e dois scripts determinísticos', () => {
+test('ccHookTargets emite settings create-only e três scripts determinísticos', () => {
   const targets = ccHookTargets();
   assert.deepEqual(targets.map((target) => target.file), [
     '.claude/settings.json',
     '.nano/hooks/stop-gate.mjs',
-    '.nano/hooks/pre-bash.mjs'
+    '.nano/hooks/pre-bash.mjs',
+    '.nano/hooks/org-commands.mjs'
   ]);
   assert.equal(targets[0].createOnly, true);
   const settings = JSON.parse(targets[0].content);
@@ -170,9 +176,8 @@ test('ccHookTargets emite settings create-only e dois scripts determinísticos',
 function runGateBash(command) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'nano-pre-bash-'));
   try {
-    const hook = path.join(dir, 'pre-bash.mjs');
-    writeFileSync(hook, gateScriptTargets()[1].content);
-    const result = spawnSync(process.execPath, [hook], { cwd: dir, input: JSON.stringify({ tool_input: { command } }), encoding: 'utf8' });
+    writeHooks(dir);
+    const result = spawnSync(process.execPath, [path.join(dir, 'pre-bash.mjs')], { cwd: dir, input: JSON.stringify({ tool_input: { command } }), encoding: 'utf8' });
     return { status: result.status, stderr: result.stderr };
   } finally {
     rmSync(dir, { recursive: true, force: true });

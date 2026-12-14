@@ -22,6 +22,7 @@ const BUDGET = {
   'src/core/kernel-update.js': 'consulta a versao publicada no registry; opt-in por --check-update, e o dado que sai e o nome do pacote',
   'src/core/git.js': 'executa o git do projeto; fetch/push vao para o remote que o projeto ja tem configurado',
   'src/core/receipt-sign.js': 'ssh-keygen -Y sign/verify assina e verifica receipts localmente (spec 007 C3); o ssh-keygen nao abre conexao e nada sai da maquina',
+  'src/core/org-commands.js': 'ssh-keygen -Y verify confere a assinatura dos pacotes de comando da organizacao antes de o bash-gate aplica-los (GRD-03, reuso do contrato GRD-02); o ssh-keygen nao abre conexao e nada sai da maquina',
   'src/core/cc-hooks.js': 'o hook Stop gerado roda git rev-parse --show-toplevel (raiz do projeto, local) e o nanoctl check do proprio projeto; nada sai da maquina',
 };
 
