@@ -1,6 +1,19 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+const ALLOW_MARKER = "nano:allow-destructive";
+const DENY_RULES = [
+  { name: "rm-rf", re: /\brm\b(?=(?:\s+\S+)*\s+-\S*r)(?=(?:\s+\S+)*\s+-\S*f)/i, message: "remoção recursiva forçada (rm -rf)" },
+  { name: "curl-pipe-sh", re: /\b(?:curl|wget)\b[^|]*\|\s*(?:sudo\s+)?(?:sh|bash|zsh|dash)\b/i, message: "download canalizado direto para shell (curl | sh)" },
+  { name: "mkfs", re: /\bmkfs(?:\.\w+)?\b/i, message: "formatação de sistema de arquivos (mkfs)" },
+  { name: "dd-disk", re: /\bdd\b[^|]*\bof=\/dev\/(?:sd|nvme|hd|disk|vd)/i, message: "escrita bruta em disco (dd of=/dev/...)" },
+  { name: "disk-write", re: />\s*\/dev\/(?:sd|nvme|hd|disk|vd)/i, message: "redirecionamento para dispositivo de bloco (> /dev/...)" },
+  { name: "fork-bomb", re: /:\s*\(\s*\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:/, message: "fork bomb" },
+  { name: "chmod-777", re: /\bchmod\s+(?:-\S+\s+)*(?:0?777|a=rwx|a\+rwx|ugo\+rwx)\b/i, message: "permissão aberta a todos (chmod 777)" },
+  { name: "git-force-push", re: /\bgit\s+push\b[^|;&]*?(?:--force(?!-with-lease)\b|(?:\s|^)-f\b)/i, message: "git push --force (use --force-with-lease ou rode manualmente)", ask: true },
+  { name: "git-reset-hard", re: /\bgit\s+reset\b[^|;&]*--hard\b/i, message: "git reset --hard descarta trabalho (rode manualmente)", ask: true },
+  { name: "git-clean", re: /\bgit\s+clean\b[^|;&]*\s-\S*f/i, message: "git clean -f apaga arquivos não rastreados (rode manualmente)", ask: true }
+];
 let payload = {};
 try {
   payload = JSON.parse(readFileSync(0, 'utf8')) ?? {};
@@ -8,6 +21,14 @@ try {
   process.exit(0);
 }
 const command = payload?.tool_input?.command ?? '';
+if (command && !command.includes(ALLOW_MARKER)) {
+  for (const rule of DENY_RULES) {
+    if (rule.re.test(command)) {
+      console.error(`nano: comando bloqueado (${rule.name}): ${rule.message}.${rule.ask ? ' Requer execução humana — rode manualmente se for intencional.' : ''} Escape: ${ALLOW_MARKER}.`);
+      process.exit(2);
+    }
+  }
+}
 if (!/\bgit\b[^|;&]*\bcommit\b/.test(command)) process.exit(0);
 // Resolve the branch in the directory where the command runs (the worktree),
 // not the hook process cwd (the main checkout): otherwise a commit from a
