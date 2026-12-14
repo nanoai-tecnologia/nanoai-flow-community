@@ -2,6 +2,7 @@ import { parseYaml } from './yaml.js';
 import { readHistory } from './history.js';
 import { taskDiff, baseContent, currentContent, addedLines } from './diff.js';
 import { hiddenDir, isHiddenPath } from './hidden-dir.js';
+import { policySignatureFindings } from './policy-sign.js';
 
 // Oracle tamper gate (spec 005, RF-25..RF-27; blueprint P1). The cheapest way
 // for an agent to turn a red check green is to weaken the check itself: delete
@@ -10,7 +11,7 @@ import { hiddenDir, isHiddenPath } from './hidden-dir.js';
 // its base and fails on each of those, in any tier. Only a human override
 // recorded for that issue and that finding releases it.
 
-export const TAMPER_KINDS = ['test-removed', 'test-emptied', 'skip-added', 'oracle-bypass', 'threshold-lowered', 'policy-edited', 'test-command-changed', 'hidden-edited'];
+export const TAMPER_KINDS = ['test-removed', 'test-emptied', 'skip-added', 'oracle-bypass', 'threshold-lowered', 'policy-edited', 'test-command-changed', 'hidden-edited', 'policy-sig-invalid'];
 
 // Spec 008 (03-2): markers of an oracle bypass in a test's added lines. Unlike
 // ordinary mocking (mock.patch/monkeypatch are common and legit), these have no
@@ -152,12 +153,17 @@ export function tamperFix(item, issue) {
   return `${item.file}: ${item.kind} (${item.detail}) — reverta e repita o check; só se for intencional, um humano libera: nanoctl override add --issue ${issue ?? '<id>'} --finding ${findingKey(item)} "<motivo>"`;
 }
 
+// GRD-02: policy signatures are state-level, not diff-level — they hold even
+// when there is no diff (a policy weakened on the base carries no signature of
+// a trusted signer). So they are measured before the no-diff shortcut, and the
+// shortcut only applies when there is also nothing to verify.
 export async function tamperGate(root, options = {}) {
+  const sigFindings = await policySignatureFindings(root);
   const diff = await taskDiff(root, options.base, options.memo);
-  if (!diff) return { name: 'oracle:tamper', status: 'passed', message: 'sem git ou sem base: diff não medido', findings: [] };
+  if (!diff && !sigFindings.length) return { name: 'oracle:tamper', status: 'passed', message: 'sem git ou sem base: diff não medido', findings: [] };
   const released = await releasedFindings(root, options.issue);
-  const all = await tamperFindings(root, diff);
+  const all = [...(diff ? await tamperFindings(root, diff) : []), ...sigFindings];
   const findings = all.filter((item) => !released.has(findingKey(item)));
-  const gate = { name: 'oracle:tamper', status: findings.length ? 'failed' : 'passed', base: diff.base, findings, released: all.length - findings.length };
+  const gate = { name: 'oracle:tamper', status: findings.length ? 'failed' : 'passed', base: diff?.base, findings, released: all.length - findings.length };
   return findings.length ? { ...gate, fix: findings.slice(0, 3).map((item) => tamperFix(item, options.issue)) } : gate;
 }
