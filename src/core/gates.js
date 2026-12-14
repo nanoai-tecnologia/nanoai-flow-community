@@ -11,6 +11,7 @@ import { readBaseline, applyBaseline, writeBaseline, violationSignatures } from 
 import { checkScope } from './scope.js';
 import { subtaskScopeGate } from './dag-scope.js';
 import { neutralityGate } from './neutrality.js';
+import { archFitnessGate } from './arch-fitness.js';
 import { observability } from './observability.js';
 import { verificationProof } from './verification.js';
 import { tamperGate } from './tamper.js';
@@ -62,7 +63,8 @@ async function policyGates(root, quality, security, architecture, files) {
     contextGates(root, quality),
     neutralityGate(root),
     observabilityGate(root),
-    sbomGate(root, security)
+    sbomGate(root, security),
+    archFitnessGate(root, architecture, files) // QG-02: baseline/shrink-only via applyBaseline
   ];
   return (await Promise.all(pending)).filter(Boolean).flat();
 }

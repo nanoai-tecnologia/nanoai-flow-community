@@ -5,7 +5,8 @@ import { judgedFor } from './judged-tree.js';
 import { readIntegrity } from './integrity.js';
 import { expandLine } from './receipt-format.js';
 import { cryptoInventory } from './pqc.js';
-import { readPolicy } from './policy.js';
+import { readPolicy, readArchitecture } from './policy.js';
+import { parseFitness, fitnessDigest } from './arch-fitness.js';
 
 // in-toto Statement v1 of a receipt (spec 007, C3, RF-C3-1): the receipt names
 // the tree it verified (git tree of HEAD plus the stateId of the whole working
@@ -73,11 +74,23 @@ function maintainabilitySnapshot(check) {
   return gate?.snapshot ? gate.snapshot : null;
 }
 
+// QG-02: the architecture:fitness gate carried into the receipt — the digest of
+// the layer rules, the mode, and the forbidden-edge count the check saw (after
+// baseline). Absent when the gate is off. Static; no project code is executed.
+async function archSnapshot(root, check) {
+  const raw = (await readArchitecture(root).catch(() => null))?.rules?.fitness;
+  if (!raw || !(raw.enabled ?? true)) return null;
+  const policy = parseFitness(raw);
+  const gate = (check?.checks ?? []).find((item) => item.name === 'architecture:fitness');
+  const violations = (gate?.findings ?? gate?.advisories ?? []).length;
+  return { digest: fitnessDigest(policy), mode: policy.mode, violations };
+}
+
 /** Compact `intoto` field of a new receipt. `check` is the raw check (real command lines). */
 export async function statementFields(root, check, { tree, issue } = {}) {
-  const [commands, oracle, pqc] = await Promise.all([commandKeys(root, check), oracleHash(root, issue), pqcSnapshot(root)]);
+  const [commands, oracle, pqc, arch] = await Promise.all([commandKeys(root, check), oracleHash(root, issue), pqcSnapshot(root), archSnapshot(root, check)]);
   const maintainability = maintainabilitySnapshot(check);
-  const intoto = { ...(tree ? { tree } : {}), ...(Object.keys(commands).length ? { commands } : {}), ...(oracle ? { oracle } : {}), pqc, ...(maintainability ? { maintainability } : {}) };
+  const intoto = { ...(tree ? { tree } : {}), ...(Object.keys(commands).length ? { commands } : {}), ...(oracle ? { oracle } : {}), pqc, ...(maintainability ? { maintainability } : {}), ...(arch ? { arch } : {}) };
   return Object.keys(intoto).length ? { intoto } : {};
 }
 
@@ -94,7 +107,7 @@ function predicateOf(receipt) {
     gates: (receipt.checks ?? []).map((item) => ({ name: item.name, status: item.status })),
     commands: Object.entries(intoto.commands ?? {}).map(([name, key]) => ({ name, key: `sha256:${key}` })),
     ...(receipt.cached?.length ? { cached: receipt.cached } : {}), harness: receipt.harness ?? null,
-    oracleSnapshot: intoto.oracle ? `sha256:${intoto.oracle}` : null, ...(intoto.pqc ? { pqc: intoto.pqc } : {}), ...(intoto.maintainability ? { maintainability: intoto.maintainability } : {}), prev: receipt.prev ?? null, createdAt: receipt.createdAt
+    oracleSnapshot: intoto.oracle ? `sha256:${intoto.oracle}` : null, ...(intoto.pqc ? { pqc: intoto.pqc } : {}), ...(intoto.maintainability ? { maintainability: intoto.maintainability } : {}), ...(intoto.arch ? { arch: intoto.arch } : {}), prev: receipt.prev ?? null, createdAt: receipt.createdAt
   };
 }
 
