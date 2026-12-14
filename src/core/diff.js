@@ -101,3 +101,23 @@ export async function addedLines(root, base, rel) {
   const result = await gitRun(root, ['diff', '--no-renames', '-U0', base, '--', rel]);
   return (result.stdout ?? '').split(/\r?\n/).filter((line) => line.startsWith('+') && !line.startsWith('+++')).map((line) => line.slice(1));
 }
+
+// Added lines with their new-side line number ([{ line, text }]), so a gate can
+// scope a metric to the lines the task actually touched (Sonar new-code). The
+// hunk header `@@ -a,b +c,d @@` gives the first new-side line; each added line
+// advances it, each context/removed line between hunks is skipped by -U0.
+export function parseAddedLineNumbers(diff) {
+  const out = [];
+  let cursor = 0;
+  for (const line of String(diff).split(/\r?\n/)) {
+    const hunk = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    if (hunk) { cursor = Number(hunk[1]); continue; }
+    if (line.startsWith('+') && !line.startsWith('+++')) { out.push({ line: cursor, text: line.slice(1) }); cursor += 1; }
+  }
+  return out;
+}
+
+export async function addedLinesWithNumbers(root, base, rel) {
+  const result = await gitRun(root, ['diff', '--no-renames', '-U0', base, '--', rel]);
+  return parseAddedLineNumbers(result.stdout ?? '');
+}
