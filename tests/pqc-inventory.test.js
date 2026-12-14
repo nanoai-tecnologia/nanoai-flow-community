@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { scanCrypto, cryptoInventory } from '../src/core/pqc.js';
+import { scanCrypto, cryptoInventory, renderInventory } from '../src/core/pqc.js';
 
 // spec 009: crypto inventory for PQC-readiness. scanCrypto is the pure core:
 // given file contents and detectors, classify public-key usage by role/status.
@@ -53,4 +53,47 @@ test('cryptoInventory on a project without public-key crypto returns an empty in
 
   assert.equal(result.inventory.length, 0);
   assert.deepEqual(result.counts.byStatus, {});
+});
+
+test('cryptoInventory scans code files, ignores prose docs', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'nano-pqc-'));
+  await mkdir(path.join(dir, 'src'), { recursive: true });
+  await writeFile(path.join(dir, 'src', 'a.js'), "crypto.createECDH('prime256v1')");
+  await writeFile(path.join(dir, 'notes.md'), 'We should migrate ECDH and ML-KEM someday.');
+
+  const result = await cryptoInventory(dir, { visible: null });
+  const files = result.inventory.map((entry) => entry.file);
+
+  assert.deepEqual(files, ['src/a.js']);
+});
+
+test('cryptoInventory marks manifest matches as dependency source', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'nano-pqc-'));
+  await writeFile(path.join(dir, 'requirements.txt'), 'ecdsa==0.19.0\n');
+
+  const result = await cryptoInventory(dir, { visible: null });
+
+  assert.equal(result.inventory.length, 1);
+  assert.equal(result.inventory[0].source, 'dependency');
+  assert.equal(result.inventory[0].primitive, 'ecdsa');
+});
+
+test('renderInventory groups by status, shows file:line, and summarizes roles', () => {
+  const result = scanCrypto([
+    { path: 'sign.js', content: "crypto.generateKeyPairSync('rsa')", source: 'code' },
+    { path: 'kex.js', content: "crypto.createECDH('prime256v1')", source: 'code' }
+  ]);
+
+  const text = renderInventory(result);
+
+  assert.match(text, /quantum-vulnerable \(2\)/);
+  assert.match(text, /kex\.js:1 ecdh \[key-exchange\]/);
+  assert.match(text, /signature: 1/);
+  assert.match(text, /key-exchange: 1/);
+});
+
+test('renderInventory on an empty inventory reports no public-key crypto', () => {
+  const text = renderInventory({ pqcInventoryVersion: '1.0', inventory: [], counts: { byRole: {}, byStatus: {} } });
+
+  assert.match(text, /nenhum primitivo de chave p[úu]blica/i);
 });

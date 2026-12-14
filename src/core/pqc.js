@@ -4,8 +4,18 @@
 
 import path from 'node:path';
 import { listFiles, readText } from './fs.js';
+import { isCodeFile } from './policy.js';
 
 export const PQC_INVENTORY_VERSION = '1.0';
+
+// Dependency manifests scanned by name (lowercased basename). source: dependency.
+const MANIFESTS = new Set(['package.json', 'package-lock.json', 'requirements.txt', 'pyproject.toml', 'go.mod', 'go.sum', 'cargo.toml', 'gemfile', 'composer.json', 'pom.xml', 'build.gradle']);
+
+// What a file is for inventory: 'code', 'dependency', or null (skip prose/docs).
+function fileSource(rel) {
+  if (MANIFESTS.has(rel.split('/').pop().toLowerCase())) return 'dependency';
+  return isCodeFile(rel) ? 'code' : null;
+}
 
 // Built-in detectors. Advanced packs add more via stack-defs `cryptoDetectors`.
 // role: key-exchange | signature | key-encapsulation. status: quantum-vulnerable | pqc.
@@ -48,15 +58,35 @@ export function scanCrypto(files, detectors = DEFAULT_CRYPTO_DETECTORS) {
   return { pqcInventoryVersion: PQC_INVENTORY_VERSION, inventory, counts: countBy(inventory) };
 }
 
+function groupByStatus(inventory) {
+  const groups = {};
+  for (const entry of inventory) (groups[entry.status] ??= []).push(entry);
+  return groups;
+}
+
+// Human block for `nanoctl inspect pqc` (no --json). pt-BR output (CLAUDE.md §9).
+export function renderInventory(result) {
+  const { inventory, counts } = result;
+  if (!inventory.length) return 'Inventário de cripto: nenhum primitivo de chave pública encontrado.';
+  const lines = ['Inventário de cripto (PQC-readiness)'];
+  for (const [status, entries] of Object.entries(groupByStatus(inventory))) {
+    lines.push(`  ${status} (${entries.length}):`);
+    for (const entry of entries) lines.push(`    ${entry.file}:${entry.line} ${entry.primitive} [${entry.role}] (confiança ${entry.confidence})`);
+  }
+  lines.push(`  por papel: ${Object.entries(counts.byRole).map(([role, n]) => `${role}: ${n}`).join(', ')}`);
+  return lines.join('\n');
+}
+
 // Offline inventory over a project's visible files (git view, minus build dirs).
 // No network, no execution of the project's code (CA-NO-DEP).
 export async function cryptoInventory(root, options = {}) {
   const detectors = options.detectors ?? DEFAULT_CRYPTO_DETECTORS;
   const absolute = await listFiles(root, options);
-  const files = await Promise.all(absolute.map(async (abs) => ({
-    path: path.relative(root, abs).split(path.sep).join('/'),
-    content: await readText(abs),
-    source: 'code'
-  })));
-  return scanCrypto(files, detectors);
+  const scannable = [];
+  for (const abs of absolute) {
+    const rel = path.relative(root, abs).split(path.sep).join('/');
+    const source = fileSource(rel);
+    if (source) scannable.push({ path: rel, content: await readText(abs), source });
+  }
+  return scanCrypto(scannable, detectors);
 }
