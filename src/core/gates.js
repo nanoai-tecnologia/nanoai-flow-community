@@ -15,6 +15,8 @@ import { observability } from './observability.js';
 import { verificationProof } from './verification.js';
 import { tamperGate } from './tamper.js';
 import { pqcGate } from './pqc-gate.js';
+import { newCodeGate } from './newcode-gate.js';
+import { duplicationGate } from './duplication-gate.js';
 import { depsGate } from './deps-verify.js';
 import { sbomGate } from './sbom.js';
 import { lockGate, mcpVersionGate } from './config-lock.js';
@@ -132,6 +134,10 @@ async function appendExecutionGates(root, quality, options, checks) {
   await verificationProofGate(root, quality, checks, options);
   checks.push(await tamperGate(root, { issue: options.issue, base: options.base, memo: options.memo }));
   checks.push(await pqcGate(root, { base: options.base, memo: options.memo })); // spec 009: PQC-readiness (advisory by default)
+  // QG-01/QG-03: new-code quality gates. Opt-in — null (nothing pushed) until quality.yml declares the rule.
+  for (const gate of await Promise.all([newCodeGate(root, { base: options.base, memo: options.memo }), duplicationGate(root, { base: options.base, memo: options.memo })])) {
+    if (gate) checks.push(gate);
+  }
   checks.push(await hiddenGitGate(root)); // spec 008 F3: hidden must not be recoverable from the worktree git
   checks.push(...await snapshotChecks(root, options.issue, { base: options.base, memo: options.memo }));
   if (!options.skipProjectCommands && projectReady) await runProjectCommand(root, options, checks);
