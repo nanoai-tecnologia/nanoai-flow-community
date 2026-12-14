@@ -97,7 +97,16 @@
       "properties": {
         "tree": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
         "commands": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" } },
-        "oracle": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        "oracle": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "pqc": {
+          "description": "Spec 009 CA-RECEIPT: PQC posture attested by the receipt. digest = sha256 of the crypto inventory, mode = the pqc:readiness gate mode, counts = how many public-key primitives are quantum-vulnerable vs. already PQC.",
+          "type": "object",
+          "properties": {
+            "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "mode": { "type": "string", "enum": ["advisory", "enforce"] },
+            "counts": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } }
+          }
+        }
       }
     },
     "cached": {

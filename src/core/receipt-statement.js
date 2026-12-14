@@ -4,6 +4,8 @@ import { cacheKey, toolchainId } from './check-cache.js';
 import { judgedFor } from './judged-tree.js';
 import { readIntegrity } from './integrity.js';
 import { expandLine } from './receipt-format.js';
+import { cryptoInventory } from './pqc.js';
+import { readPolicy } from './policy.js';
 
 // in-toto Statement v1 of a receipt (spec 007, C3, RF-C3-1): the receipt names
 // the tree it verified (git tree of HEAD plus the stateId of the whole working
@@ -51,10 +53,22 @@ async function oracleHash(root, issue) {
   return files ? createHash('sha256').update(JSON.stringify(files)).digest('hex') : null;
 }
 
+// PQC posture (spec 009, CA-RECEIPT): digest of the crypto inventory, the gate
+// mode, and the vulnerable/pqc counts. Static and offline; no crypto performed.
+async function pqcSnapshot(root) {
+  const [result, policy] = await Promise.all([cryptoInventory(root), readPolicy(root, 'pqc')]);
+  const byStatus = result.counts?.byStatus ?? {};
+  return {
+    digest: createHash('sha256').update(JSON.stringify(result.inventory)).digest('hex'),
+    mode: policy.mode === 'enforce' ? 'enforce' : 'advisory',
+    counts: { quantumVulnerable: byStatus['quantum-vulnerable'] ?? 0, pqc: byStatus.pqc ?? 0 }
+  };
+}
+
 /** Compact `intoto` field of a new receipt. `check` is the raw check (real command lines). */
 export async function statementFields(root, check, { tree, issue } = {}) {
-  const [commands, oracle] = await Promise.all([commandKeys(root, check), oracleHash(root, issue)]);
-  const intoto = { ...(tree ? { tree } : {}), ...(Object.keys(commands).length ? { commands } : {}), ...(oracle ? { oracle } : {}) };
+  const [commands, oracle, pqc] = await Promise.all([commandKeys(root, check), oracleHash(root, issue), pqcSnapshot(root)]);
+  const intoto = { ...(tree ? { tree } : {}), ...(Object.keys(commands).length ? { commands } : {}), ...(oracle ? { oracle } : {}), pqc };
   return Object.keys(intoto).length ? { intoto } : {};
 }
 
@@ -71,7 +85,7 @@ function predicateOf(receipt) {
     gates: (receipt.checks ?? []).map((item) => ({ name: item.name, status: item.status })),
     commands: Object.entries(intoto.commands ?? {}).map(([name, key]) => ({ name, key: `sha256:${key}` })),
     ...(receipt.cached?.length ? { cached: receipt.cached } : {}), harness: receipt.harness ?? null,
-    oracleSnapshot: intoto.oracle ? `sha256:${intoto.oracle}` : null, prev: receipt.prev ?? null, createdAt: receipt.createdAt
+    oracleSnapshot: intoto.oracle ? `sha256:${intoto.oracle}` : null, ...(intoto.pqc ? { pqc: intoto.pqc } : {}), prev: receipt.prev ?? null, createdAt: receipt.createdAt
   };
 }
 
