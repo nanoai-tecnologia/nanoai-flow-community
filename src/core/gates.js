@@ -20,6 +20,7 @@ import { newCodeGate } from './newcode-gate.js';
 import { duplicationGate } from './duplication-gate.js';
 import { maintainabilityGate } from './maintainability-gate.js';
 import { propertyGate } from './property-gate.js';
+import { specContractsGate } from './spec-contracts.js';
 import { depsGate } from './deps-verify.js';
 import { sbomGate } from './sbom.js';
 import { lockGate, mcpVersionGate } from './config-lock.js';
@@ -140,8 +141,8 @@ async function appendExecutionGates(root, quality, options, checks) {
   checks.push(await pqcGate(root, { base: options.base, memo: options.memo })); // spec 009: PQC-readiness (advisory by default)
   // QG-01/QG-03/QG-06/QG-04: new-code quality gates. Opt-in — null (nothing pushed) until quality.yml declares the rule.
   const opt = { base: options.base, memo: options.memo };
-  const propertyOpt = { ...opt, skipProjectCommands: options.skipProjectCommands };
-  for (const gate of await Promise.all([newCodeGate(root, opt), duplicationGate(root, opt), maintainabilityGate(root, opt), propertyGate(root, propertyOpt)])) {
+  const cmdOpt = { ...opt, skipProjectCommands: options.skipProjectCommands };
+  for (const gate of await Promise.all([newCodeGate(root, opt), duplicationGate(root, opt), maintainabilityGate(root, opt), propertyGate(root, cmdOpt), specContractsGate(root, cmdOpt)])) {
     if (gate) checks.push(gate);
   }
   checks.push(await hiddenGitGate(root)); // spec 008 F3: hidden must not be recoverable from the worktree git
