@@ -14,6 +14,7 @@ import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
 import { verificationProof } from './verification.js';
 import { tamperGate } from './tamper.js';
+import { pqcGate } from './pqc-gate.js';
 import { depsGate } from './deps-verify.js';
 import { sbomGate } from './sbom.js';
 import { lockGate, mcpVersionGate } from './config-lock.js';
@@ -130,6 +131,7 @@ async function appendExecutionGates(root, quality, options, checks) {
   await scopeGate(root, options, checks);
   await verificationProofGate(root, quality, checks, options);
   checks.push(await tamperGate(root, { issue: options.issue, base: options.base, memo: options.memo }));
+  checks.push(await pqcGate(root, { base: options.base, memo: options.memo })); // spec 009: PQC-readiness (advisory by default)
   checks.push(await hiddenGitGate(root)); // spec 008 F3: hidden must not be recoverable from the worktree git
   checks.push(...await snapshotChecks(root, options.issue, { base: options.base, memo: options.memo }));
   if (!options.skipProjectCommands && projectReady) await runProjectCommand(root, options, checks);

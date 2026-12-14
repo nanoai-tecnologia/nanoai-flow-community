@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { scanCrypto, cryptoInventory, renderInventory } from '../src/core/pqc.js';
+import { scanCrypto, cryptoInventory, renderInventory, inspectPqc } from '../src/core/pqc.js';
+import { initGit } from './flow-fixture.js';
 
 // spec 009: crypto inventory for PQC-readiness. scanCrypto is the pure core:
 // given file contents and detectors, classify public-key usage by role/status.
@@ -96,4 +97,18 @@ test('renderInventory on an empty inventory reports no public-key crypto', () =>
   const text = renderInventory({ pqcInventoryVersion: '1.0', inventory: [], counts: { byRole: {}, byStatus: {} } });
 
   assert.match(text, /nenhum primitivo de chave p[úu]blica/i);
+});
+
+test('inspectPqc renders text by default and raw json on demand', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'nano-pqc-'));
+  await mkdir(path.join(dir, 'src'), { recursive: true });
+  await writeFile(path.join(dir, 'src', 'a.js'), "crypto.createECDH('prime256v1')");
+  initGit(dir);
+
+  const text = await inspectPqc(dir);
+  const json = await inspectPqc(dir, { json: true });
+
+  assert.match(text, /ecdh/);
+  assert.equal(json.pqcInventoryVersion, '1.0');
+  assert.ok(json.inventory.some((entry) => entry.primitive === 'ecdh'));
 });

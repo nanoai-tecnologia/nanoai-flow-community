@@ -12,7 +12,7 @@ export const PQC_INVENTORY_VERSION = '1.0';
 const MANIFESTS = new Set(['package.json', 'package-lock.json', 'requirements.txt', 'pyproject.toml', 'go.mod', 'go.sum', 'cargo.toml', 'gemfile', 'composer.json', 'pom.xml', 'build.gradle']);
 
 // What a file is for inventory: 'code', 'dependency', or null (skip prose/docs).
-function fileSource(rel) {
+export function cryptoFileSource(rel) {
   if (MANIFESTS.has(rel.split('/').pop().toLowerCase())) return 'dependency';
   return isCodeFile(rel) ? 'code' : null;
 }
@@ -77,6 +77,12 @@ export function renderInventory(result) {
   return lines.join('\n');
 }
 
+// `nanoctl inspect pqc [--json]`: the inventory, rendered or raw (spec 009).
+export async function inspectPqc(root, { json } = {}) {
+  const result = await cryptoInventory(root);
+  return json ? result : renderInventory(result);
+}
+
 // Offline inventory over a project's visible files (git view, minus build dirs).
 // No network, no execution of the project's code (CA-NO-DEP).
 export async function cryptoInventory(root, options = {}) {
@@ -85,7 +91,7 @@ export async function cryptoInventory(root, options = {}) {
   const scannable = [];
   for (const abs of absolute) {
     const rel = path.relative(root, abs).split(path.sep).join('/');
-    const source = fileSource(rel);
+    const source = cryptoFileSource(rel);
     if (source) scannable.push({ path: rel, content: await readText(abs), source });
   }
   return scanCrypto(scannable, detectors);

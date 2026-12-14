@@ -50,12 +50,6 @@ async function printStats(stats, args) {
   return stats;
 }
 
-// `nanoctl inspect pqc [--json]` — crypto inventory for PQC-readiness (spec 009).
-async function printInventory(root, args) {
-  const inventory = await call('pqc', 'cryptoInventory', root);
-  return print(args.json ? inventory : await call('pqc', 'renderInventory', inventory));
-}
-
 function receiptOptions(args) {
   const decisions = args.decisions ? JSON.parse(readFileSync(path.resolve(args.decisions), 'utf8')) : undefined;
   return { ...checkOptions(args), issue: args.issue, detail: args.detail, decisions, usageFile: args['usage-from'] ? path.resolve(args['usage-from']) : undefined };
@@ -139,8 +133,7 @@ async function runGovernance(root, cmd, sub, rest, args) {
 
 async function runCore(root, cmd, sub, rest, args) {
   if (cmd === 'init') return print(await call('init', 'initProject', root, { ...args, dryRun: Boolean(args['dry-run']) }));
-  if (cmd === 'inspect' && sub === 'pqc') return printInventory(root, args);
-  if (cmd === 'detect' || cmd === 'inspect') return print(await call('inspect', 'inspectForCli', root, args));
+  if (cmd === 'detect' || cmd === 'inspect') return print(cmd === 'inspect' && sub === 'pqc' ? await call('pqc', 'inspectPqc', root, { json: args.json }) : await call('inspect', 'inspectForCli', root, args));
   if (cmd === 'doctor') return doctor(root, args);
   if (cmd === 'commands' && sub === 'list') return print(await call('commands', 'listCommands', root));
   if (cmd === 'commands' && sub === 'run') return printWithExit(await call('affectedRun', 'runCatalogCommand', root, rest[0], { affected: Boolean(args.affected), base: args.base }), (result) => result.ok);
