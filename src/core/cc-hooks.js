@@ -1,6 +1,10 @@
 // Native coding-host hooks emitted by the kernel.
 // Stop blocks completion when the deterministic check fails.
-// PreToolUse blocks a direct commit on main/master.
+// PreToolUse classifies the Bash command before it runs: a destructive command
+// (rm -rf, curl | sh, mkfs, fork bomb, git --force/reset --hard/clean -f) is
+// blocked, and a direct commit on main/master is blocked. The destructive
+// patterns come from one source — ./bash-gate.js — inlined into the emitted,
+// self-contained hook (umbrella ADR 0012).
 // Exit 2 is accepted by the Claude Code and Codex hook protocols.
 // Stop with stop_hook_active=true has already blocked once: release it so the
 // host does not loop when the red check depends on a human decision. Empty or
@@ -13,6 +17,8 @@
 // validates it before reading.
 
 import { TRANSCRIPT_POINTER } from './transcript-pointer.js';
+
+import { DENY_RULES, ALLOW_MARKER } from './bash-gate.js';
 
 const STOP_GATE = `#!/usr/bin/env node
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -65,9 +71,18 @@ if (result.status !== 0) {
 }
 `;
 
+// Inline the deny patterns from the single source (bash-gate.js) into the
+// self-contained hook, which runs in the consumer project with no kernel source.
+function serializeDenyRules(rules) {
+  const items = rules.map((rule) => `  { name: ${JSON.stringify(rule.name)}, re: ${rule.re.toString()}, message: ${JSON.stringify(rule.message)}${rule.ask ? ', ask: true' : ''} }`);
+  return `[\n${items.join(',\n')}\n]`;
+}
+
 const PRE_BASH = `#!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+const ALLOW_MARKER = ${JSON.stringify(ALLOW_MARKER)};
+const DENY_RULES = ${serializeDenyRules(DENY_RULES)};
 let payload = {};
 try {
   payload = JSON.parse(readFileSync(0, 'utf8')) ?? {};
@@ -75,6 +90,14 @@ try {
   process.exit(0);
 }
 const command = payload?.tool_input?.command ?? '';
+if (command && !command.includes(ALLOW_MARKER)) {
+  for (const rule of DENY_RULES) {
+    if (rule.re.test(command)) {
+      console.error(\`nano: comando bloqueado (\${rule.name}): \${rule.message}.\${rule.ask ? ' Requer execução humana — rode manualmente se for intencional.' : ''} Escape: \${ALLOW_MARKER}.\`);
+      process.exit(2);
+    }
+  }
+}
 if (!/\\bgit\\b[^|;&]*\\bcommit\\b/.test(command)) process.exit(0);
 // Resolve the branch in the directory where the command runs (the worktree),
 // not the hook process cwd (the main checkout): otherwise a commit from a
