@@ -27,19 +27,19 @@ Sem endpoint HTTP. Contrato é a view de inspeção, o formato de policy, o gate
 - `forbid_new: [primitive | role]` — proibidos em código novo/alterado.
 - `require_agility: { enabled: bool, wrapper_hint: string }`.
 - `targets: { key-exchange: <YYYY-MM-DD>, signature: <YYYY-MM-DD> }`.
-- `allow: [{ file, primitive, reason }]` — exceção com rastro.
+- `allow: { <rótulo>: { file, primitive, reason } }` — exceção com rastro (mapa, não lista: o parser YAML do kernel não lê lista de mapas).
 - Ausência do arquivo = policy vazia (gate roda advisory, inventário só informa).
 
 ## Gate (`nano_check` → `pqc:readiness`)
 
-- Retorno: `{ ok, mode, violations: [{ rule, file, line, primitive, fix }], advisories: [{ id, message, fix }] }`.
-- `advisory`: `ok` sempre `true`; tudo em `advisories`.
-- `enforce`: `ok=false` quando `violations` não vazio; mensagem nomeia cada violação e o passo humano.
+- Retorno: `{ name: "pqc:readiness", mode, status, violations: [{ rule, file, line, primitive, fix }], advisories: [{ id, primitive, file, message, fix, reason? }], fix? }` — `line` guarda a linha-fonte casada (o diff dá o texto adicionado, não o número).
+- `advisory`: `status` sempre `passed`; `violations` vazio; tudo (inclusive exceções `allow`) em `advisories`.
+- `enforce`: `status=failed` quando `violations` não vazio, com `fix[]`; exceções `allow` saem de `violations` e viram `advisories` com `reason`.
 
 ## Receipt (aditivo sobre 1.3)
 
-- `predicate.pqc: { digest, counts: { quantumVulnerable, pqc, hybrid }, mode }`.
-- Linha guarda só `intoto.pqc: <digest>` (reconstruível); `schemaVersion` do receipt continua `1.3`.
+- `predicate.pqc: { digest, mode, counts: { quantumVulnerable, pqc } }` — `digest` = sha256 do inventário.
+- Linha guarda `intoto.pqc: { digest, mode, counts }` (objeto compacto; `predicateOf` reconstrói o predicate dele); `schemaVersion` do receipt continua `1.3`.
 
 ## Diagnóstico (`doctor` / `assess`)
 

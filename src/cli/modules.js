@@ -33,6 +33,7 @@ export const load = {
   onboarding: () => import('../core/onboarding.js'),
   onboardingGuide: () => import('../core/onboarding-guide.js'),
   overrides: () => import('../core/overrides.js'),
+  pqc: () => import('../core/pqc.js'),
   receiptStats: () => import('../core/receipt-stats.js'),
   runner: () => import('../core/runner.js'),
   runtime: () => import('../core/runtime.js'),

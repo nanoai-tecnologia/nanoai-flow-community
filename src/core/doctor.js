@@ -10,6 +10,7 @@ import { contractsGate } from './governance.js';
 import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
 import { checkAdvisories } from './check-advisories.js';
+import { pqcAdvisories } from './pqc-advisories.js';
 import { signingConfig, signedIds } from './receipt-sign.js';
 import { latestReceipt } from './receipt-store.js';
 
@@ -171,6 +172,6 @@ export async function doctorScore(root, options = {}) {
   // nonconformity.
   const update = await checkKernelUpdate(root, options);
   // advisories stay out too: a cost or an opt-in hardening, not a nonconformity.
-  const advisories = [...(await checkAdvisories(root)), ...(await signingAdvisories(root))];
+  const advisories = [...(await checkAdvisories(root)), ...(await signingAdvisories(root)), ...(await pqcAdvisories(root))];
   return { score: Math.round((passed / total) * 100), level, levelName: LEVEL_NAMES[level], passed, total, missing, checks, advisories, ...(update ? { update } : {}) };
 }
