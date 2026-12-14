@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { resolveBashGate, findProjectRoot } from './org-commands.mjs';
 const ALLOW_MARKER = "nano:allow-destructive";
 const DENY_RULES = [
   { name: "rm-rf", re: /\brm\b(?=(?:\s+\S+)*\s+-\S*r)(?=(?:\s+\S+)*\s+-\S*f)/i, message: "remoção recursiva forçada (rm -rf)" },
@@ -22,7 +23,20 @@ try {
 }
 const command = payload?.tool_input?.command ?? '';
 if (command && !command.includes(ALLOW_MARKER)) {
-  for (const rule of DENY_RULES) {
+  // Base deny rules plus any signed org command package (GRD-03). On a
+  // verification failure under require_signed_policies the gate is fail-closed.
+  // A loader fault never disables the base rules (blast radius zero).
+  let gate = { rules: DENY_RULES, blocked: null };
+  try {
+    gate = resolveBashGate(DENY_RULES, findProjectRoot(payload.cwd || process.cwd()));
+  } catch {
+    gate = { rules: DENY_RULES, blocked: null };
+  }
+  if (gate.blocked) {
+    console.error(`nano: comando bloqueado (org-policy): política de comandos da organização não verificada (${gate.blocked.file}: ${gate.blocked.reason}) — fail-closed sob require_signed_policies. Assine a policy ou desligue a flag. Escape: ${ALLOW_MARKER}.`);
+    process.exit(2);
+  }
+  for (const rule of gate.rules) {
     if (rule.re.test(command)) {
       console.error(`nano: comando bloqueado (${rule.name}): ${rule.message}.${rule.ask ? ' Requer execução humana — rode manualmente se for intencional.' : ''} Escape: ${ALLOW_MARKER}.`);
       process.exit(2);

@@ -16,9 +16,21 @@
 // path or session change; any error is ignored. transcript-pointer.js
 // validates it before reading.
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { TRANSCRIPT_POINTER } from './transcript-pointer.js';
 
 import { DENY_RULES, ALLOW_MARKER } from './bash-gate.js';
+
+// The runtime loader of signed org command packages (GRD-03 mechanism) ships
+// verbatim as the pre-bash hook's sibling, so the self-contained hook gains org
+// policies without depending on src/. One source of truth; the no-drift test
+// pins the emitted file to it.
+const ORG_COMMANDS_SOURCE = fileURLToPath(new URL('./org-commands.js', import.meta.url));
+function orgCommandsModule() {
+  return readFileSync(ORG_COMMANDS_SOURCE, 'utf8');
+}
 
 const STOP_GATE = `#!/usr/bin/env node
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -81,6 +93,7 @@ function serializeDenyRules(rules) {
 const PRE_BASH = `#!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { resolveBashGate, findProjectRoot } from './org-commands.mjs';
 const ALLOW_MARKER = ${JSON.stringify(ALLOW_MARKER)};
 const DENY_RULES = ${serializeDenyRules(DENY_RULES)};
 let payload = {};
@@ -91,7 +104,20 @@ try {
 }
 const command = payload?.tool_input?.command ?? '';
 if (command && !command.includes(ALLOW_MARKER)) {
-  for (const rule of DENY_RULES) {
+  // Base deny rules plus any signed org command package (GRD-03). On a
+  // verification failure under require_signed_policies the gate is fail-closed.
+  // A loader fault never disables the base rules (blast radius zero).
+  let gate = { rules: DENY_RULES, blocked: null };
+  try {
+    gate = resolveBashGate(DENY_RULES, findProjectRoot(payload.cwd || process.cwd()));
+  } catch {
+    gate = { rules: DENY_RULES, blocked: null };
+  }
+  if (gate.blocked) {
+    console.error(\`nano: comando bloqueado (org-policy): política de comandos da organização não verificada (\${gate.blocked.file}: \${gate.blocked.reason}) — fail-closed sob require_signed_policies. Assine a policy ou desligue a flag. Escape: \${ALLOW_MARKER}.\`);
+    process.exit(2);
+  }
+  for (const rule of gate.rules) {
     if (rule.re.test(command)) {
       console.error(\`nano: comando bloqueado (\${rule.name}): \${rule.message}.\${rule.ask ? ' Requer execução humana — rode manualmente se for intencional.' : ''} Escape: \${ALLOW_MARKER}.\`);
       process.exit(2);
@@ -129,7 +155,8 @@ const SETTINGS = `${JSON.stringify({
 export function gateScriptTargets() {
   return [
     { file: '.nano/hooks/stop-gate.mjs', content: STOP_GATE },
-    { file: '.nano/hooks/pre-bash.mjs', content: PRE_BASH }
+    { file: '.nano/hooks/pre-bash.mjs', content: PRE_BASH },
+    { file: '.nano/hooks/org-commands.mjs', content: orgCommandsModule() }
   ];
 }
 
