@@ -65,10 +65,19 @@ async function pqcSnapshot(root) {
   };
 }
 
+// QG-06: maintainability snapshot the quality:maintainability gate already
+// computed for the changed files, carried into the receipt so each receipt
+// versions the metrics of what it touched. Absent when the gate is off.
+function maintainabilitySnapshot(check) {
+  const gate = (check?.checks ?? []).find((item) => item.name === 'quality:maintainability');
+  return gate?.snapshot ? gate.snapshot : null;
+}
+
 /** Compact `intoto` field of a new receipt. `check` is the raw check (real command lines). */
 export async function statementFields(root, check, { tree, issue } = {}) {
   const [commands, oracle, pqc] = await Promise.all([commandKeys(root, check), oracleHash(root, issue), pqcSnapshot(root)]);
-  const intoto = { ...(tree ? { tree } : {}), ...(Object.keys(commands).length ? { commands } : {}), ...(oracle ? { oracle } : {}), pqc };
+  const maintainability = maintainabilitySnapshot(check);
+  const intoto = { ...(tree ? { tree } : {}), ...(Object.keys(commands).length ? { commands } : {}), ...(oracle ? { oracle } : {}), pqc, ...(maintainability ? { maintainability } : {}) };
   return Object.keys(intoto).length ? { intoto } : {};
 }
 
@@ -85,7 +94,7 @@ function predicateOf(receipt) {
     gates: (receipt.checks ?? []).map((item) => ({ name: item.name, status: item.status })),
     commands: Object.entries(intoto.commands ?? {}).map(([name, key]) => ({ name, key: `sha256:${key}` })),
     ...(receipt.cached?.length ? { cached: receipt.cached } : {}), harness: receipt.harness ?? null,
-    oracleSnapshot: intoto.oracle ? `sha256:${intoto.oracle}` : null, ...(intoto.pqc ? { pqc: intoto.pqc } : {}), prev: receipt.prev ?? null, createdAt: receipt.createdAt
+    oracleSnapshot: intoto.oracle ? `sha256:${intoto.oracle}` : null, ...(intoto.pqc ? { pqc: intoto.pqc } : {}), ...(intoto.maintainability ? { maintainability: intoto.maintainability } : {}), prev: receipt.prev ?? null, createdAt: receipt.createdAt
   };
 }
 
