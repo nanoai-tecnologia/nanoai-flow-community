@@ -135,11 +135,27 @@ export async function headSha(root) {
   return result.ok ? result.stdout.trim() : null;
 }
 
+const DEFAULT_BRANCH_PREFIXES = ['feat', 'fix', 'chore', 'hotfix', 'release'];
+
+// Resolves the branch-name pattern from the branch_convention policy. A full
+// `pattern` string wins; otherwise `extra_prefixes` extend the gitflow defaults
+// (e.g. `claude` for cloud-agent branches). Unsafe entries are dropped so the
+// policy cannot inject regex metacharacters.
+export function branchNamePattern(config = {}) {
+  if (typeof config.pattern === 'string' && config.pattern.trim()) {
+    try { return new RegExp(config.pattern); } catch { /* malformed: fall back to defaults */ }
+  }
+  const extra = Array.isArray(config.extra_prefixes) ? config.extra_prefixes : [];
+  const prefixes = [...DEFAULT_BRANCH_PREFIXES, ...extra].filter((prefix) => typeof prefix === 'string' && /^[a-z][a-z0-9-]*$/.test(prefix));
+  return new RegExp(`^(${prefixes.join('|')})/[a-z0-9][a-z0-9._-]*$`);
+}
+
 // Gitflow: feat/fix/chore go to develop, release/<versão> takes develop to
-// main, hotfix/ starts from main.
-export function validBranchName(name) {
+// main, hotfix/ starts from main. `config` is the branch_convention policy;
+// without it the historical gitflow prefixes apply unchanged.
+export function validBranchName(name, config) {
   if (/^(main|master|develop|staging|HEAD)$/.test(name)) return true;
-  return /^(feat|fix|chore|hotfix|release)\/[a-z0-9][a-z0-9._-]*$/.test(name);
+  return branchNamePattern(config).test(name);
 }
 
 async function registeredWorktree(root, branch) {

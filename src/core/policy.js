@@ -35,6 +35,13 @@ export function numericRule(policy, name, fallback) {
   return fallback;
 }
 
+// The rule object for `name` (its keys beyond `enabled` configure the gate),
+// or an empty object when absent or when the rule is a bare boolean.
+export function ruleConfig(policy, name) {
+  const rule = policy?.rules?.[name];
+  return rule && typeof rule === 'object' ? rule : {};
+}
+
 export function isCodeFile(file) {
   return /\.(js|mjs|cjs|ts|tsx|jsx|py|go|rs|php|java|cs)$/.test(file);
 }

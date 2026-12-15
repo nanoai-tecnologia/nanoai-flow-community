@@ -4,7 +4,7 @@ import { readText, exists, listFiles } from './fs.js';
 import { parseYaml } from './yaml.js';
 import { specExists } from './specs.js';
 import { currentBranch, validBranchName } from './git.js';
-import { ruleEnabled } from './policy.js';
+import { ruleEnabled, ruleConfig } from './policy.js';
 
 // Context gates over the emitted files (spec 006 front 2) live in context.js.
 export { contextFiles, contextCacheGate, contextBudgetGate, contextFreshGate, contextConditionalGate, contextMcpBudgetGate } from './context.js';
@@ -106,5 +106,6 @@ export async function branchGate(root, architecture) {
   if (!ruleEnabled(architecture, 'branch_convention', false)) return { name: 'git:branch-convention', status: 'passed' };
   const branch = await currentBranch(root);
   if (!branch) return { name: 'git:branch-convention', status: 'passed', message: 'sem repositório git' };
-  return { name: 'git:branch-convention', status: validBranchName(branch) ? 'passed' : 'failed', branch };
+  const valid = validBranchName(branch, ruleConfig(architecture, 'branch_convention'));
+  return { name: 'git:branch-convention', status: valid ? 'passed' : 'failed', branch };
 }

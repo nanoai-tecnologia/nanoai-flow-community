@@ -7,6 +7,10 @@ rules:
     enabled: true
   require_spec_link:
     enabled: true
+  # Gate git:branch-convention (gitflow: feat|fix|chore|hotfix|release/<slug>).
+  # Opcional: `extra_prefixes: [claude]` estende os prefixos aceitos (ex.: as
+  # branches claude/<slug> de sessões cloud); `pattern: "<regex>"` sobrepõe o
+  # formato inteiro. Sem esses campos, valem os defaults gitflow.
   branch_convention:
     enabled: true
   # Gate agents:tool-permission (AIVSS Tool Misuse / Access Control). Ligado:
