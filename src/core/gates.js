@@ -132,6 +132,24 @@ async function initialChecks(root, quality, security, architecture, capabilities
   ];
 }
 
+// QG-01/QG-03/QG-06/QG-04: new-code quality gates. Opt-in — each returns null
+// (nothing pushed) until quality.yml declares its rule.
+async function appendNewCodeGates(root, options, checks) {
+  const opt = { base: options.base, memo: options.memo };
+  const cmdOpt = { ...opt, skipProjectCommands: options.skipProjectCommands };
+  for (const gate of await Promise.all([newCodeGate(root, opt), duplicationGate(root, opt), maintainabilityGate(root, opt), propertyGate(root, cmdOpt), specContractsGate(root, cmdOpt)])) {
+    if (gate) checks.push(gate);
+  }
+}
+
+// Observability evidence runs the project's probes, so it only runs with project
+// commands enabled (skip keeps `check --skip-project-commands` deterministic).
+async function appendObservabilityEvidence(root, options, checks) {
+  if (options.skipProjectCommands) return;
+  const report = await observability(root, { run: true });
+  checks.push({ name: 'operations:observability-evidence', status: report.status === 'failed' ? 'failed' : 'passed', report });
+}
+
 async function appendExecutionGates(root, quality, options, checks) {
   const projectReady = await exists(path.join(root, '.nano/project.yml'));
   checks.push({ name: 'nano:project', status: projectReady ? 'passed' : 'failed' });
@@ -139,12 +157,7 @@ async function appendExecutionGates(root, quality, options, checks) {
   await verificationProofGate(root, quality, checks, options);
   checks.push(await tamperGate(root, { issue: options.issue, base: options.base, memo: options.memo }));
   checks.push(await pqcGate(root, { base: options.base, memo: options.memo })); // spec 009: PQC-readiness (advisory by default)
-  // QG-01/QG-03/QG-06/QG-04: new-code quality gates. Opt-in — null (nothing pushed) until quality.yml declares the rule.
-  const opt = { base: options.base, memo: options.memo };
-  const cmdOpt = { ...opt, skipProjectCommands: options.skipProjectCommands };
-  for (const gate of await Promise.all([newCodeGate(root, opt), duplicationGate(root, opt), maintainabilityGate(root, opt), propertyGate(root, cmdOpt), specContractsGate(root, cmdOpt)])) {
-    if (gate) checks.push(gate);
-  }
+  await appendNewCodeGates(root, options, checks);
   checks.push(await hiddenGitGate(root)); // spec 008 F3: hidden must not be recoverable from the worktree git
   checks.push(...await snapshotChecks(root, options.issue, { base: options.base, memo: options.memo }));
   if (!options.skipProjectCommands && projectReady) await runProjectCommand(root, options, checks);
@@ -152,10 +165,7 @@ async function appendExecutionGates(root, quality, options, checks) {
   await catalogGate(root, options, 'audit', 'security:dependencies', checks);
   checks.push(await depsGate(root), await lockGate(root, quality), await mcpVersionGate(root, quality)); // spec 008: deps-verify (09-1) + emitted-config lockfile & MCP pinned (08-6)
   await catalogGate(root, options, 'e2e', 'quality:e2e-smoke', checks);
-  if (!options.skipProjectCommands) {
-    const report = await observability(root, { run: true });
-    checks.push({ name: 'operations:observability-evidence', status: report.status === 'failed' ? 'failed' : 'passed', report });
-  }
+  await appendObservabilityEvidence(root, options, checks);
 }
 
 function checkResult(capabilities, checks, options) {

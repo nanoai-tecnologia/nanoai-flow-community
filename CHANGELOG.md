@@ -6,6 +6,9 @@ Nano AI Code Community — engine determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Added
+- **`branch_convention` configurável: `extra_prefixes` e `pattern` (policy `architecture.branch_convention`).** O gate `git:branch-convention` passa a ler a configuração da própria regra em `.nano/policies/architecture.yml`: `extra_prefixes` estende os prefixos gitflow (`feat|fix|chore|hotfix|release`) — ex.: `extra_prefixes: [claude]` aceita as branches `claude/<slug>` que o harness de sessões cloud gera — e `pattern: "<regex>"` sobrepõe o formato inteiro quando o projeto quer outro padrão. Sem configuração, o comportamento é idêntico ao atual (defaults gitflow); entradas de prefixo inseguras são descartadas para a policy não injetar metacaracteres de regex. Determinístico e offline; não altera o `accept` nem acrescenta ferramenta MCP.
+
 ### Changed
 - **Componente renomeado de "kernel" para "Nano Engine" (ADR 0009 do umbrella).** O núcleo determinístico passa a se chamar **Nano Engine** (ou "engine" na prosa corrente), alinhando o repositório Community ao nome já usado em specs, README e receipts. Código en-US usa `engine` (arquivo `src/core/engine-update.js`, função `checkEngineUpdate`, agente `.nano/agents/engine-dev.yml`); docs, specs e workflows usam "Nano Engine"/"engine". Sem mudança de comportamento — só nomenclatura. O registro histórico (entradas de changelog anteriores) foi preservado.
 
