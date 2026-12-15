@@ -1,9 +1,9 @@
 import { resolveProjectPathSafe } from './path-sandbox.js';
 
-// Generate-N-and-filter, kernel side. A probabilistic agent produces N candidate
-// worktrees; the deterministic kernel runs the oracle in each and ranks them.
+// Generate-N-and-filter, engine side. A probabilistic agent produces N candidate
+// worktrees; the deterministic engine runs the oracle in each and ranks them.
 // Throw enough candidates and keep only the one that passes: P(at least one
-// correct) climbs fast when the verifier is cheap and trustworthy. The kernel
+// correct) climbs fast when the verifier is cheap and trustworthy. The engine
 // only judges — it never spawns worktrees or calls an LLM (zero-token). The host
 // (Claude Code) does the generation and adopts the winner.
 

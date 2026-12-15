@@ -4,7 +4,7 @@ import { readText, exists } from './fs.js';
 
 // Knowing a new version exists is information, not conformance: it goes in a
 // separate doctor field and never touches the score. The network is opt-in and
-// fail-open — the kernel requires no token of its own; npm view reuses the auth
+// fail-open — the engine requires no token of its own; npm view reuses the auth
 // the project already has.
 
 const PACKAGE_NAME = 'nano-flow';
@@ -52,7 +52,7 @@ async function latestVersion(root, options) {
   }
 }
 
-export async function checkKernelUpdate(root, options = {}) {
+export async function checkEngineUpdate(root, options = {}) {
   const installed = await installedVersion(root);
   if (!installed) return null;
   const latest = await latestVersion(root, options);
@@ -62,7 +62,7 @@ export async function checkKernelUpdate(root, options = {}) {
 export function renderUpdateNotice(update) {
   if (!update?.updateAvailable) return null;
   return [
-    `Kernel desatualizado: instalada ${update.installed} → disponível ${update.latest}.`,
+    `Engine desatualizado: instalada ${update.installed} → disponível ${update.latest}.`,
     `Protocolo: pergunte ao usuário se deseja atualizar. Se sim: instale ${PACKAGE_NAME}@latest e rode \`nanoctl sync --apply\` para trazer os templates novos.`
   ].join('\n');
 }

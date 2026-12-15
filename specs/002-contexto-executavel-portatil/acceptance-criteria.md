@@ -9,4 +9,4 @@
 - [x] AC-7: Doctor, testes e documentação provam a estrutura nova.
 - [x] AC-8: `nano_run_check` passa e receipt portátil é gerado.
 - [x] AC-9: o contrato umbrella prova worktree/índice/HEAD separados e documenta refs, hooks e recursos externos compartilhados.
-- [x] AC-10: worktrees criadas pelo kernel ficam bloqueadas contra prune acidental e retornam garantias/limites explícitos.
+- [x] AC-10: worktrees criadas pelo engine ficam bloqueadas contra prune acidental e retornam garantias/limites explícitos.

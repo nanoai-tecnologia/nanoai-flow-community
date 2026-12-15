@@ -9,7 +9,7 @@ O Nano Flow não envia telemetria e não depende de plataforma externa. Seu runt
 
 ## Verificação
 
-Execute `nanoctl observability --run` ou a tool MCP `nano_observability` com `run: true`. O kernel resolve `verification.command_ref` em `.nano/commands.yml`; não aceita comando arbitrário no contrato.
+Execute `nanoctl observability --run` ou a tool MCP `nano_observability` com `run: true`. O engine resolve `verification.command_ref` em `.nano/commands.yml`; não aceita comando arbitrário no contrato.
 
 ## Incidente
 

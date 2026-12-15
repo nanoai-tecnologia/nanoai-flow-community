@@ -93,7 +93,7 @@ export async function gitRun(root, args, options = {}) {
 // listFiles(subdir) caller wants.
 //
 // Returns null outside a repository or with no git installed; the caller keeps
-// walking by name list. The kernel does not stop working because git is absent
+// walking by name list. The engine does not stop working because git is absent
 // (ADR 0005 §13).
 export async function visibleFiles(root) {
   const result = await gitRun(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);

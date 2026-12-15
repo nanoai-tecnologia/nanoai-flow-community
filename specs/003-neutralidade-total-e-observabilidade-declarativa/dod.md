@@ -8,5 +8,5 @@
 - [x] Receipt final gerado com zero checks falhos
 - [ ] PR aberto e vinculado à issue
 - [x] Gate de neutralidade passa sem allowlist oportunista
-- [x] Contrato de observabilidade do próprio kernel é comprovado
+- [x] Contrato de observabilidade do próprio engine é comprovado
 - [x] Nome remoto verificado como `nano-flow` e `origin` alinhado

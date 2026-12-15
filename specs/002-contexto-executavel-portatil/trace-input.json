@@ -9,13 +9,13 @@
   "requirements": [
     {
       "id": "REQ-PORTABLE-CONTEXT",
-      "text": "Projetos inicializados pelo kernel devem receber contexto executável portátil entre hosts."
+      "text": "Projetos inicializados pelo engine devem receber contexto executável portátil entre hosts."
     }
   ],
   "milestones": [
     {
       "id": "M13",
-      "title": "Kernel v1.3",
+      "title": "Engine v1.3",
       "state": "open",
       "issueIds": ["5"]
     }
@@ -23,7 +23,7 @@
   "issues": [
     {
       "id": "5",
-      "title": "Kernel v1.3: contexto executável portátil para projetos AI-first",
+      "title": "Engine v1.3: contexto executável portátil para projetos AI-first",
       "state": "open",
       "column": "Doing",
       "milestone": "M13",

@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Reduzir o custo de tokens de **tudo que o kernel emite ao agente** — o "front/design" do Nano Flow — sem baixar o DoD. Superfícies: `rules.md` propagado (CLAUDE/AGENTS/copilot/cursor), saída das tools MCP (`nano_inspect`, `nano_plan`, `nano_start`, `nano_check`, `nano_accept`, `nano_receipt`), protocolo DoR/board emitido, receipts. Esse token é gasto em **toda tarefa, por todo agente, em todo IDE** — é o alvo de maior alavancagem.
+Reduzir o custo de tokens de **tudo que o engine emite ao agente** — o "front/design" do Nano Flow — sem baixar o DoD. Superfícies: `rules.md` propagado (CLAUDE/AGENTS/copilot/cursor), saída das tools MCP (`nano_inspect`, `nano_plan`, `nano_start`, `nano_check`, `nano_accept`, `nano_receipt`), protocolo DoR/board emitido, receipts. Esse token é gasto em **toda tarefa, por todo agente, em todo IDE** — é o alvo de maior alavancagem.
 
 ## Escopo
 

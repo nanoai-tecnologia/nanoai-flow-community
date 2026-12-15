@@ -1,6 +1,6 @@
 milestones:
   - id: M01
-    title: Kernel Core v1
+    title: Engine Core v1
     issues:
       - CLI init/check/receipt
       - Runtime HTTP

@@ -17,7 +17,7 @@ Branch: feat/check-rapido-sem-duplicacao
 ## Arquivos proibidos
 - .nano/policies/** (guardrails: mudança exige humano)
 - .nano/permissions.yml
-- .nano/receipts/** (exceto receipt final gerado pelo kernel)
+- .nano/receipts/** (exceto receipt final gerado pelo engine)
 
 ## DoD
 - [x] Lint passou (static)

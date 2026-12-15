@@ -32,7 +32,7 @@ Ao final, um projeto novo recebe um núcleo local e portátil, escolhe explicita
 - `nano-flow` é a identidade padrão; `nanoctl` e `nano_*` ficam como interfaces estáveis.
 - Defaults são `local` para integração e `agents` para contexto portátil.
 - Adapters de compatibilidade podem citar produtos, mas nunca são necessários nem selecionados implicitamente.
-- Observabilidade é declarativa e baseada em referências ao catálogo; o kernel não conhece ferramenta, endpoint ou credencial.
+- Observabilidade é declarativa e baseada em referências ao catálogo; o engine não conhece ferramenta, endpoint ou credencial.
 - A neutralidade é verificada por contrato e testes, não apenas afirmada no README.
 
 ## Interfaces e dependências

@@ -1,6 +1,6 @@
-// Two-layer analysis: the kernel computes DATA (layer 1, deterministic); the
+// Two-layer analysis: the engine computes DATA (layer 1, deterministic); the
 // host agent — already the IDE model — executes the SEMANTICS (layer 2).
-// The kernel never calls an LLM nor carries a token: it emits the protocol, the
+// The engine never calls an LLM nor carries a token: it emits the protocol, the
 // host runs it.
 
 const PROTOCOLS = {
@@ -22,5 +22,5 @@ export function renderProtocol(kind) {
   const steps = PROTOCOLS[kind];
   if (!steps) return '';
   const list = steps.map((step, index) => `${index + 1}. ${step}`).join('\n');
-  return `\n## Protocolo para o agent host (camada 2)\n\nO kernel computou os dados acima sem LLM. Agora execute a análise semântica:\n\n${list}\n`;
+  return `\n## Protocolo para o agent host (camada 2)\n\nO engine computou os dados acima sem LLM. Agora execute a análise semântica:\n\n${list}\n`;
 }

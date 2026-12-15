@@ -23,5 +23,5 @@
 - Compatibilidade com fornecedor é permitida apenas como adapter opcional e seleção explícita.
 - Ausência de decisão sobre observabilidade é lacuna; `required: false` exige justificativa não vazia.
 - `required: true` sem evidência verificável reprova o gate.
-- O kernel prova contrato e execução; o projeto escolhe implementação e destino dos sinais.
+- O engine prova contrato e execução; o projeto escolhe implementação e destino dos sinais.
 - Merge/deploy e renomeações externas irreversíveis continuam fora dos gates automáticos.

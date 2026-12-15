@@ -4,7 +4,7 @@
 // later, at the Stop-gate — after the damage. This classifies the command string
 // before it runs. Pure (no I/O) so it is unit-tested here and inlined verbatim
 // into the self-contained hook (src/core/cc-hooks.js), which runs in the
-// consumer project where the kernel source is absent.
+// consumer project where the engine source is absent.
 //
 // Edition SHARED_CORE / offering COMMUNITY: anti-bypass is a free, never-weakened
 // guardrail. Organizational command rules (block terraform apply in prod, etc.)

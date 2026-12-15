@@ -41,7 +41,7 @@ jobs:
       - name: Test suite
         run: npm test
 
-      - name: Deterministic kernel gates
+      - name: Deterministic engine gates
         run: node ./bin/nanoctl.js check --skip-project-commands
 
       - name: Pack tarball

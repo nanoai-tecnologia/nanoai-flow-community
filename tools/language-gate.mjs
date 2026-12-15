@@ -8,7 +8,7 @@
 // Design notes, all of them earned by getting it wrong first:
 //
 //   1. Only COMMENT lines are scanned. A Portuguese string inside a `.js` is
-//      often correct: the kernel writes templates (the pre-push hook header,
+//      often correct: the engine writes templates (the pre-push hook header,
 //      UMBRELLA_MD) into the user's project, and those are output.
 //   2. The marker must start the line. A URL inside a template literal contains
 //      `//`, and matching it anywhere would flag prose that is not a comment.

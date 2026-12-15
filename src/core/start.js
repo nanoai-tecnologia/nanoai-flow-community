@@ -11,7 +11,7 @@ import { missingIssueError, PLACEHOLDER } from './start-bootstrap.js';
 // Definition-of-Ready gate: closes the symmetry of the trace → start → accept
 // cycle. trace covers planning, accept covers the exit; without start the
 // beginning of the task falls in the gap between them and nothing fires at the
-// "I am about to code" moment. The kernel never writes to the board — it emits
+// "I am about to code" moment. The engine never writes to the board — it emits
 // the protocol; the agent moves the card.
 
 const gap = (kind, severity, entityId, message, evidence = {}) => ({ kind, severity, entityId, message, evidence });

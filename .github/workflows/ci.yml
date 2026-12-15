@@ -1,4 +1,4 @@
-name: Kernel CI
+name: Engine CI
 
 # The timing tests (RNF-06 transcript, CA-13 stats, CA-06 slots) assert
 # absolute limits, and every runner shares one VM. Concurrent jobs of this repo
@@ -51,7 +51,7 @@ jobs:
       - name: Test suite + coverage
         run: node tools/test-suite.mjs --coverage
 
-      - name: Deterministic kernel gates
+      - name: Deterministic engine gates
         run: node ./bin/nanoctl.js check --skip-project-commands
 
       # GitHub descarta um workflow com YAML invalido sem rodar nada nem falhar

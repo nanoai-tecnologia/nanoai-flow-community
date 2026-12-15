@@ -15,9 +15,9 @@
 
 ## Não funcionais
 
-- RNF-1: **Nenhuma dependência nova.** Detecção por padrão textual/leve sobre arquivos já lidos pelo kernel; nenhuma lib de parsing nova, nenhuma lib de cripto.
+- RNF-1: **Nenhuma dependência nova.** Detecção por padrão textual/leve sobre arquivos já lidos pelo engine; nenhuma lib de parsing nova, nenhuma lib de cripto.
 - RNF-2: **Nenhuma tool MCP nova nem parâmetro novo de peso:** um valor a mais no enum de view de `nano_inspect` e o gate em `gates.js`, dentro do `context:mcp-budget` (8.540 bytes).
-- RNF-3: Limites do kernel respeitados (função ≤20 linhas, arquivo ≤220).
+- RNF-3: Limites do engine respeitados (função ≤20 linhas, arquivo ≤220).
 - RNF-4: Falso-positivo é preferível a falso-negativo, mas o inventário marca confiança: detector por literal de algoritmo é `high`; por nome de import genérico, `low`. A saída nunca afirma ausência de cripto.
 - RNF-5: Compatível: projeto sem `pqc.yml` e sem `cryptoDetectors` não muda comportamento; `doctor`/`check`/`receipt` seguem iguais, só com os campos aditivos ausentes.
 - RNF-6: Zero-token: nenhuma chamada a LLM. A classificação é por tabela de detectores, não por modelo.

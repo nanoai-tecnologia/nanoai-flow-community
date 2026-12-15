@@ -5,7 +5,7 @@
 <p align="center">
   <img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg">
   <img alt="Node" src="https://img.shields.io/badge/node-%3E%3D20-brightgreen">
-  <img alt="Zero-token" src="https://img.shields.io/badge/kernel-zero--token-8A2BE2">
+  <img alt="Zero-token" src="https://img.shields.io/badge/engine-zero--token-8A2BE2">
   <img alt="Local-first" src="https://img.shields.io/badge/local--first-sim-success">
   <img alt="MCP" src="https://img.shields.io/badge/MCP-first-000000">
 </p>
@@ -25,7 +25,7 @@
 
 ---
 
-O **Nano AI Code** é uma camada instalável de metodologia, skills, instruções, hooks, policies, gates, contratos e receipts para agentes de desenvolvimento — dentro do seu repositório e do seu agente. É **zero-token** (o kernel nunca chama LLM), **100% agnóstico** (defaults locais e portáteis, sem presumir fornecedor), **local-first** e **MCP-first**. Não é um sistema web: vive no seu repo.
+O **Nano AI Code** é uma camada instalável de metodologia, skills, instruções, hooks, policies, gates, contratos e receipts para agentes de desenvolvimento — dentro do seu repositório e do seu agente. É **zero-token** (o engine nunca chama LLM), **100% agnóstico** (defaults locais e portáteis, sem presumir fornecedor), **local-first** e **MCP-first**. Não é um sistema web: vive no seu repo.
 
 > **Para que serve a Community:** o **core inteiro** para quem desenvolve e para o repositório, funcionando localmente, de graça — SDD completo, análise do repositório e os seus próprios dados, do primeiro `init` ao `receipt` que comprova a entrega. Nada sai da sua máquina.
 
@@ -62,7 +62,7 @@ O **Nano AI Code** é uma camada instalável de metodologia, skills, instruçõe
                                                cobertura…)       o critério?)
 ```
 
-O kernel prova fatos mecanizáveis de forma determinística e nunca chama LLM. Seu agente raciocina; o Nano AI Code define e verifica o contrato operacional.
+O engine prova fatos mecanizáveis de forma determinística e nunca chama LLM. Seu agente raciocina; o Nano AI Code define e verifica o contrato operacional.
 
 ## Instalação
 

@@ -5,7 +5,7 @@ import { readCommands, readPermissions, readProject } from './config.js';
 import { readSecurity, readArchitecture, ruleEnabled } from './policy.js';
 import { listSpecs } from './specs.js';
 import { hasHook } from './git.js';
-import { checkKernelUpdate } from './kernel-update.js';
+import { checkEngineUpdate } from './engine-update.js';
 import { contractsGate } from './governance.js';
 import { neutralityGate } from './neutrality.js';
 import { observability } from './observability.js';
@@ -170,7 +170,7 @@ export async function doctorScore(root, options = {}) {
   const level = maturityLevel(byLevel);
   // update stays out of checks/score: a new version is information, not a
   // nonconformity.
-  const update = await checkKernelUpdate(root, options);
+  const update = await checkEngineUpdate(root, options);
   // advisories stay out too: a cost or an opt-in hardening, not a nonconformity.
   const advisories = [...(await checkAdvisories(root)), ...(await signingAdvisories(root)), ...(await pqcAdvisories(root))];
   return { score: Math.round((passed / total) * 100), level, levelName: LEVEL_NAMES[level], passed, total, missing, checks, advisories, ...(update ? { update } : {}) };

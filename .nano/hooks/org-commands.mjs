@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 // a missing/divergent signature, no signers or no ssh-keygen denies the command.
 // Flag off or no package installed → base rules only (blast radius zero).
 //
-// org-commands.*.yml shape (a map, so the simple reader below and the kernel's
+// org-commands.*.yml shape (a map, so the simple reader below and the engine's
 // parseYaml both read it): commands:\n  <name>:\n    pattern: <regex>\n
 // action: deny|ask\n    message: <pt-BR>. Aggregation is additive (never removes
 // a local rule); on a name clash the stricter action wins (deny > ask).

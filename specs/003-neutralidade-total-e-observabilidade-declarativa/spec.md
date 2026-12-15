@@ -24,4 +24,4 @@ Consolidar o produto sob a identidade **Nano Flow** e tornar a neutralidade uma 
 
 ## Contexto
 
-A documentação histórica misturava princípios genéricos com namespace, registry e policies de uma empresa. O kernel atual já removeu essa dependência, mas ainda possui identidade antiga, instalação ligada a um repositório pessoal, fallback de host específico, recomendação de CI específica e nenhuma prova automatizada de neutralidade. Observabilidade também aparece apenas como preocupação indireta: o kernel deve verificar que o projeto assumiu essa responsabilidade sem implementar a solução.
+A documentação histórica misturava princípios genéricos com namespace, registry e policies de uma empresa. O engine atual já removeu essa dependência, mas ainda possui identidade antiga, instalação ligada a um repositório pessoal, fallback de host específico, recomendação de CI específica e nenhuma prova automatizada de neutralidade. Observabilidade também aparece apenas como preocupação indireta: o engine deve verificar que o projeto assumiu essa responsabilidade sem implementar a solução.

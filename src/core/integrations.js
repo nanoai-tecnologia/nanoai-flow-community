@@ -2,7 +2,7 @@ import { readConfig, readCommands } from './config.js';
 import { runCommand } from './runner.js';
 
 // Neutral opt-in integrations mechanism (ADR 0003). The project declares
-// adapters in .nano/integrations.yml as a name->config map; the kernel only
+// adapters in .nano/integrations.yml as a name->config map; the engine only
 // runs an already-cataloged command_ref — never arbitrary shell, never a
 // built-in vendor.
 

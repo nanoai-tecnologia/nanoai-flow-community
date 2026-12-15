@@ -17,7 +17,7 @@ Branch: feat/5-contexto-executavel-portatil
 - schemas/**
 
 ## Arquivos proibidos
-- .nano/receipts/** (exceto receipt final gerado pelo kernel)
+- .nano/receipts/** (exceto receipt final gerado pelo engine)
 - arquivos de aplicação fora do repositório
 - credenciais e configuração externa de observabilidade
 
