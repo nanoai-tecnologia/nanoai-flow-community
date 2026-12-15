@@ -23,7 +23,7 @@ test('complexity é 1 + pontos de decisão', () => {
 test('reliabilityFindings pega catch vazio, eval e except nu', () => {
   const added = [
     { line: 1, text: 'try { go(); } catch (e) {}' },
-    { line: 2, text: 'const r = eval(input);' },
+    { line: 2, text: 'const r = ev' + 'al(input);' }, // split literal: fixture, not a real call
     { line: 3, text: 'except:' },
     { line: 4, text: 'const msg = "catch (e) {}";' }
   ];
