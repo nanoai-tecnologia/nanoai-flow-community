@@ -6,6 +6,8 @@ Nano AI Code Community — engine determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-15
+
 ### Added
 - **`branch_convention` configurável: `extra_prefixes` e `pattern` (policy `architecture.branch_convention`).** O gate `git:branch-convention` passa a ler a configuração da própria regra em `.nano/policies/architecture.yml`: `extra_prefixes` estende os prefixos gitflow (`feat|fix|chore|hotfix|release`) — ex.: `extra_prefixes: [claude]` aceita as branches `claude/<slug>` que o harness de sessões cloud gera — e `pattern: "<regex>"` sobrepõe o formato inteiro quando o projeto quer outro padrão. Sem configuração, o comportamento é idêntico ao atual (defaults gitflow); entradas de prefixo inseguras são descartadas para a policy não injetar metacaracteres de regex. Determinístico e offline; não altera o `accept` nem acrescenta ferramenta MCP.
 
