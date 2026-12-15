@@ -46,7 +46,7 @@ export const CAPABILITIES = [
 // editions; COMMUNITY = free, for the developer and the repository. The
 // ENTERPRISE layer (company view: teams, delivery speed, team ranking,
 // aggregated data) lives in the private overlay and in the separate apps
-// (nanoai-flow-mcp, nanoai-flow-metabase), not in this array.
+// (nanoai-flow-mcp), not in this array.
 export const CAPABILITY_EDITIONS = {
   init: 'SHARED_CORE', detect: 'SHARED_CORE', doctor: 'COMMUNITY', trace: 'SHARED_CORE',
   start: 'COMMUNITY', accept: 'COMMUNITY', overview: 'COMMUNITY', assess: 'COMMUNITY',
