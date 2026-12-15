@@ -10,7 +10,7 @@
     ".junie/guidelines.md": "8603df0540ac79847d963b6407b46735a0561a47497fb135d40bed827de1e39f",
     ".nano/hooks/org-commands.mjs": "fd97e5caeec6dfd85de413089198f490c354e138d2375c20d722145bf48b05ab",
     ".nano/hooks/pre-bash.mjs": "5182ce74a7de6ef466abd64234d672e658d84f14d84f1ecbcb5d25d8df6547c1",
-    ".nano/hooks/stop-gate.mjs": "f6d67ab29e93d548ee4fc9f02d25123545c2746eaf736eb7a3f3df5f2e2d6f29",
+    ".nano/hooks/stop-gate.mjs": "5ab18876674324063848628883c6a946c87bb7de73dd3cd0842bfdfe3200e41f",
     ".rules": "8603df0540ac79847d963b6407b46735a0561a47497fb135d40bed827de1e39f",
     ".windsurf/rules/nano.md": "8603df0540ac79847d963b6407b46735a0561a47497fb135d40bed827de1e39f",
     "AGENTS.md": "8603df0540ac79847d963b6407b46735a0561a47497fb135d40bed827de1e39f",
