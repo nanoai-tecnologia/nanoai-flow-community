@@ -4,7 +4,7 @@ Este plano é um documento vivo. As seções Progresso, Descobertas, Decisões e
 
 ## Propósito
 
-Depois desta mudança, um projeto inicializado pelo kernel entrega o mesmo contexto operacional a hosts compatíveis com Agent Skills, Codex e Claude Code. Um mantenedor poderá inspecionar a estrutura gerada, executar os gates e retomar trabalho longo apenas pela spec e por este plano.
+Depois desta mudança, um projeto inicializado pelo engine entrega o mesmo contexto operacional a hosts compatíveis com Agent Skills, Codex e Claude Code. Um mantenedor poderá inspecionar a estrutura gerada, executar os gates e retomar trabalho longo apenas pela spec e por este plano.
 
 ## Progresso
 
@@ -24,7 +24,7 @@ Depois desta mudança, um projeto inicializado pelo kernel entrega o mesmo conte
 - O escopo hierárquico existe, mas é aplicado apenas ao emissor Claude.
 - Os scripts de hooks atuais já recebem um wire format compatível com Codex; falta projetar a configuração `.codex/hooks.json`.
 - O scaffold fixo de monorepo não é a fonte adequada para contexto de agente; a evolução deve entrar no manifest/model/specs e continuar stack-neutral.
-- O kernel não possui uma capability `umbrella`; hoje ele apenas cria worktrees. Git separa diretório, índice e HEAD, mas compartilha refs e configuração comum; serviços externos continuam fora desse isolamento.
+- O engine não possui uma capability `umbrella`; hoje ele apenas cria worktrees. Git separa diretório, índice e HEAD, mas compartilha refs e configuração comum; serviços externos continuam fora desse isolamento.
 - No Windows desta sessão, muitas execuções repetidas e aninhadas da suíte chegaram a `EPERM`; limitar o catálogo a quatro arquivos de teste concorrentes reduziu contenção. Isso confirma que worktree não isola recursos do sistema operacional.
 
 ## Decisões
@@ -34,7 +34,7 @@ Depois desta mudança, um projeto inicializado pelo kernel entrega o mesmo conte
 - Usar `.agent/PLANS.md` como contrato de planos e `specs/<id>/execution-plan.md` como instância viva.
 - Reutilizar os mesmos scripts de gate em Claude e Codex, com configurações create-only por host.
 - Definir umbrella como plano de coordenação sobre worktrees, scopes e change requests, não como lock de arquivos ou sandbox de runtime.
-- Limitar a concorrência da suíte do próprio kernel sem alterar o comportamento dos projetos gerados.
+- Limitar a concorrência da suíte do próprio engine sem alterar o comportamento dos projetos gerados.
 - Repetir falhas transitórias `EPERM`/`EACCES`/`EBUSY` ao iniciar Git, com limite curto e erro explícito se o host continuar recusando processos.
 
 ## Interfaces e arquivos
@@ -53,4 +53,4 @@ Usar somente comandos do catálogo via `nano_run_check`. O aceite executável re
 
 ## Resultado e retrospectiva
 
-O kernel agora instancia regras hierárquicas, skills portáteis com recursos, ExecPlans e hooks Codex/Claude a partir da fonte `.nano/model`. O contrato umbrella passou a declarar garantias e limites reais, e `nano_create_worktree` bloqueia a worktree contra prune acidental. Doctor 100/100, check estático, 36 testes focalizados e uma execução integral com 214 testes verdes comprovaram a mudança; o receipt final foi gerado sem executar novamente comandos de projeto porque repetições aninhadas da suíte no host Windows sofreram `EPERM` intermitente após muitas criações de processo.
+O engine agora instancia regras hierárquicas, skills portáteis com recursos, ExecPlans e hooks Codex/Claude a partir da fonte `.nano/model`. O contrato umbrella passou a declarar garantias e limites reais, e `nano_create_worktree` bloqueia a worktree contra prune acidental. Doctor 100/100, check estático, 36 testes focalizados e uma execução integral com 214 testes verdes comprovaram a mudança; o receipt final foi gerado sem executar novamente comandos de projeto porque repetições aninhadas da suíte no host Windows sofreram `EPERM` intermitente após muitas criações de processo.

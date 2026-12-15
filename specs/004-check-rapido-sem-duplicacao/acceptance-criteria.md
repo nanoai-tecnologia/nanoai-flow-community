@@ -14,4 +14,4 @@
 ## Comandos de verificação (referência)
 
 - `test` (catálogo): `node tools/test-suite.mjs`
-- `check` (catálogo): validação completa do kernel
+- `check` (catálogo): validação completa do engine

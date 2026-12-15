@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { compareSemver, checkKernelUpdate, renderUpdateNotice } from '../src/core/kernel-update.js';
+import { compareSemver, checkEngineUpdate, renderUpdateNotice } from '../src/core/engine-update.js';
 import { doctorScore } from '../src/core/doctor.js';
 
 const dir = () => mkdtemp(path.join(tmpdir(), 'nano-upd-'));
@@ -26,7 +26,7 @@ test('compareSemver ordena maior, menor e igual', () => {
 
 test('update disponível quando latest é maior que instalada', async () => {
   const root = await withInstalled('1.2.0');
-  const result = await checkKernelUpdate(root, { checkUpdate: true, fetchLatest: async () => '1.3.0' });
+  const result = await checkEngineUpdate(root, { checkUpdate: true, fetchLatest: async () => '1.3.0' });
   assert.equal(result.installed, '1.2.0');
   assert.equal(result.latest, '1.3.0');
   assert.equal(result.updateAvailable, true);
@@ -34,14 +34,14 @@ test('update disponível quando latest é maior que instalada', async () => {
 
 test('sem update quando já está na última', async () => {
   const root = await withInstalled('1.3.0');
-  const result = await checkKernelUpdate(root, { checkUpdate: true, fetchLatest: async () => '1.3.0' });
+  const result = await checkEngineUpdate(root, { checkUpdate: true, fetchLatest: async () => '1.3.0' });
   assert.equal(result.updateAvailable, false);
 });
 
 test('opt-in: sem checkUpdate não consulta a rede e latest fica null', async () => {
   const root = await withInstalled('1.2.0');
   let chamou = false;
-  const result = await checkKernelUpdate(root, { fetchLatest: async () => { chamou = true; return '9.9.9'; } });
+  const result = await checkEngineUpdate(root, { fetchLatest: async () => { chamou = true; return '9.9.9'; } });
   assert.equal(chamou, false, 'não pode consultar a rede sem opt-in');
   assert.equal(result.installed, '1.2.0');
   assert.equal(result.latest, null);
@@ -50,13 +50,13 @@ test('opt-in: sem checkUpdate não consulta a rede e latest fica null', async ()
 
 test('fail-open: erro de rede não quebra, só deixa latest null', async () => {
   const root = await withInstalled('1.2.0');
-  const result = await checkKernelUpdate(root, { checkUpdate: true, fetchLatest: async () => { throw new Error('offline'); } });
+  const result = await checkEngineUpdate(root, { checkUpdate: true, fetchLatest: async () => { throw new Error('offline'); } });
   assert.equal(result.latest, null);
   assert.equal(result.updateAvailable, false);
 });
 
-test('fail-open: kernel não instalado como dependência devolve null', async () => {
-  const result = await checkKernelUpdate(await dir(), { checkUpdate: true, fetchLatest: async () => '9.9.9' });
+test('fail-open: engine não instalado como dependência devolve null', async () => {
+  const result = await checkEngineUpdate(await dir(), { checkUpdate: true, fetchLatest: async () => '9.9.9' });
   assert.equal(result, null);
 });
 

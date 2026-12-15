@@ -35,7 +35,7 @@ test('init grava base snapshots para o 3-way', async () => {
   assert.ok(base && base.length > 0);
 });
 
-test('sync 3-way: kernel muda + usuário muda em pontos distintos → merge', async () => {
+test('sync 3-way: engine muda + usuário muda em pontos distintos → merge', async () => {
   const root = await gitProject();
   const file = path.join(root, 'squad/dod.md');
   const current = (await readFile(file, 'utf8')) + '\n- [ ] Meu critério custom\n';
@@ -48,13 +48,13 @@ test('sync 3-way: kernel muda + usuário muda em pontos distintos → merge', as
   assert.match(after, /Lint e typecheck passaram/);
 });
 
-test('sync 3-way: só usuário mudou → custom intacto; só kernel → update', async () => {
+test('sync 3-way: só usuário mudou → custom intacto; só engine → update', async () => {
   const root = await gitProject();
   const file = path.join(root, 'squad/workflow.md');
   await writeFile(file, '# Workflow meu\n');
   const untouched = path.join(root, 'squad/dod.md');
-  await writeBase(root, 'squad/dod.md', 'versao antiga do kernel\n');
-  await writeFile(untouched, 'versao antiga do kernel\n');
+  await writeBase(root, 'squad/dod.md', 'versao antiga do engine\n');
+  await writeFile(untouched, 'versao antiga do engine\n');
   const report = await sync(root, { apply: true });
   assert.ok(report.custom.includes('squad/workflow.md'));
   assert.ok(report.updated.includes('squad/dod.md'));
@@ -73,7 +73,7 @@ test('sync 3-way: conflito real não escreve e é reportado', async () => {
   assert.match(await readFile(file, 'utf8'), /MUDANCA DO USUARIO/);
 });
 
-test('emitter custom via .nano/emitters.json — ferramenta nova sem tocar no kernel', async () => {
+test('emitter custom via .nano/emitters.json — ferramenta nova sem tocar no engine', async () => {
   const root = await dir();
   await mkdir(path.join(root, '.nano'), { recursive: true });
   await writeFile(path.join(root, '.nano/emitters.json'), JSON.stringify([{ id: 'aider', file: '.aider.conf.md' }]));

@@ -19,7 +19,7 @@ export async function writeBase(root, rel, content) {
   await writeText(basePath(root, rel), content);
 }
 
-// 3-way real via git merge-file: current (usuário) x base (snapshot) x incoming (kernel).
+// 3-way real via git merge-file: current (usuário) x base (snapshot) x incoming (engine).
 // Returns { merged, content } — merged=false when there is a real conflict.
 export async function merge3(current, base, incoming) {
   const dir = await fs.mkdtemp(path.join(tmpdir(), 'nano-merge-'));

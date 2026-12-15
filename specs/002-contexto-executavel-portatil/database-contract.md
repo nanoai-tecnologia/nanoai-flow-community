@@ -2,7 +2,7 @@
 
 ## Tabelas e entidades
 
-Não aplicável: o kernel continua sem banco de dados.
+Não aplicável: o engine continua sem banco de dados.
 
 ## Relações e constraints
 

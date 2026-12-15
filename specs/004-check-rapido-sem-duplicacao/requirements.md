@@ -17,7 +17,7 @@
 - RNF-1: Compatível: catálogo sem `parallel` segue serial e para no 1º erro; `runCommand(root, name)` sem memo não muda.
 - RNF-2: Timeout por filho preservado (cada folha usa seu `timeout_seconds`); comando que estoura o timeout não é re-executado.
 - RNF-3: Progresso por etapa legível: reuso aparece como `↺ nome (reaproveitado)`.
-- RNF-4: Limites do gate do próprio kernel respeitados (função ≤20 linhas, arquivo ≤220).
+- RNF-4: Limites do gate do próprio engine respeitados (função ≤20 linhas, arquivo ≤220).
 
 ## Regras de negócio
 

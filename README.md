@@ -5,7 +5,7 @@
 <p align="center">
   <img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg">
   <img alt="Node" src="https://img.shields.io/badge/node-%3E%3D20-brightgreen">
-  <img alt="Zero-token" src="https://img.shields.io/badge/kernel-zero--token-8A2BE2">
+  <img alt="Zero-token" src="https://img.shields.io/badge/engine-zero--token-8A2BE2">
   <img alt="Local-first" src="https://img.shields.io/badge/local--first-yes-success">
   <img alt="MCP" src="https://img.shields.io/badge/MCP-first-000000">
 </p>
@@ -25,7 +25,7 @@
 
 ---
 
-**Nano AI Code** is an installable layer of methodology, skills, instructions, hooks, policies, gates, contracts and receipts for AI development agents — right inside your repository and your agent. It is **zero-token** (the kernel never calls an LLM), **100% agnostic** (portable local defaults, never assumes a vendor), **local-first** and **MCP-first**. It is not a web system: it lives in your repo.
+**Nano AI Code** is an installable layer of methodology, skills, instructions, hooks, policies, gates, contracts and receipts for AI development agents — right inside your repository and your agent. It is **zero-token** (the engine never calls an LLM), **100% agnostic** (portable local defaults, never assumes a vendor), **local-first** and **MCP-first**. It is not a web system: it lives in your repo.
 
 > **What the Community is for:** the **whole core** for the developer and the repository, running locally, for free — full SDD, repository analysis and your own data, from the first `init` to the `receipt` that proves the delivery. Nothing leaves your machine.
 
@@ -62,7 +62,7 @@
                                           coverage…)        criteria?)
 ```
 
-The kernel proves mechanizable facts deterministically and never calls an LLM. Your agent does the reasoning; Nano AI Code defines and verifies the operational contract.
+The engine proves mechanizable facts deterministically and never calls an LLM. Your agent does the reasoning; Nano AI Code defines and verifies the operational contract.
 
 ## Install
 

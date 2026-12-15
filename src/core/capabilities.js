@@ -1,4 +1,4 @@
-// Single source of truth for the kernel capabilities.
+// Single source of truth for the engine capabilities.
 // Rule architecture-mcp-core: CLI and MCP are thin shells over the core, and
 // every capability shows up on both surfaces. The CLI help and the parity test
 // derive from here — a new capability missing either end breaks the build.
@@ -14,7 +14,7 @@ export const CAPABILITIES = [
   { name: 'assess', cli: 'assess', mcp: ['nano_assess'], help: 'assess [--json] [--deep]       (gaps -> MIGRATION.md ordenado por severidade com fixes)' },
   { name: 'onboarding-score', cli: 'onboarding-score', mcp: ['nano_onboarding_score'], help: 'onboarding-score               (auto-suficiência dev/agent + tool-coverage cross-IDE)' },
   { name: 'onboarding', cli: 'onboarding', mcp: ['nano_onboarding'], help: 'onboarding                     (gera ONBOARDING.md do estado real)' },
-  { name: 'bench', cli: 'bench', mcp: ['nano_bench'], help: 'bench [--stack <id>]           (acertividade com/sem kernel -> BENCH.md)' },
+  { name: 'bench', cli: 'bench', mcp: ['nano_bench'], help: 'bench [--stack <id>]           (acertividade com/sem engine -> BENCH.md)' },
   { name: 'observability', cli: 'observability', mcp: ['nano_observability'], help: 'observability [--run]          (prova contrato do projeto; sem fornecedor embutido)' },
   { name: 'integrations', cli: 'integrations', mcp: ['nano_integrations'], help: 'integrations [--run] [--event <e>] (adapters opt-in do projeto; só command_ref catalogado)' },
   { name: 'emit', cli: 'emit', mcp: ['nano_emit'], help: 'emit [--ide agents|codex|claude|cursor|copilot|windsurf|zed|jetbrains|all|auto] [--dry-run]' },
@@ -120,7 +120,7 @@ export function offeringForTool(toolName) {
 // the agent inside the project sandbox. On the CLI the human already has a shell.
 export const MCP_ONLY_TOOLS = ['nano_read_file', 'nano_write_file', 'nano_list_files', 'nano_rank_candidates'];
 
-// Declared exception: transport is not a capability — it is how the kernel is
+// Declared exception: transport is not a capability — it is how the engine is
 // served.
 export const TRANSPORT_ONLY = ['runtime start', 'mcp', 'help'];
 

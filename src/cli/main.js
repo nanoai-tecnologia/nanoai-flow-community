@@ -202,7 +202,7 @@ async function doctor(root, args = {}) {
   const checkUpdate = Boolean(args['check-update']);
   if (args.detail === 'concise') return print(await call('flow', 'doctorFlow', root, { checkUpdate, detail: 'concise' }));
   const score = await call('flow', 'doctorFlow', root, { checkUpdate, detail: 'full' });
-  const notice = await call('kernelUpdate', 'renderUpdateNotice', score.update);
+  const notice = await call('engineUpdate', 'renderUpdateNotice', score.update);
   if (notice) console.log(notice);
   if (args.save) await saveDoctorHistory(root, score);
   return print({ node: process.version, project: detected, maturity: `${score.level}/5 — ${score.levelName}`, score: `${score.score}/100`, passed: `${score.passed}/${score.total}`, saved: Boolean(args.save), missing: score.missing, advisories: score.advisories, checks: score.checks, next: score.next });

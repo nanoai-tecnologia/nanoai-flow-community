@@ -1,4 +1,4 @@
-// Native coding-host hooks emitted by the kernel.
+// Native coding-host hooks emitted by the engine.
 // Stop blocks completion when the deterministic check fails.
 // PreToolUse classifies the Bash command before it runs: a destructive command
 // (rm -rf, curl | sh, mkfs, fork bomb, git --force/reset --hard/clean -f) is
@@ -122,7 +122,7 @@ if (result.status !== 0) {
 `;
 
 // Inline the deny patterns from the single source (bash-gate.js) into the
-// self-contained hook, which runs in the consumer project with no kernel source.
+// self-contained hook, which runs in the consumer project with no engine source.
 function serializeDenyRules(rules) {
   const items = rules.map((rule) => `  { name: ${JSON.stringify(rule.name)}, re: ${rule.re.toString()}, message: ${JSON.stringify(rule.message)}${rule.ask ? ', ask: true' : ''} }`);
   return `[\n${items.join(',\n')}\n]`;

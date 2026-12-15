@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Tornar o `nanoctl check` rápido e sem execução duplicada da suíte **por padrão** nos projetos gerados/adotados pelo kernel. Caso real (nano-pupilometer): `check` levava 12–19 min porque a suíte unitária rodava 3× em série.
+Tornar o `nanoctl check` rápido e sem execução duplicada da suíte **por padrão** nos projetos gerados/adotados pelo engine. Caso real (nano-pupilometer): `check` levava 12–19 min porque a suíte unitária rodava 3× em série.
 
 ## Escopo
 
@@ -22,7 +22,7 @@ Tornar o `nanoctl check` rápido e sem execução duplicada da suíte **por padr
 
 ## Contexto
 
-- A Community não tinha `parallel` no runner; o kernel `nano-flow` já tinha (opt-in), mas o template não o emitia.
+- A Community não tinha `parallel` no runner; o engine `nano-flow` já tinha (opt-in), mas o template não o emitia.
 - `CHECK_BLOCK` compõe `test` **e** `coverage`; depois `coverageGate` roda `coverage` de novo: 3 execuções.
 - O próprio catálogo da Community fazia o mesmo: `check` = `test` + `static`, e o gate `min_coverage` roda `coverage` depois.
 - Decisão registrada no ADR 0007 do umbrella `nanoai-flow` (`docs/adr/0007-check-paralelo-por-padrao-e-reuso-de-resultados-entre-gates.md`).

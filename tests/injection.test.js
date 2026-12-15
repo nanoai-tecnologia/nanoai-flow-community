@@ -28,7 +28,7 @@ test('injectionScan detecta instruções injetadas em inglês e português', asy
   assert.ok(result.findings.some((finding) => finding.file === 'leia.md'));
 });
 
-test('injectionScan não acusa regras legítimas do kernel', async () => {
+test('injectionScan não acusa regras legítimas do engine', async () => {
   const root = await dir();
   await writeFile(path.join(root, 'CLAUDE.md'), DEFAULT_RULES);
   await writeFile(path.join(root, 'AGENTS.md'), DEFAULT_RULES);

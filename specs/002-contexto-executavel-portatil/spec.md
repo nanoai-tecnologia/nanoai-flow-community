@@ -16,7 +16,7 @@ Transformar o contexto AI-first do projeto em um contrato executável e portáti
 
 ## Não-escopo
 
-- Executar LLM dentro do kernel.
+- Executar LLM dentro do engine.
 - Introduzir swarm, mesh ou orquestração autônoma de subagentes.
 - Sobrescrever skills, hooks ou instruções customizadas pelo projeto.
 - Alterar a regra de merge/deploy humano.
@@ -24,4 +24,4 @@ Transformar o contexto AI-first do projeto em um contrato executável e portáti
 
 ## Contexto
 
-O kernel já emite regras para sete hosts e skills para Claude Code, mas o conteúdo reutilizável ainda fica preso a um diretório proprietário e perde recursos auxiliares. O padrão Agent Skills define `SKILL.md` mais `scripts/`, `references/` e `assets/`; Codex descobre skills de repositório em `.agents/skills`, instruções hierárquicas em `AGENTS.md` e hooks em `.codex/hooks.json`. Para trabalho longo, ExecPlans vivos permitem retomar a implementação apenas pelo plano.
+O engine já emite regras para sete hosts e skills para Claude Code, mas o conteúdo reutilizável ainda fica preso a um diretório proprietário e perde recursos auxiliares. O padrão Agent Skills define `SKILL.md` mais `scripts/`, `references/` e `assets/`; Codex descobre skills de repositório em `.agents/skills`, instruções hierárquicas em `AGENTS.md` e hooks em `.codex/hooks.json`. Para trabalho longo, ExecPlans vivos permitem retomar a implementação apenas pelo plano.

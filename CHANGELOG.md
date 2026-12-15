@@ -2,9 +2,12 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/); versionamento [SemVer](https://semver.org/).
 
-Nano AI Code Community — kernel determinístico, zero-token, local-first e provider-neutral para engenharia AI-First. Licença **Apache-2.0**.
+Nano AI Code Community — engine determinístico, zero-token, local-first e provider-neutral para engenharia AI-First. Licença **Apache-2.0**.
 
 ## [Unreleased]
+
+### Changed
+- **Componente renomeado de "kernel" para "Nano Engine" (ADR 0009 do umbrella).** O núcleo determinístico passa a se chamar **Nano Engine** (ou "engine" na prosa corrente), alinhando o repositório Community ao nome já usado em specs, README e receipts. Código en-US usa `engine` (arquivo `src/core/engine-update.js`, função `checkEngineUpdate`, agente `.nano/agents/engine-dev.yml`); docs, specs e workflows usam "Nano Engine"/"engine". Sem mudança de comportamento — só nomenclatura. O registro histórico (entradas de changelog anteriores) foi preservado.
 
 ## [1.10.0] - 2026-12-06
 

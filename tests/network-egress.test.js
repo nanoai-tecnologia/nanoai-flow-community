@@ -19,7 +19,7 @@ const BUDGET = {
   'src/core/scm-http.js': 'PR, CI e review no SCM do proprio projeto (GitHub, GitLab, Bitbucket, Azure DevOps); habilitado por credencial e travado no host do SCM',
   'src/core/scm-credentials.js': 'gh/glab/az so devolvem a credencial que o usuario ja tem; o az pode renovar o token no provedor de identidade; nada do projeto sai',
   'src/core/runtime.js': 'servidor HTTP local: escuta em 127.0.0.1, nao envia',
-  'src/core/kernel-update.js': 'consulta a versao publicada no registry; opt-in por --check-update, e o dado que sai e o nome do pacote',
+  'src/core/engine-update.js': 'consulta a versao publicada no registry; opt-in por --check-update, e o dado que sai e o nome do pacote',
   'src/core/git.js': 'executa o git do projeto; fetch/push vao para o remote que o projeto ja tem configurado',
   'src/core/receipt-sign.js': 'ssh-keygen -Y sign/verify assina e verifica receipts localmente (spec 007 C3); o ssh-keygen nao abre conexao e nada sai da maquina',
   'src/core/org-commands.js': 'ssh-keygen -Y verify confere a assinatura dos pacotes de comando da organizacao antes de o bash-gate aplica-los (GRD-03, reuso do contrato GRD-02); o ssh-keygen nao abre conexao e nada sai da maquina',
@@ -31,7 +31,7 @@ const BUDGET = {
 const NETWORK = /\bfetch\s*\(|from\s+'node:(https?|net|tls|dgram|dns)'|require\('(https?|net|tls|dgram|dns)'\)/;
 // Egress through a child process escapes the check above. Package managers and
 // git are on the list: `npm view` and `git push` reach the network just as well
-// as a fetch, and that is how kernel-update.js slipped past the first version of
+// as a fetch, and that is how engine-update.js slipped past the first version of
 // this test. The catalog runner does not match here because it builds the
 // command from data, with no literal binary — what protects it is assertRunnable.
 // The SCM CLIs (gh, glab, az) joined with the remote SCM: they hold the user's

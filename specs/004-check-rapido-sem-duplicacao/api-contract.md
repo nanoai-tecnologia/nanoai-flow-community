@@ -1,6 +1,6 @@
 # Contrato de API — check rápido sem duplicação
 
-Sem endpoint HTTP. Contrato é o formato de catálogo/policy e o retorno das funções do kernel.
+Sem endpoint HTTP. Contrato é o formato de catálogo/policy e o retorno das funções do engine.
 
 ## Catálogo (`.nano/commands.yml`)
 

@@ -10,7 +10,7 @@ Entregar os 6 levers de economia de token no emit do contrato, cada um medido an
 
 - [x] Pesquisa: 10 PDFs minerados (técnicas + % por paper)
 - [x] Mapa técnica → superfície de emit do nano-flow
-- [x] Spec criada (010) e preenchida no kernel Community (`nanoai-flow-community`)
+- [x] Spec criada (010) e preenchida no engine Community (`nanoai-flow-community`)
 - [ ] RF6 — corrigir drift de nomes de tool em `rules.md` (quick win, sem risco)
 - [ ] RF2 — `rules.md` ponteiro (medir antes/depois)
 - [ ] RF1 — protocolo estruturado em `nano_start`/`nano_accept` (maior retorno)
@@ -26,7 +26,7 @@ Entregar os 6 levers de economia de token no emit do contrato, cada um medido an
 - nano-flow já enxuto no núcleo (rules 30 linhas; inspect overview ~250 tok). Ganho real: protocolo em prosa + duplicação rules×tools.
 - Drift confirmado: `rules.md` cita 5 nomes de tool inexistentes.
 - Quirk: `nano_plan` gravou o rascunho da spec no checkout **main** do fork de engine, não na worktree (cwd do main). Spec foi movida manualmente. Ligar ao bug conhecido de hook/cwd-main.
-- Porte: rascunho original nasceu no fork pessoal de engine; a spec canônica vive aqui, no kernel Community (ADR 0008). CLI Community trata `spec` como Professional, então os 8 arquivos foram criados à mão.
+- Porte: rascunho original nasceu no fork pessoal de engine; a spec canônica vive aqui, no engine Community (ADR 0008). CLI Community trata `spec` como Professional, então os 8 arquivos foram criados à mão.
 
 ## Decisões
 
@@ -38,7 +38,7 @@ Entregar os 6 levers de economia de token no emit do contrato, cada um medido an
 
 O diagnóstico original de estouro de timeout veio de um fork de engine cuja suíte
 roda **serial** (`--test-concurrency=1`, ~113–133 s) e batia no cap de 120 s sob
-carga. Esse diagnóstico **não se aplica ao kernel Community**. Medido antes de
+carga. Esse diagnóstico **não se aplica ao engine Community**. Medido antes de
 decidir:
 
 - `.nano/commands.yml` → `test.timeout_seconds` já é **600 s** (não 120 s). Idem

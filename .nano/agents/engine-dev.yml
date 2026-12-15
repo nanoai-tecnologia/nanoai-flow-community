@@ -1,5 +1,5 @@
-role: kernel-dev
-description: Desenvolve o núcleo do Nano Flow.
+role: engine-dev
+description: Desenvolve o núcleo do Nano Engine.
 allowed_paths:
   - src/**
   - tests/**

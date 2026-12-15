@@ -79,7 +79,7 @@ test('edição: toda capability tem edição válida (SHARED_CORE/COMMUNITY)', (
   assert.deepEqual(missing, [], `capability sem edição: ${missing.join(', ')}`);
   for (const [name, edition] of Object.entries(CAPABILITY_EDITIONS)) {
     assert.ok(EDITIONS.includes(edition), `${name}: edição inválida ${edition}`);
-    assert.ok(['SHARED_CORE', 'COMMUNITY'].includes(edition), `${name}: kernel só tem SHARED_CORE/COMMUNITY (Enterprise vive no overlay)`);
+    assert.ok(['SHARED_CORE', 'COMMUNITY'].includes(edition), `${name}: engine só tem SHARED_CORE/COMMUNITY (Enterprise vive no overlay)`);
   }
 });
 

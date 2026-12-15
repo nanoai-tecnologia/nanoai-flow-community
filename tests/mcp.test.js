@@ -13,7 +13,7 @@ test('aliases legados: 43 tools com descrição e schema úteis (uma minor)', ()
   for (const tool of tools) {
     assert.ok(tool.description.length > 30, `${tool.name}: descrição curta demais`);
     assert.ok(tool.description.length < 1024, `${tool.name}: descrição perto do truncamento de clients MCP`);
-    assert.ok(!tool.description.startsWith('Nano Kernel tool:'), `${tool.name}: descrição genérica`);
+    assert.ok(!tool.description.startsWith('Nano Engine tool:'), `${tool.name}: descrição genérica`);
     assert.equal(tool.inputSchema.type, 'object');
     assert.ok(tool.inputSchema.properties, `${tool.name}: sem properties no schema`);
     assert.ok(Array.isArray(tool.inputSchema.required), `${tool.name}: sem required no schema`);

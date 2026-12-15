@@ -18,11 +18,11 @@
   Evidência: `tests/pqc-gate.test.js` ("exceção com reason silencia só a entrada").
 - [ ] CA-COMPAT: projeto sem `pqc.yml` e sem `cryptoDetectors` tem `check`, `doctor` e `receipt` idênticos ao estado anterior (campos aditivos ausentes); `tools/list` dentro do `context:mcp-budget`.
   Evidência: suíte existente verde; `tests/pqc-gate.test.js` ("compat: sem config, comportamento inalterado").
-- [ ] CA-NO-DEP: nenhuma dependência nova no `package.json` do kernel; detecção offline, sem rede, sem execução do código do adotante.
+- [ ] CA-NO-DEP: nenhuma dependência nova no `package.json` do engine; detecção offline, sem rede, sem execução do código do adotante.
   Evidência: diff de `package.json` vazio; `tests/pqc-inventory.test.js` ("detecção offline não lê rede").
 
 ## Comandos de verificação (referência)
 
 - `inspect pqc` (CLI): `node ./bin/nanoctl.js inspect pqc --json`
-- `check` (catálogo): validação completa do kernel
+- `check` (catálogo): validação completa do engine
 - `receipt verify`: `node ./bin/nanoctl.js receipt verify`

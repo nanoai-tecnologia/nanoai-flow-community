@@ -27,7 +27,7 @@ Sem endpoint HTTP. Contrato é a view de inspeção, o formato de policy, o gate
 - `forbid_new: [primitive | role]` — proibidos em código novo/alterado.
 - `require_agility: { enabled: bool, wrapper_hint: string }`.
 - `targets: { key-exchange: <YYYY-MM-DD>, signature: <YYYY-MM-DD> }`.
-- `allow: { <rótulo>: { file, primitive, reason } }` — exceção com rastro (mapa, não lista: o parser YAML do kernel não lê lista de mapas).
+- `allow: { <rótulo>: { file, primitive, reason } }` — exceção com rastro (mapa, não lista: o parser YAML do engine não lê lista de mapas).
 - Ausência do arquivo = policy vazia (gate roda advisory, inventário só informa).
 
 ## Gate (`nano_check` → `pqc:readiness`)

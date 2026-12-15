@@ -4,7 +4,7 @@ import { detectStacks } from './stacks.js';
 import { BENCH_TASKS } from './bench-tasks.js';
 import { projectLang, t } from './lang.js';
 
-// Dataset extensible without touching the kernel: .nano/bench-tasks.json (same
+// Dataset extensible without touching the engine: .nano/bench-tasks.json (same
 // format).
 async function customTasks(root) {
   const file = path.join(root, '.nano', 'bench-tasks.json');
@@ -13,9 +13,9 @@ async function customTasks(root) {
   return (Array.isArray(parsed) ? parsed : []).filter((task) => task?.id && task?.prompt && Array.isArray(task.rubric));
 }
 
-// Bench de acertividade zero-token: o kernel monta o harness (tasks + rubric +
+// Bench de acertividade zero-token: o engine monta o harness (tasks + rubric +
 // protocol); the host agent — already the IDE model — runs both phases and
-// judges. Delta = percentage points gained WITH the kernel context vs WITHOUT.
+// judges. Delta = percentage points gained WITH the engine context vs WITHOUT.
 
 export function tasksFor(stackIds, extra = []) {
   return [...BENCH_TASKS, ...extra].filter((task) => (task.stacks ?? ['*']).includes('*') || task.stacks.some((s) => stackIds.includes(s)));
@@ -28,9 +28,9 @@ function renderTask(task, index) {
 
 function renderProtocolBlock(total) {
   return [
-    '## Protocolo (agent host executa — kernel não chama LLM)',
+    '## Protocolo (agent host executa — engine não chama LLM)',
     '',
-    '1. **Fase A (sem contexto):** responda cada task usando SÓ conhecimento geral — ignore CLAUDE.md, .nano/ e qualquer arquivo do kernel. Anote os pontos da rubrica.',
+    '1. **Fase A (sem contexto):** responda cada task usando SÓ conhecimento geral — ignore CLAUDE.md, .nano/ e qualquer arquivo do engine. Anote os pontos da rubrica.',
     '2. **Fase B (com contexto):** responda cada task usando o contexto completo do projeto (CLAUDE.md, catálogo, policies, specs). Anote os pontos.',
     `3. **Resultado:** some os pontos (máx ${total} por fase). Delta = %B − %A em pontos percentuais.`,
     '4. Preencha as tabelas acima e a tabela final. Registre o resultado em docs/bench-campanhas.md.',
@@ -49,7 +49,7 @@ function renderBlindProtocol() {
     '',
     'O delta acima é direcional. Para virar número defensável, a campanha precisa de:',
     '',
-    '1. **Juiz ≠ autor.** Quem pontua a rubrica não pode ser quem escreveu as respostas nem quem mantém o kernel.',
+    '1. **Juiz ≠ autor.** Quem pontua a rubrica não pode ser quem escreveu as respostas nem quem mantém o engine.',
     '2. **Respostas anonimizadas.** Rotule as fases como X/Y em ordem aleatória por task; o juiz não sabe qual teve contexto.',
     '3. **n mínimo.** Cada task roda pelo menos 2 vezes por fase (modelos ou sessões distintas); reporte média, não melhor caso.',
     '4. **Registro da campanha.** Data, modelo, executor, juiz e planilha de pontos em `docs/bench-campanhas.md` — sem registro, o número não existe.',

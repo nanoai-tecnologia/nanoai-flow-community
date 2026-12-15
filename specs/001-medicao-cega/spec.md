@@ -2,11 +2,11 @@
 
 ## Objetivo
 
-Tornar a medição do kernel defensável (protocolo cego) e contínua (backtest de
+Tornar a medição do engine defensável (protocolo cego) e contínua (backtest de
 overrides), e melhorar o auto-trigger das skills emitidas (frontmatter rico).
 
 Fontes: white paper Management Solutions 2024 (revisão caso a caso double-blind,
-overrides backtest, record-keeping) + revisão de literatura do kernel
+overrides backtest, record-keeping) + revisão de literatura do engine
 (maior lacuna: validação externa com protocolo cego, não features novas).
 
 ## Escopo

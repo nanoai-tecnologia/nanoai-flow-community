@@ -20,7 +20,7 @@ async function write(root, rel, content) {
 
 // A Laravel project: storage/framework/views holds compiled Blade, which is
 // generated, gitignored, and full of text that looks like whatever was in the
-// template. The kernel used to scan it because the walk only knew four
+// template. The engine used to scan it because the walk only knew four
 // directory names and none of them was this one.
 async function laravelProject() {
   const root = await dir();
@@ -50,7 +50,7 @@ test('secret em view compilada nao vira achado; o mesmo arquivo versionado vira'
 
   // The pair is what keeps the assertion above from passing vacuously: the same
   // content, at the same path, without the .gitignore line, is still found. What
-  // changed is the kernel honouring what the project declared — not the detector
+  // changed is the engine honouring what the project declared — not the detector
   // getting weaker.
   const root = await dir();
   await write(root, '.gitignore', '.env\n');
@@ -123,7 +123,7 @@ test('fora de repositorio git o walk continua funcionando pela lista de nomes', 
   const files = (await listFiles(root)).map((file) => path.relative(root, file).split(path.sep).join('/'));
   assert.ok(files.includes('src/index.js'));
   assert.ok(!files.some((file) => file.startsWith('node_modules/')), 'o piso vale sem git');
-  // With no git there is no way to know build/ is generated. The kernel degrades
+  // With no git there is no way to know build/ is generated. The engine degrades
   // instead of stopping, and that loss is the price of working offline
   // (ADR 0005 §13).
   assert.ok(files.includes('build/out.js'));
@@ -139,7 +139,7 @@ test('node_modules nao versionado no gitignore ainda assim fica fora', async () 
   }
   const files = (await listFiles(root)).map((file) => path.relative(root, file).split(path.sep).join('/'));
   // Git lists node_modules here because the project forgot to ignore it. The
-  // kernel's floor refuses it anyway: walking a dependency tree is too expensive
+  // engine's floor refuses it anyway: walking a dependency tree is too expensive
   // to depend on the project having got its configuration right.
   assert.ok(!files.some((file) => file.startsWith('node_modules/')));
   assert.ok(files.includes('index.js'));

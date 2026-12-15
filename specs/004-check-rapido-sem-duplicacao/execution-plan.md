@@ -20,7 +20,7 @@ Suíte rodando 1× por `check` e etapas independentes em paralelo, por padrão, 
 
 ## Descobertas
 
-- Porte a partir do kernel `nano-flow` (jeanstayne/nano-flow#16): históricos divergem; a Community não tinha `parallel`, progresso por etapa nem dedupe do accept por comando.
+- Porte a partir do engine `nano-flow` (jeanstayne/nano-flow#16): históricos divergem; a Community não tinha `parallel`, progresso por etapa nem dedupe do accept por comando.
 - O teste de concorrência com limite fixo (1200ms) é instável no Windows (spawn ~0,7–1s); virou comparação relativa ao serial do mesmo catálogo.
 - `commands run test` "travou" >20 min: sob carga a suíte estourou o timeout, e `runShell` tratava o timeout como transitório porque a saída da própria suíte contém "access is denied" — até 3× o timeout (mais 3× internos do `test-suite.mjs`). Corrigido: timeout nunca é re-executado; `test`/`coverage` com 600s.
 - Guardar a *promise* no memo dedupa também filhos concorrentes com o mesmo nome.
