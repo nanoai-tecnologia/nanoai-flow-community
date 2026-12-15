@@ -166,7 +166,7 @@ test('ccHookTargets emite settings create-only e três scripts determinísticos'
   assert.equal(targets[0].createOnly, true);
   const settings = JSON.parse(targets[0].content);
   assert.equal(settings.hooks.PreToolUse[0].matcher, 'Bash');
-  assert.match(targets[1].content, /check --skip-project-commands/);
+  assert.match(targets[1].content, /--skip-project-commands/);
   assert.match(targets[1].content, /process\.exit\(2\)/);
   assert.match(targets[2].content, /main/);
   assert.match(targets[2].content, /master/);

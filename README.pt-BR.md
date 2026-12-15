@@ -73,6 +73,16 @@ npm install -g .        # ou instale o tarball de uma Release
 nanoctl doctor          # confere a instalação
 ```
 
+### Como devDependency do projeto (recomendado para cloud/CI)
+
+Adicione o engine publicado como **devDependency** do projeto consumidor para os hooks emitidos acharem o `nanoctl` sem instalação global — o caso comum em sessões cloud e CI, onde o `PATH` global não tem `nanoctl`:
+
+```bash
+npm install --save-dev @nanoai-tecnologia/nano-flow@^1.10.1
+```
+
+O `npm install` coloca o `nanoctl` em `node_modules/.bin`. O gate de Stop (`.nano/hooks/stop-gate.mjs`) resolve o binário nesta ordem: `NANO_CLI` → o `node_modules/.bin/nanoctl` do projeto → `npx --no-install nanoctl` → `nanoctl` no `PATH`. Se nenhum resolver, o gate segue **vermelho** (fail-closed): nunca passa sem um check real.
+
 ## Início rápido
 
 ```bash
