@@ -5,18 +5,18 @@
     ".claude/settings.json": "0bd1a5828acecfb46116b6759ef2a74a3451f189a4ee48d4ec5747127311ef71",
     ".claude/skills/nano-project-workflow/SKILL.md": "73b37a8fed1d4c97839a594c1986d5e640b99c7f93c97c7fb5a69b776e926a47",
     ".codex/hooks.json": "0bd1a5828acecfb46116b6759ef2a74a3451f189a4ee48d4ec5747127311ef71",
-    ".cursor/rules/nano.mdc": "326ff9e59aacb13e3f82e9ffab4d1c2cc9768d3541fa24637fd826df2c069d6b",
-    ".github/copilot-instructions.md": "3977e01ab9c507b5b95f4733d06f754658260a592ac633855fccb1ebc8b65dfd",
-    ".junie/guidelines.md": "3977e01ab9c507b5b95f4733d06f754658260a592ac633855fccb1ebc8b65dfd",
+    ".cursor/rules/nano.mdc": "9f688707e319845585f24ccd469f7982e0f6ad328d08bbfe7805efb9ee343001",
+    ".github/copilot-instructions.md": "067111e4464e815cdc1c1c4d346da1bb9d9dfeedb3f7a9c184a0210edd29667b",
+    ".junie/guidelines.md": "067111e4464e815cdc1c1c4d346da1bb9d9dfeedb3f7a9c184a0210edd29667b",
     ".nano/hooks/org-commands.mjs": "700ded3c01b07b2b8fb15f31507354c13c906523c766589cf641a437acf0a91c",
     ".nano/hooks/pre-bash.mjs": "5182ce74a7de6ef466abd64234d672e658d84f14d84f1ecbcb5d25d8df6547c1",
     ".nano/hooks/stop-gate.mjs": "5ab18876674324063848628883c6a946c87bb7de73dd3cd0842bfdfe3200e41f",
-    ".rules": "3977e01ab9c507b5b95f4733d06f754658260a592ac633855fccb1ebc8b65dfd",
-    ".windsurf/rules/nano.md": "3977e01ab9c507b5b95f4733d06f754658260a592ac633855fccb1ebc8b65dfd",
-    "AGENTS.md": "3977e01ab9c507b5b95f4733d06f754658260a592ac633855fccb1ebc8b65dfd",
-    "CLAUDE.md": "3977e01ab9c507b5b95f4733d06f754658260a592ac633855fccb1ebc8b65dfd",
-    "extension/AGENTS.md": "e7db0260bf93465bd744139b9d0042385f47cf348030fa3d7b22e6cfcddde227",
-    "extension/CLAUDE.md": "53951a6c7323e88dfa1edfd6eb3d576bd1b5920959854d240f44e319f269ae5b"
+    ".rules": "067111e4464e815cdc1c1c4d346da1bb9d9dfeedb3f7a9c184a0210edd29667b",
+    ".windsurf/rules/nano.md": "067111e4464e815cdc1c1c4d346da1bb9d9dfeedb3f7a9c184a0210edd29667b",
+    "AGENTS.md": "067111e4464e815cdc1c1c4d346da1bb9d9dfeedb3f7a9c184a0210edd29667b",
+    "CLAUDE.md": "067111e4464e815cdc1c1c4d346da1bb9d9dfeedb3f7a9c184a0210edd29667b",
+    "extension/AGENTS.md": "331b2bd95ef35d14f8f631d62c3d73612db000c4cf6ba3013f66a8c2d8e021a9",
+    "extension/CLAUDE.md": "5200307fb42019959449acfd7d4b9c1a79b94464e3b716246fdf3938459636c5"
   },
   "mcp": {
     "nano-flow": {

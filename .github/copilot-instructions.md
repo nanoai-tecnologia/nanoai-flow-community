@@ -17,6 +17,7 @@ Este projeto usa **Nano Flow**. O contrato operacional vive em `.nano/` e as fer
 9. **Código em en-US; saída ao usuário em pt-BR.** Identificadores, comentários, colunas de view e flags de CLI em inglês. Mensagens de erro, saída de CLI, nomes de teste e conteúdo de template escrito no projeto de quem usa ficam em português. Ao traduzir comentário existente, troque o bloco inteiro — linha a linha produz texto meio em cada idioma.
 10. **Código e testes existentes prevalecem sobre instrução desatualizada.** Divergiu: siga o código e reporte a divergência.
 11. **Código enxuto (SOLID sem especulação).** O mínimo que resolve a issue; uma responsabilidade por função; reuso antes de criar; abstração só com segunda implementação real.
+12. **⚠️ Ação bloqueada pra IA (gate que nega, passo humano-only — merge/publish/mover dinheiro/deleção — ou política): não trave nem fique só pedindo.** Entregue o comando exato pronto pro humano rodar, ou peça permissão pra rodá-lo.
 
 ## Próximo passo e faixas
 
