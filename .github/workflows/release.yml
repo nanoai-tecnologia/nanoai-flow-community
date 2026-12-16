@@ -81,3 +81,31 @@ jobs:
           else
             npm publish
           fi
+
+      - name: Setup Node (npm público)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+          scope: '@nanoai-tecnologia'
+
+      # Publica a MESMA versao no npm publico (registry.npmjs.org), alem do
+      # GitHub Packages acima. Idempotente: checa se a versao ja existe e pula.
+      # Requer o secret NPM_TOKEN (automation token do npmjs.org com publish no
+      # escopo @nanoai-tecnologia). Sem o secret, avisa e pula sem falhar o
+      # release (o publish no GitHub Packages ja aconteceu).
+      - name: Publish package (npm público)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::warning::NPM_TOKEN ausente - publish no npm publico pulado"
+            exit 0
+          fi
+          PKG="$(node -p "require('./package.json').name")"
+          VERSION="$(node -p "require('./package.json').version")"
+          if npm view "$PKG@$VERSION" version --registry=https://registry.npmjs.org > /dev/null 2>&1; then
+            echo "$PKG@$VERSION ja no npm publico, pulando publish"
+          else
+            npm publish --access public
+          fi
