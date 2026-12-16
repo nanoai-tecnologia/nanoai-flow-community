@@ -9,10 +9,10 @@ import { gateScriptTargets } from '../src/core/cc-hooks.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// GRD-03 runtime (umbrella ADR 0012): the self-contained PreToolUse hook loads,
-// at runtime, SIGNED organization command packages installed by the Enterprise
-// overlay (.nano/policies/org-commands.*.yml) and applies them over the base rules.
-// Without ssh-keygen here, the verified path (aggregating the org rule) is covered in
+// GRD-03 runtime (umbrella ADR 0012): the self-contained PreToolUse hook loads, at
+// runtime, SIGNED organization command packages installed by the Enterprise overlay
+// (.nano/policies/org-commands.*.yml) and applies them over the base rules. Without
+// ssh-keygen here, the verified path (aggregating the org rule) is covered in
 // tests/org-commands.test.js; the hook exercises fail-closed and blast-radius-zero,
 // which deny/allow before any signature verification.
 

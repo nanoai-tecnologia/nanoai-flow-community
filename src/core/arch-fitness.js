@@ -49,7 +49,9 @@ function fileEdges(rel, text, policy) {
 export async function archFindings(root, files, policy) {
   const findings = [];
   for (const file of files) {
-    const rel = path.relative(root, file);
+    // Project-relative POSIX path: layer globs use `/`, so a Windows `\` path
+    // would match no layer and silently drop every edge.
+    const rel = path.relative(root, file).split(path.sep).join('/');
     findings.push(...fileEdges(rel, await readText(file), policy));
   }
   return findings;

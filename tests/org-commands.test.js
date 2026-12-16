@@ -12,9 +12,9 @@ import {
 // GRD-03 mechanism (umbrella ADR 0012): the bash-gate applies, at runtime, SIGNED
 // organization command packages installed by the Enterprise overlay
 // (.nano/policies/org-commands.*.yml + .sig). The signature reuses the GRD-02
-// contract (ssh-keygen -Y, nano-policy namespace, allowed_signers). Without ssh-keygen
-// the tests that really sign are skipped; the fail-closed path (deny without a
-// signature) does not need ssh-keygen: the refusal comes before any verify.
+// contract (ssh-keygen -Y, nano-policy namespace, allowed_signers). Without
+// ssh-keygen the tests that really sign are skipped; the fail-closed path (deny
+// without a signature) does not need ssh-keygen: the refusal comes before any verify.
 
 const KEYGEN = spawnSync('ssh-keygen', ['-?'], { encoding: 'utf8' });
 const NO_KEYGEN = KEYGEN.error ? `ssh-keygen indisponível (${KEYGEN.error.code}); assinatura não testada nesta máquina` : false;

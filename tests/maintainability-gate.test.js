@@ -76,7 +76,7 @@ test('statementFields carrega o snapshot de manutenibilidade no intoto', async (
   const check = { checks: [{ name: 'quality:maintainability', status: 'passed', snapshot: { files: { 'src/app.js': fileMetrics(SIMPLE) }, digest: 'a'.repeat(64) } }] };
   const fields = await statementFields(root, check, {});
   assert.ok(fields.intoto.maintainability.files['src/app.js']);
-  // Without the gate, the receipt does not gain the field.
+  // Without the gate, the receipt does not get the field.
   const without = await statementFields(root, { checks: [] }, {});
   assert.equal(without.intoto.maintainability, undefined);
 });

@@ -72,13 +72,13 @@ if (active) {
   console.error('nano: Stop já bloqueado nesta parada (stop_hook_active) — liberando para não travar em loop. Se o check segue vermelho, a pendência precisa de decisão humana.');
   process.exit(0);
 }
-// Resolve the nanoctl binary without relying on a global install (cloud/CI): NANO_CLI,
-// then the project's local install (node_modules/.bin, from the project root),
-// then npx --no-install, and finally the PATH. Availability is decided by
-// file existence or a cheap probe (--version, which nanoctl treats as help
-// exit 0), never by the check's own exit — so a red check is never
-// confused with "nanoctl missing" and vice versa. Fail-closed: if none exists, the
-// gate stays RED (never auto-green), preserving the anti-bypass.
+// Resolve the nanoctl binary without relying on a global install (cloud/CI):
+// NANO_CLI, then the project's local install (node_modules/.bin, from the
+// project root), then npx --no-install, and finally the PATH. Availability is
+// decided by file existence or a cheap probe (--version, which nanoctl treats
+// as help exit 0), never by the check's own exit — so a red check is never
+// confused with "nanoctl missing" or vice versa. Fail-closed: if none exist,
+// the gate stays RED (never auto-green), preserving the anti-bypass.
 const CHECK_ARGS = ['check', '--skip-project-commands'];
 const WIN = process.platform === 'win32';
 function silent(command, args, opts) {

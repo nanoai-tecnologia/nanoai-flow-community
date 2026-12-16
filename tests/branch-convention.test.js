@@ -28,7 +28,7 @@ test('extra_prefixes estende os prefixos aceitos sem afrouxar o formato', () => 
   const config = { enabled: true, extra_prefixes: ['claude'] };
   assert.equal(validBranchName('claude/intelligent-volta', config), true);
   assert.equal(validBranchName('feat/x', config), true);
-  // still requires <prefix>/<slug>: a lone prefix or empty slug stays invalid
+  // still requires <prefix>/<slug>: a bare prefix or an empty slug stays invalid
   assert.equal(validBranchName('claude', config), false);
   assert.equal(validBranchName('claude/', config), false);
 });

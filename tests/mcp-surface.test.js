@@ -84,15 +84,17 @@ test('CA-C1-13: nano_receipt action evolve faz scan sem issue e verify com issue
 
 // CA-22 (spec 005): the emitted rules and skill stay within a growth budget
 // over the 1.5.0 baselines (DEFAULT_RULES and PROJECT_SKILL). The rules budget
-// was raised from 400 to 750 to fit two conduct rules (never retry CI blind;
-// idle time becomes performance work); concise phrasing keeps the overrun tight.
-// The skill budget is unchanged at 400.
+// was raised from 400 to 1000 to fit three shared-core conduct rules: the
+// blocked-action rule (ADR 0012 — hand over the exact command or ask to run it,
+// never stall), never retry CI blind, and idle time becomes performance work.
+// Concise phrasing keeps the overrun tight; the skill budget is unchanged at 400.
 const RULES_1_5 = 2226;
 const SKILL_1_5 = 823;
+const RULES_BUDGET = 1000;
 
 test('CA-22: regras e skill emitidas crescem dentro do orçamento e ensinam next e faixas', async () => {
   const { DEFAULT_RULES } = await import('../src/core/emitters.js');
-  assert.ok(DEFAULT_RULES.length - RULES_1_5 <= 750, `regras +${DEFAULT_RULES.length - RULES_1_5}`);
+  assert.ok(DEFAULT_RULES.length - RULES_1_5 <= RULES_BUDGET, `regras +${DEFAULT_RULES.length - RULES_1_5}`);
   assert.match(DEFAULT_RULES, /next\[0\]/);
   assert.match(DEFAULT_RULES, /trivial/);
   const { mkdtemp, readFile } = await import('node:fs/promises');

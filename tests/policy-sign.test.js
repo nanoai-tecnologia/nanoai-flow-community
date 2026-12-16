@@ -9,10 +9,10 @@ import { tamperGate } from '../src/core/tamper.js';
 import { logOverride } from '../src/core/overrides.js';
 import { flowProject, put, initGit } from './flow-fixture.js';
 
-// GRD-02: signed policies (reuse of C3). The keys are disposable, created in
-// temporary directories; without ssh-keygen the tests that really sign are skipped
-// with a reason. The fail-closed path (deny without a signature) does not need
-// ssh-keygen: the refusal happens before any verification.
+// GRD-02: signed policies (reusing C3). The keys are disposable, created in temp
+// directories; without ssh-keygen the tests that really sign are skipped with a
+// reason. The fail-closed path (deny without a signature) does not need ssh-keygen:
+// the refusal happens before any verification.
 
 const KEYGEN = spawnSync('ssh-keygen', ['-?'], { encoding: 'utf8' });
 const NO_KEYGEN = KEYGEN.error ? `ssh-keygen indisponível (${KEYGEN.error.code}); assinatura não testada nesta máquina` : false;
@@ -85,7 +85,7 @@ test('assinada e verificada: policy intacta passa; byte alterado ou signatário 
   assert.deepEqual(tampered.map((item) => item.file), ['.nano/policies/quality.yml']);
   assert.match(tampered[0].detail, /não confere/);
 
-  // Swapping the signers for a stranger rejects every signed policy.
+  // Trocar os signatários por um estranho recusa toda policy assinada.
   const mallory = await throwawayKey('mallory');
   await put(root, '.nano/policies/allowed_signers', mallory.signer);
   const foreign = await policySignatureFindings(root);
