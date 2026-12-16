@@ -5,7 +5,7 @@ import { statementFields } from '../src/core/receipt-statement.js';
 import { fileMetrics } from '../src/core/maintainability.js';
 import { flowProject, put } from './flow-fixture.js';
 
-// QG-06: gate de manutenibilidade com regressão relativa ao receipt anterior.
+// QG-06: maintainability gate with regression relative to the previous receipt.
 
 const SIMPLE = 'export const soma = (a, b) => a + b;\n';
 const COMPLEX = [
@@ -76,7 +76,7 @@ test('statementFields carrega o snapshot de manutenibilidade no intoto', async (
   const check = { checks: [{ name: 'quality:maintainability', status: 'passed', snapshot: { files: { 'src/app.js': fileMetrics(SIMPLE) }, digest: 'a'.repeat(64) } }] };
   const fields = await statementFields(root, check, {});
   assert.ok(fields.intoto.maintainability.files['src/app.js']);
-  // Sem o gate, o receipt não ganha o campo.
+  // Without the gate, the receipt does not gain the field.
   const without = await statementFields(root, { checks: [] }, {});
   assert.equal(without.intoto.maintainability, undefined);
 });

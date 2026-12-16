@@ -9,10 +9,10 @@ import { tamperGate } from '../src/core/tamper.js';
 import { logOverride } from '../src/core/overrides.js';
 import { flowProject, put, initGit } from './flow-fixture.js';
 
-// GRD-02: policies assinadas (reuso do C3). As chaves são descartáveis, criadas
-// em diretórios temporários; sem ssh-keygen os testes que assinam de verdade são
-// pulados com motivo. O caminho fail-closed (negar sem assinatura) não precisa de
-// ssh-keygen: a recusa acontece antes de qualquer verificação.
+// GRD-02: signed policies (reuse of C3). The keys are disposable, created in
+// temporary directories; without ssh-keygen the tests that really sign are skipped
+// with a reason. The fail-closed path (deny without a signature) does not need
+// ssh-keygen: the refusal happens before any verification.
 
 const KEYGEN = spawnSync('ssh-keygen', ['-?'], { encoding: 'utf8' });
 const NO_KEYGEN = KEYGEN.error ? `ssh-keygen indisponível (${KEYGEN.error.code}); assinatura não testada nesta máquina` : false;
@@ -79,13 +79,13 @@ test('assinada e verificada: policy intacta passa; byte alterado ou signatário 
   }
   assert.deepEqual(await policySignatureFindings(root), []);
 
-  // Um byte alterado depois da assinatura: a assinatura não confere mais.
+  // One byte changed after signing: the signature no longer matches.
   await put(root, '.nano/policies/quality.yml', 'rules:\n  min_coverage:\n    enabled: false\n');
   const tampered = await policySignatureFindings(root);
   assert.deepEqual(tampered.map((item) => item.file), ['.nano/policies/quality.yml']);
   assert.match(tampered[0].detail, /não confere/);
 
-  // Trocar os signatários por um estranho recusa toda policy assinada.
+  // Swapping the signers for a stranger rejects every signed policy.
   const mallory = await throwawayKey('mallory');
   await put(root, '.nano/policies/allowed_signers', mallory.signer);
   const foreign = await policySignatureFindings(root);
@@ -104,7 +104,7 @@ test('tamperGate reprova com policy-sig-invalid sob require_signed_policies e ov
   assert.ok(found.includes('policy-sig-invalid:.nano/policies/security.yml'));
   assert.ok(found.includes('policy-sig-invalid:.nano/policies/quality.yml'));
 
-  // Um humano aceita explicitamente o bootstrap sem chave (mesmo mecanismo de override).
+  // A human explicitly accepts the keyless bootstrap (same override mechanism).
   await logOverride(root, 'bootstrap sem chave', { issue: 'ISSUE-1', finding: 'policy-sig-invalid:.nano/policies/quality.yml' });
   await logOverride(root, 'bootstrap sem chave', { issue: 'ISSUE-1', finding: 'policy-sig-invalid:.nano/policies/security.yml' });
   const after = await tamperGate(root, { issue: 'ISSUE-1' });

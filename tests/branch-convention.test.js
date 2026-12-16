@@ -28,7 +28,7 @@ test('extra_prefixes estende os prefixos aceitos sem afrouxar o formato', () => 
   const config = { enabled: true, extra_prefixes: ['claude'] };
   assert.equal(validBranchName('claude/intelligent-volta', config), true);
   assert.equal(validBranchName('feat/x', config), true);
-  // ainda exige <prefixo>/<slug>: prefixo sozinho ou slug vazio continua inválido
+  // still requires <prefix>/<slug>: a lone prefix or empty slug stays invalid
   assert.equal(validBranchName('claude', config), false);
   assert.equal(validBranchName('claude/', config), false);
 });
@@ -36,7 +36,7 @@ test('extra_prefixes estende os prefixos aceitos sem afrouxar o formato', () => 
 test('pattern explícito sobrepõe os defaults; pattern inválido cai no default', () => {
   assert.equal(validBranchName('bugfix/x', { pattern: '^(bugfix)/[a-z0-9-]+$' }), true);
   assert.equal(validBranchName('feat/x', { pattern: '^(bugfix)/[a-z0-9-]+$' }), false);
-  // regex malformado não quebra o gate: volta ao default gitflow
+  // a malformed regex does not break the gate: it falls back to the gitflow default
   assert.equal(validBranchName('feat/x', { pattern: '^(unclosed' }), true);
 });
 
