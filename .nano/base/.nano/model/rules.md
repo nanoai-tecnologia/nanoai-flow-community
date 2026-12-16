@@ -14,6 +14,8 @@ Este projeto usa **Nano Flow**. O contrato operacional vive em `.nano/` e as fer
 6. **Merge/deploy em produção é humano.**
 7. **Trabalho paralelo exige coordenação umbrella.** Worktree não isola runtime ou serviços.
 8. **Integrações pertencem ao projeto.** Nunca presuma fornecedor.
+9. **Nunca re-tente CI no escuro.** Leia os logs e ache a causa raiz antes de re-rodar.
+10. **Tempo ocioso vira performance.** Com folga, meça e corte custo: build/test/CI, tokens, latência.
 
 ## Próximo passo e faixas
 

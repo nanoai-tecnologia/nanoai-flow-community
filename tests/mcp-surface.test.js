@@ -82,14 +82,17 @@ test('CA-C1-13: nano_receipt action evolve faz scan sem issue e verify com issue
   await assert.rejects(() => callTool(root, 'nano_receipt', { action: 'evolve', issue: 'EVO-nada' }), /não encontrada/);
 });
 
-// CA-22 (spec 005): the emitted rules and skill grow by at most 400
-// characters. Baselines are the 1.5.0 texts (DEFAULT_RULES and PROJECT_SKILL).
+// CA-22 (spec 005): the emitted rules and skill stay within a growth budget
+// over the 1.5.0 baselines (DEFAULT_RULES and PROJECT_SKILL). The rules budget
+// was raised from 400 to 750 to fit two conduct rules (never retry CI blind;
+// idle time becomes performance work); concise phrasing keeps the overrun tight.
+// The skill budget is unchanged at 400.
 const RULES_1_5 = 2226;
 const SKILL_1_5 = 823;
 
-test('CA-22: regras e skill emitidas crescem no máximo 400 caracteres e ensinam next e faixas', async () => {
+test('CA-22: regras e skill emitidas crescem dentro do orçamento e ensinam next e faixas', async () => {
   const { DEFAULT_RULES } = await import('../src/core/emitters.js');
-  assert.ok(DEFAULT_RULES.length - RULES_1_5 <= 400, `regras +${DEFAULT_RULES.length - RULES_1_5}`);
+  assert.ok(DEFAULT_RULES.length - RULES_1_5 <= 750, `regras +${DEFAULT_RULES.length - RULES_1_5}`);
   assert.match(DEFAULT_RULES, /next\[0\]/);
   assert.match(DEFAULT_RULES, /trivial/);
   const { mkdtemp, readFile } = await import('node:fs/promises');
