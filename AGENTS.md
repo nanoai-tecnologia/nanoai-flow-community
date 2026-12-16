@@ -18,6 +18,8 @@ Este projeto usa **Nano Flow**. O contrato operacional vive em `.nano/` e as fer
 10. **Código e testes existentes prevalecem sobre instrução desatualizada.** Divergiu: siga o código e reporte a divergência.
 11. **Código enxuto (SOLID sem especulação).** O mínimo que resolve a issue; uma responsabilidade por função; reuso antes de criar; abstração só com segunda implementação real.
 12. **⚠️ Ação bloqueada pra IA (gate que nega, passo humano-only — merge/publish/mover dinheiro/deleção — ou política): não trave nem fique só pedindo.** Entregue o comando exato pronto pro humano rodar, ou peça permissão pra rodá-lo.
+13. **Nunca re-tente CI no escuro.** Antes de re-rodar job vermelho, leia os logs, ache a causa raiz e corrija o que não é transitório. Retry cego queima tempo.
+14. **Tempo ocioso vira performance.** Com folga, meça e corte custo do flow e dos projetos adotantes — build/test/CI, tokens, latência. Orçamento de performance é contínuo.
 
 ## Próximo passo e faixas
 
