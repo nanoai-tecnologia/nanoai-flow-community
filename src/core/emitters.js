@@ -22,6 +22,8 @@ Este projeto usa **Nano Flow**. O contrato operacional vive em \`.nano/\` e as f
 6. **Merge/deploy em produção é humano.** Agentes abrem, revisam e corrigem PRs, mas não mergeiam produção.
 7. **Trabalho paralelo exige coordenação umbrella.** Uma issue, branch e worktree por executor; worktree não isola refs Git, portas, bancos, containers, filas ou credenciais.
 8. **Código e testes existentes prevalecem sobre instrução desatualizada.** Divergiu: siga o código e reporte a divergência.
+9. **Nunca re-tente CI no escuro.** Antes de re-rodar job vermelho, leia os logs, ache a causa raiz e corrija o que não é transitório. Retry cego queima tempo.
+10. **Tempo ocioso vira performance.** Com folga, meça e corte custo do flow e dos projetos adotantes — build/test/CI, tokens, latência. Orçamento de performance é contínuo.
 
 ## Próximo passo e faixas
 
