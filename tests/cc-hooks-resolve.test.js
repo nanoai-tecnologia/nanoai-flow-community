@@ -6,29 +6,29 @@ import os from 'node:os';
 import path from 'node:path';
 import { gateScriptTargets } from '../src/core/cc-hooks.js';
 
-// Resolução do binário nanoctl no stop-gate emitido: NANO_CLI, depois o install
-// local do projeto (node_modules/.bin), depois npx --no-install, por fim o PATH.
-// Fail-closed: ausência total mantém o gate VERMELHO (nunca auto-verde). O hook é
-// self-contained, então estes testes só escrevem o arquivo gerado e um binário falso.
+// nanoctl binary resolution in the emitted stop-gate: NANO_CLI, then the project's
+// local install (node_modules/.bin), then npx --no-install, finally the PATH.
+// Fail-closed: total absence keeps the gate RED (never auto-green). The hook is
+// self-contained, so these tests only write the generated file and a fake binary.
 
-// Fake CLI (comando NANO_CLI): registra que rodou e sai com o código pedido.
+// Fake CLI (NANO_CLI command): records that it ran and exits with the requested code.
 const FAKE_CLI = `import { writeFileSync } from 'node:fs';
 writeFileSync(process.env.FAKE_MARK, 'ran');
 process.exit(Number(process.env.FAKE_EXIT));
 `;
 
-// Fake local bin (node_modules/.bin/nanoctl): executável CJS self-contained com
-// shebang e +x. O shebang aponta para este Node (caminho absoluto) para o bin
-// subir mesmo quando o teste zera o PATH — provando que o nanoctl só é alcançável
+// Fake local bin (node_modules/.bin/nanoctl): a self-contained CJS executable with
+// a shebang and +x. The shebang points at this Node (absolute path) so the bin
+// starts even when the test clears the PATH — proving nanoctl is only reachable
 // via node_modules/.bin.
 const FAKE_BIN = `#!${process.execPath}
 require('node:fs').writeFileSync(process.env.NANO_BIN_MARK, 'ran');
 process.exit(Number(process.env.NANO_BIN_EXIT || '0'));
 `;
 
-// Grava o stop-gate emitido e devolve um env limpo (sem NANO_CLI herdado, raiz do
-// projeto fixada em CLAUDE_PROJECT_DIR). O gate é self-contained; sua localização
-// não importa.
+// Writes the emitted stop-gate and returns a clean env (no inherited NANO_CLI,
+// project root pinned in CLAUDE_PROJECT_DIR). The gate is self-contained; its
+// location does not matter.
 function resolutionFixture(dir, extraEnv = {}) {
   mkdirSync(path.join(dir, '.nano'), { recursive: true });
   const gate = path.join(dir, 'stop-gate.mjs');
