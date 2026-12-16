@@ -9,12 +9,12 @@ import { gateScriptTargets } from '../src/core/cc-hooks.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// GRD-03 runtime (umbrella ADR 0012): o hook PreToolUse self-contained carrega,
-// em runtime, pacotes de comando da organização ASSINADOS instalados pelo overlay
-// Enterprise (.nano/policies/org-commands.*.yml) e os aplica sobre as regras base.
-// Sem ssh-keygen aqui, o caminho verificado (agregar a regra org) é coberto em
-// tests/org-commands.test.js; o hook exercita fail-closed e blast-radius-zero,
-// que recusam/liberam antes de qualquer verificação de assinatura.
+// GRD-03 runtime (umbrella ADR 0012): the self-contained PreToolUse hook loads, at
+// runtime, SIGNED organization command packages installed by the Enterprise overlay
+// (.nano/policies/org-commands.*.yml) and applies them over the base rules. Without
+// ssh-keygen here, the verified path (aggregating the org rule) is covered in
+// tests/org-commands.test.js; the hook exercises fail-closed and blast-radius-zero,
+// which deny/allow before any signature verification.
 
 const PKG = 'commands:\n  tf-prod:\n    pattern: terraform apply\n    action: deny\n    message: apply em prod\n';
 const security = (flag) => `rules:\n  require_signed_policies:\n    enabled: ${flag}\n`;
@@ -56,7 +56,7 @@ test('fail-closed: flag ligada + pacote org sem assinatura bloqueia qualquer com
   assert.equal(blocked.status, 2);
   assert.match(blocked.stderr, /org-policy/);
   assert.match(blocked.stderr, /não verificada/);
-  // Até um comando seguro é negado enquanto a política org não puder ser verificada.
+  // Even a safe command is denied while the org policy cannot be verified.
   assert.equal(runOrgGate('git status', { flag: true, pkg: true }).status, 2);
 });
 

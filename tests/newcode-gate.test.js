@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { newCodeGate } from '../src/core/newcode-gate.js';
 import { flowProject, put, initGit, commitAll } from './flow-fixture.js';
 
-// QG-01: gate determinístico de new-code (complexidade + reliability nas linhas
-// tocadas). Opt-in por quality.yml; advisory por padrão; só julga o diff.
+// QG-01: deterministic new-code gate (complexity + reliability on the touched
+// lines). Opt-in via quality.yml; advisory by default; judges only the diff.
 
 const COMPLEX_FN = 'export function grade(a, b, c, d) {\n' +
   '  if (a && b) return 1;\n  if (c || d) return 2;\n  for (const x of a) { while (x) {} }\n' +
@@ -81,7 +81,7 @@ test('newCodeGate não julga complexidade que já existia na base', async () => 
   await put(root, 'src/legacy.js', COMPLEX_FN);
   await enforce(root);
   initGit(root);
-  // Muda uma linha trivial num arquivo fora da função complexa.
+  // Changes a trivial line in a file outside the complex function.
   await put(root, 'src/other.js', 'export const x = 1;\n');
   commitAll(root, 'base');
   await put(root, 'src/other.js', 'export const x = 2;\n');

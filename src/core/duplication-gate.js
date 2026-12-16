@@ -22,7 +22,9 @@ function parseRule(rule) {
 
 async function corpus(root, quality) {
   const files = (await analyzableFiles(root, excludePaths(quality))).filter(isCodeFile);
-  return Promise.all(files.map(async (file) => ({ file: path.relative(root, file), text: await readText(file) })));
+  // POSIX paths to match the git diff's `/`-separated file.path: a Windows `\`
+  // key would never equal a changed block's own location, counting it as a clone.
+  return Promise.all(files.map(async (file) => ({ file: path.relative(root, file).split(path.sep).join('/'), text: await readText(file) })));
 }
 
 async function changedClones(root, diff, size, index) {

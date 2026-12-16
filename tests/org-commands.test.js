@@ -9,12 +9,12 @@ import {
   findProjectRoot, verifyOrgSignature, resolveBashGate, POLICY_NAMESPACE
 } from '../src/core/org-commands.js';
 
-// GRD-03 mechanism (umbrella ADR 0012): o bash-gate aplica, em runtime, pacotes
-// de comando da organização ASSINADOS instalados pelo overlay Enterprise
-// (.nano/policies/org-commands.*.yml + .sig). A assinatura reusa o contrato do
-// GRD-02 (ssh-keygen -Y, namespace nano-policy, allowed_signers). Sem ssh-keygen
-// os testes que assinam de verdade são pulados; o caminho fail-closed (negar sem
-// assinatura) não precisa de ssh-keygen: a recusa vem antes de qualquer verify.
+// GRD-03 mechanism (umbrella ADR 0012): the bash-gate applies, at runtime, SIGNED
+// organization command packages installed by the Enterprise overlay
+// (.nano/policies/org-commands.*.yml + .sig). The signature reuses the GRD-02
+// contract (ssh-keygen -Y, nano-policy namespace, allowed_signers). Without
+// ssh-keygen the tests that really sign are skipped; the fail-closed path (deny
+// without a signature) does not need ssh-keygen: the refusal comes before any verify.
 
 const KEYGEN = spawnSync('ssh-keygen', ['-?'], { encoding: 'utf8' });
 const NO_KEYGEN = KEYGEN.error ? `ssh-keygen indisponível (${KEYGEN.error.code}); assinatura não testada nesta máquina` : false;
@@ -171,7 +171,7 @@ test('assinado e verificado: pacote íntegro agrega; byte alterado ou signatári
   assert.ok(ok.rules.find((r) => r.name === 'tf-prod'), 'pacote verificado foi agregado');
   assert.equal(ok.rules.find((r) => r.name === 'git-force-push').ask, false, 'org endureceu ask->deny');
 
-  // Um byte a mais depois de assinar: a assinatura não confere => fail-closed.
+  // One extra byte after signing: the signature no longer matches => fail-closed.
   writeFileSync(path.join(root, '.nano/policies/org-commands.acme.yml'), `${PKG}# drift\n`);
   assert.ok(resolveBashGate(BASE, root).blocked, 'conteúdo alterado é recusado');
 });
