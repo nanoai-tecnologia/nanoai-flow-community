@@ -118,7 +118,7 @@ async function tryAcquire(dir, request, ticket) {
     const room = (weight) => busy === 0 || busy + weight <= total;
     const fits = room(request.weight) && !(await ticketsAhead(dir, ticket?.name, isOrphan)).some(room);
     const granted = fits ? await writeSlot(dir, request) : null;
-    const queued = granted || ticket ? ticket : await writeTicket(dir, request.weight).catch(() => null);
+    const queued = granted || ticket ? ticket : await writeTicket(dir, request).catch(() => null);
     return { granted, ticket: queued, holders: live.map((slot) => holderView(slot)), busy, total };
   } finally {
     await unlock();

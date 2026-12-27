@@ -17,11 +17,15 @@ const BUSY = ['EBUSY', 'EPERM'];
 const READ_ATTEMPTS = 3;
 const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-/** Writes the caller's ticket; call it under the slots lock. */
-export async function writeTicket(dir, weight = 1) {
-  const name = `${String(Date.now()).padStart(15, '0')}-${process.pid}-${randomBytes(4).toString('hex')}${EXT}`;
+/**
+ * Writes the caller's ticket; call it under the slots lock. `command`, `project`
+ * and `since` only tell a reader (the panel) who waits: the queue ignores them.
+ */
+export async function writeTicket(dir, { weight = 1, command, project } = {}) {
+  const since = Date.now();
+  const name = `${String(since).padStart(15, '0')}-${process.pid}-${randomBytes(4).toString('hex')}${EXT}`;
   const file = path.join(dir, name);
-  await fs.writeFile(file, JSON.stringify({ pid: process.pid, host: os.hostname(), weight }));
+  await fs.writeFile(file, JSON.stringify({ pid: process.pid, host: os.hostname(), weight, command, project, since }));
   return { name, file };
 }
 

@@ -6,6 +6,9 @@ Nano AI Code Community — engine determinístico, zero-token, local-first e pro
 
 ## [Unreleased]
 
+### Added
+- **O ticket da fila de comandos pesados diz quem espera.** O arquivo `.ticket` em `~/.nano/slots` passa a levar `command`, `project` e `since`, como o `.slot` já levava, para um leitor (o Nano Panel) mostrar "test na fila" no projeto certo. A ordem da fila não muda, e ticket de versão anterior, sem os campos, continua valendo.
+
 ## [1.11.0] - 2026-12-16
 
 ### Added
