@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir, hostname } from 'node:os';
 import path from 'node:path';
 import { acquireSlot } from '../src/core/slots.js';
@@ -90,4 +90,20 @@ test('FIFO: com 1 vaga ocupada, a vaga liberada vai para quem chegou primeiro', 
   assert.equal(firstDone, true);
   await last.release();
   assert.deepEqual(await tickets(dir), [], 'nenhum ticket sobra');
+});
+
+test('o ticket diz qual comando e projeto espera, e desde quando', async () => {
+  const dir = await slotsDir();
+  const holder = await acquireSlot(dir, { command: 'a', project: 'outro', total: 1 });
+  const before = Date.now();
+  const waiting = acquireSlot(dir, { command: 'test', project: 'meu', total: 1, timeoutMs: 20000 });
+  await until(async () => (await tickets(dir)).length === 1);
+  const [name] = await tickets(dir);
+  await until(async () => (await readFile(path.join(dir, name), 'utf8')).endsWith('}'));
+  const body = JSON.parse(await readFile(path.join(dir, name), 'utf8'));
+  assert.deepEqual([body.command, body.project, body.weight], ['test', 'meu', 1]);
+  assert.ok(body.since >= before && body.since <= Date.now());
+  await holder.release();
+  await (await waiting).release();
+  assert.deepEqual(await tickets(dir), []);
 });
